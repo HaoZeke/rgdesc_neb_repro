@@ -1,0 +1,28 @@
+[workspace]
+requires-pixi = ">=0.86.0"
+authors = ["Rohit Goswami <rgoswami@ieee.org>"]
+channels = ["conda-forge", "bioconda"]
+description = "Reproducible Snakemake benchmark companion for Riemannian descriptor-space NEB (rgdesc + rgsaddle)"
+name = "rgdesc_neb_repro"
+platforms = ["linux-64"]
+version = "0.1.0"
+
+[tasks]
+fetch = "snakemake fetch --profile profiles/local"
+figures = "snakemake figures --profile profiles/local"
+bench-elja = "snakemake all --profile profiles/elja"
+bench-terra = "snakemake all --profile profiles/terra"
+full-local = "snakemake all --profile profiles/local"
+publish-hf = "python scripts/publish_data.py rgoswami/rgdesc-neb-repro results"
+
+[dependencies]
+python = ">=3.11,<3.13"
+numpy = "*"
+scipy = "*"
+pandas = "*"
+matplotlib-base = "*"
+pytest = "*"
+pyyaml = "*"
+snakemake-minimal = ">=8.0"
+snakemake-executor-plugin-slurm = "*"
+huggingface_hub = ">=0.30"

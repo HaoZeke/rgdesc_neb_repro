@@ -1,0 +1,6 @@
+.pixi/
+.snakemake/
+bench/target/
+__pycache__/
+*.pyc
+slurm-*.out

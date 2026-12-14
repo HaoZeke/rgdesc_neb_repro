@@ -1,0 +1,29 @@
+{
+  "dataset": "rgoswami/rgdesc-neb-repro",
+  "dataset_visibility": "private",
+  "dataset_revision": null,
+  "code_dependencies": [
+    {
+      "repository": "OmniPotentRPC/rgconf",
+      "tag": "v0.3.0",
+      "revision": "2255194",
+      "visibility": "public",
+      "purpose": "Single-source Cap'n Proto descriptor and band configuration wire"
+    },
+    {
+      "repository": "OmniPotentRPC/rgdesc",
+      "tag": "v0.1.1",
+      "revision": "35dbe41",
+      "visibility": "public",
+      "purpose": "Pure-Rust differentiable structural descriptors, analytic Jacobians, and constrained pullback"
+    },
+    {
+      "repository": "OmniPotentRPC/rgsaddle",
+      "tag": "v1.1.1",
+      "revision": "8f499a6f",
+      "visibility": "public",
+      "purpose": "Cartesian CI-NEB, descriptor geodesic interpolation, and Riemannian descriptor-space CI-NEB"
+    }
+  ],
+  "files": []
+}

@@ -1,0 +1,14 @@
+[package]
+name = "rgdesc-neb-bench"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Reproducible benchmark harness for Riemannian descriptor-space NEB (rgdesc + rgsaddle)"
+
+[dependencies]
+rgsaddle = { version = "1.1.1", features = ["descriptor"] }
+rgdesc-core = "0.1.1"
+rgdesc-conf = "0.1.1"
+ndarray = "0.17"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

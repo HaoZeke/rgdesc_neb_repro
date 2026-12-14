@@ -1,0 +1,27 @@
+# Snakemake Slurm profile for rg.terra
+executor: slurm
+jobs: 8
+latency-wait: 30
+restart-times: 1
+rerun-incomplete: true
+printshellcmds: true
+keep-going: true
+max-jobs-per-second: 5
+slurm-init-seconds-before-status: 5
+slurm-jobname-prefix: rgdescneb
+slurm-logdir: results/slurm-logs
+slurm-keep-successful-logs: true
+
+default-resources:
+  slurm_partition: long
+  runtime: 30
+  mem_mb: 4000
+  tasks: 1
+  cpus_per_task: 1
+  gpu: 0
+
+set-resources:
+  build_bench:
+    runtime: 20
+    mem_mb: 8000
+    cpus_per_task: 8
