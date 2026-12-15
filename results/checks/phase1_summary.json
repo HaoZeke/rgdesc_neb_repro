@@ -1,0 +1,19 @@
+{
+  "rgsaddle_version": "1.1.2-dev",
+  "rgdesc_core_version": "0.1.2-dev",
+  "rgdesc_conf_version": "0.1.1",
+  "worst_fd_jacobian_error": 3.262162124630097e-10,
+  "worst_e3_permutation_invariance_error": 3.3306690738754696e-16,
+  "readcon_con_files": 34,
+  "readcon_worst_roundtrip_err": 0.0,
+  "scaling_rows": 40,
+  "pullback_rows": 96,
+  "neb_total_runs": 34,
+  "neb_converged_runs": 24,
+  "neb_errors": 0,
+  "gpridge_rows": 20,
+  "gpridge_min_sparsity_ratio": 0.2075,
+  "xtb_total_runs": 18,
+  "xtb_converged_runs": 15,
+  "xtb_errors": 0
+}

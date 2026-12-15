@@ -14,6 +14,7 @@ slurm-keep-successful-logs: true
 
 default-resources:
   slurm_partition: any_cpu
+  slurm_account: chem-ui
   runtime: 30
   mem_mb: 8000
   tasks: 1
@@ -41,3 +42,18 @@ set-resources:
     runtime: 30
     mem_mb: 4000
     cpus_per_task: 1
+  bench_gpridge:
+    slurm_partition: any_cpu
+    runtime: 20
+    mem_mb: 4000
+    cpus_per_task: 1
+  bench_xtb:
+    slurm_partition: any_cpu
+    runtime: 30
+    mem_mb: 4000
+    cpus_per_task: 1
+  test_upstream:
+    slurm_partition: any_cpu
+    runtime: 20
+    mem_mb: 12000
+    cpus_per_task: 8

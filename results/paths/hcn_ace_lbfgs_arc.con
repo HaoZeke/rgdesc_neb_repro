@@ -1,0 +1,196 @@
+rgsaddle
+{"con_spec_minor":1,"con_spec_version":3,"energy":0.006420553658494958,"neb_bead":0,"sections":["forces"],"units":{"energy":"eV","length":"angstrom","mass":"amu"}}
+0.0 0.0 0.0
+0.0 0.0 0.0
+
+
+3
+1 1 1
+1.008 12.011 14.007
+H
+Coordinates of Component 1
+-1.0717532228192483 0.0 0.0 0 0
+C
+Coordinates of Component 2
+0.0008766114096234286 0.0 0.0 0 1
+N
+Coordinates of Component 3
+1.1608766114096234 0.0 0.0 0 2
+
+H
+Forces of Component 1
+-9.815283050912393e-8 -0.0 -0.0 0 0
+C
+Forces of Component 2
+4.907641525456197e-8 0.0 0.0 0 1
+N
+Forces of Component 3
+4.907641525456197e-8 -0.0 -0.0 0 2
+rgsaddle
+{"con_spec_minor":1,"con_spec_version":3,"energy":0.2627763860677573,"neb_bead":1,"sections":["forces"],"units":{"energy":"eV","length":"angstrom","mass":"amu"}}
+0.0 0.0 0.0
+0.0 0.0 0.0
+
+
+3
+1 1 1
+1.008 12.011 14.007
+H
+Coordinates of Component 1
+-0.7612023653828967 0.9989411303192415 0.0 0 0
+C
+Coordinates of Component 2
+-0.01841890158233203 -0.21323660534209807 0.0 0 1
+N
+Coordinates of Component 3
+1.0906793507209045 0.12679547502285665 0.0 0 2
+
+H
+Forces of Component 1
+-0.7581453550635576 -0.4274105761671764 -0.0 0 0
+C
+Forces of Component 2
+0.04131323438237228 1.3224931432024445 0.0 0 1
+N
+Forces of Component 3
+0.7168321206811854 -0.895082567035268 -0.0 0 2
+rgsaddle
+{"con_spec_minor":1,"con_spec_version":3,"energy":1.0059503575054916,"neb_bead":2,"sections":["forces"],"units":{"energy":"eV","length":"angstrom","mass":"amu"}}
+0.0 0.0 0.0
+0.0 0.0 0.0
+
+
+3
+1 1 1
+1.008 12.011 14.007
+H
+Coordinates of Component 1
+-0.12790640373821263 1.5738635487826806 0.0 0 0
+C
+Coordinates of Component 2
+-0.05361428322127651 -0.01658195718981145 0.0 0 1
+N
+Coordinates of Component 3
+1.0965206869594881 0.13416032465145547 0.0 0 2
+
+H
+Forces of Component 1
+-1.7934897561904666 -0.20972029652889979 -0.0 0 0
+C
+Forces of Component 2
+0.5759341768937987 2.5437865162280877 -0.0 0 1
+N
+Forces of Component 3
+1.217555579296668 -2.334066219699188 -0.0 0 2
+rgsaddle
+{"con_spec_minor":1,"con_spec_version":3,"energy":1.5000000000565006,"neb_bead":3,"sections":["forces"],"units":{"energy":"eV","length":"angstrom","mass":"amu"}}
+0.0 0.0 0.0
+0.0 0.0 0.0
+
+
+3
+1 1 1
+1.008 12.011 14.007
+H
+Coordinates of Component 1
+0.5800000000000001 1.7666684383666396 0.0 0 0
+C
+Coordinates of Component 2
+1.5454802727958804e-17 0.11666578081668018 0.0 0 1
+N
+Coordinates of Component 3
+1.16 0.11666578081668011 0.0 0 2
+
+H
+Forces of Component 1
+7.393129603012853e-17 -0.00004252079935085362 -0.0 0 0
+C
+Forces of Component 2
+-3.696564801506427e-17 0.000021260399675321647 -0.0 0 1
+N
+Forces of Component 3
+-3.696564801506426e-17 0.000021260399675531975 -0.0 0 2
+rgsaddle
+{"con_spec_minor":1,"con_spec_version":3,"energy":1.005950357505487,"neb_bead":4,"sections":["forces"],"units":{"energy":"eV","length":"angstrom","mass":"amu"}}
+0.0 0.0 0.0
+0.0 0.0 0.0
+
+
+3
+1 1 1
+1.008 12.011 14.007
+H
+Coordinates of Component 1
+1.28790640373829 1.573863548782647 0.0 0 0
+C
+Coordinates of Component 2
+0.06347931304047841 0.13416032465151453 0.0 0 1
+N
+Coordinates of Component 3
+1.2136142832212318 -0.016581957189838674 0.0 0 2
+
+H
+Forces of Component 1
+1.7934897561904501 -0.20972029652904117 0.0 0 0
+C
+Forces of Component 2
+-1.217555579296843 -2.334066219699095 -0.0 0 1
+N
+Forces of Component 3
+-0.575934176893607 2.543786516228136 -0.0 0 2
+rgsaddle
+{"con_spec_minor":1,"con_spec_version":3,"energy":0.2627763860677508,"neb_bead":5,"sections":["forces"],"units":{"energy":"eV","length":"angstrom","mass":"amu"}}
+0.0 0.0 0.0
+0.0 0.0 0.0
+
+
+3
+1 1 1
+1.008 12.011 14.007
+H
+Coordinates of Component 1
+1.9212023653828243 0.998941130319331 0.0 0 0
+C
+Coordinates of Component 2
+0.06932064927911291 0.12679547502275115 0.0 0 1
+N
+Coordinates of Component 3
+1.1784189015823863 -0.21323660534208294 0.0 0 2
+
+H
+Forces of Component 1
+0.758145355063587 -0.4274105761670881 -0.0 0 0
+C
+Forces of Component 2
+-0.7168321206810808 -0.8950825670353231 -0.0 0 1
+N
+Forces of Component 3
+-0.041313234382506225 1.3224931432024112 -0.0 0 2
+rgsaddle
+{"con_spec_minor":1,"con_spec_version":3,"energy":0.00642055365849496,"neb_bead":6,"sections":["forces"],"units":{"energy":"eV","length":"angstrom","mass":"amu"}}
+0.0 0.0 0.0
+0.0 0.0 0.0
+
+
+3
+1 1 1
+1.008 12.011 14.007
+H
+Coordinates of Component 1
+2.231753222819241 0.0 0.0 0 0
+C
+Coordinates of Component 2
+-0.0008766114096204543 0.0 0.0 0 1
+N
+Coordinates of Component 3
+1.1591233885903796 0.0 0.0 0 2
+
+H
+Forces of Component 1
+9.815299652909948e-8 -0.0 -0.0 0 0
+C
+Forces of Component 2
+-4.907649826454974e-8 -0.0 -0.0 0 1
+N
+Forces of Component 3
+-4.907649826454974e-8 -0.0 -0.0 0 2

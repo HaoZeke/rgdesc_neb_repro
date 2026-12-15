@@ -1,0 +1,176 @@
+{
+  "files": [
+    {
+      "file": "hcn_cartesian_cineb_arc.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "hcn_soap_lbfgs_arc.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "hcn_soap_fire_arc.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "hcn_soap_lbfgs_morse_geo.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "hcn_ace_lbfgs_arc.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "hcn_ace_fire_arc.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "hcn_ace_lbfgs_morse_geo.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "hcn_morse_pair_lbfgs_arc.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "hcn_morse_pair_fire_arc.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "hcn_inv_dist_lbfgs_arc.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "hcn_inv_dist_fire_arc.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "lj7_clean_cartesian_cineb_linear.con",
+      "frames": 9,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "lj7_clean_soap_lbfgs_linear.con",
+      "frames": 9,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "lj7_clean_ace_lbfgs_linear.con",
+      "frames": 9,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "lj7_clean_morse_pair_lbfgs_linear.con",
+      "frames": 9,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "lj7_clean_soap_mean_lbfgs_linear.con",
+      "frames": 9,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "lj7_clean_cartesian_cineb_idpp.con",
+      "frames": 9,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "lj7_clean_soap_lbfgs_idpp.con",
+      "frames": 9,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "lj7_clean_soap_lbfgs_morse_geo.con",
+      "frames": 9,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "lj7_rot15_cartesian_cineb_linear.con",
+      "frames": 9,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "lj7_rot15_cartesian_kabsch_linear.con",
+      "frames": 9,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "lj7_rot15_soap_lbfgs_linear.con",
+      "frames": 9,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "lj7_rot15_ace_lbfgs_linear.con",
+      "frames": 9,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "lj7_rot15_morse_pair_lbfgs_linear.con",
+      "frames": 9,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "lj7_rot45_cartesian_cineb_linear.con",
+      "frames": 9,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "lj7_rot45_cartesian_kabsch_linear.con",
+      "frames": 9,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "lj7_rot45_soap_lbfgs_linear.con",
+      "frames": 9,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "lj7_rot45_ace_lbfgs_linear.con",
+      "frames": 9,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "lj7_rot45_morse_pair_lbfgs_linear.con",
+      "frames": 9,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "cu100_hop_cartesian_cineb_linear.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "cu100_hop_soap_lbfgs_linear.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "cu100_hop_soap_fire_linear.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "cu100_hop_morse_pair_lbfgs_linear.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "cu100_hop_morse_pair_fire_linear.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    }
+  ],
+  "n_con_files": 34,
+  "worst_roundtrip_coord_err": 0.0
+}

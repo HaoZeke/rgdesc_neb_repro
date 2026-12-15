@@ -4,3 +4,6 @@ bench/target/
 __pycache__/
 *.pyc
 slurm-*.out
+results/slurm-logs/
+results/checks/wbo_cache/
+results/checks/unit_tests.ok
