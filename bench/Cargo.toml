@@ -11,8 +11,10 @@ rgdesc-core = "0.1.1"
 rgdesc-conf = "0.1.1"
 rgmin = "1.0"
 rgpot-pair = "=3.8.0"
+rgsafemath-core = { git = "https://github.com/OmniPotentRPC/rgsafemath", tag = "v0.1.0" }
 linkcell = { version = "=0.4.2", default-features = false }
 minimage = "=0.2.3"
+libloading = "0.8"
 ndarray = "0.17"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

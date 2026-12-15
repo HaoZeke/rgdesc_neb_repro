@@ -10,6 +10,7 @@ through `chemparseplot.plot.journal` using a Nature Computational Science preset
   5. `fig_xtb_mep_structures.pdf`  -- force-informed Hermite NEB profiles via `plot_neb_profile`
   6. `fig_xtb_wbo_atlas.pdf`       -- vector GFN2-xTB Wiberg Bond Order atlas via `plot_bonding_atlas`
   7. `fig_gpridge_sparse_soap.pdf` -- gpridge sparse active-region SOAP scaling & sparsity
+  8. `fig_mlip_baker.pdf`          -- paired UMA-S-1.1 & Metatomic PET-MAD v1.5.0 Baker 6-reaction sweep
 """
 
 from __future__ import annotations
@@ -531,10 +532,161 @@ def plot_gpridge_sparse_soap(df: pd.DataFrame, out_path: Path) -> None:
     plt.close(fig)
 
 
+def plot_mlip_baker(df: pd.DataFrame, out_path: Path) -> None:
+    """Paired UMA-S-1.1 & Metatomic PET-MAD v1.5.0 Baker reaction sweep (78 runs)."""
+    tasks = [
+        ("01_hcn", r"01 HCN ($0^\circ$)"),
+        ("01_hcn_rot30", r"01 HCN ($30^\circ$)"),
+        ("03_h2co", r"03 $\mathrm{H_2CO}$ ($0^\circ$)"),
+        ("03_h2co_rot30", r"03 $\mathrm{H_2CO}$ ($30^\circ$)"),
+        ("14_vinyl_alcohol", r"14 Vinyl alc. ($0^\circ$)"),
+        ("14_vinyl_alcohol_rot30", r"14 Vinyl alc. ($30^\circ$)"),
+        ("19_hnccs", r"19 HNCCS"),
+        ("09_parentdielsalder", r"09 Diels–Alder (16 at.)"),
+        ("17_claisen", r"17 Claisen (14 at.)"),
+    ]
+    engines = [
+        ("uma", "UMA-S-1.1 (OMol AOTInductor)"),
+        ("metatomic", "Metatomic (PET-MAD s v1.5.0)"),
+    ]
+
+    fig, (ax_l, ax_r) = journal_figure(
+        NAT_COMP_SCI, "double", nrows=1, ncols=2, height=cm(10.8)
+    )
+    gold = RUHI_CYCLE[2] if len(RUHI_CYCLE) > 2 else "#C88A2B"
+    indigo = RUHI_CYCLE[1] if len(RUHI_CYCLE) > 1 else "#3B5B92"
+
+    offsets = {
+        ("cartesian_cineb", "none"): +0.22,
+        ("cartesian_kabsch", "none"): +0.22,
+        ("descriptor_cineb", "soap"): +0.06,
+        ("descriptor_cineb", "morse_pair"): -0.09,
+        ("descriptor_cineb", "ace"): -0.24,
+    }
+    styles = {
+        ("cartesian_cineb", "none"): (SLATE, "o", 30),
+        ("cartesian_kabsch", "none"): (CORAL, "x", 32),
+        ("descriptor_cineb", "soap"): (TEAL, "o", 30),
+        ("descriptor_cineb", "morse_pair"): (gold, "s", 26),
+        ("descriptor_cineb", "ace"): (indigo, "^", 28),
+    }
+
+    y_base = np.arange(len(tasks))[::-1].astype(float)
+    lo, hi = 65.0, 5200.0
+
+    for ax, (eng_prefix, eng_title) in zip((ax_l, ax_r), engines):
+        for idx, (task_key, _) in enumerate(tasks):
+            yi = y_base[idx]
+            if idx % 2 == 1:
+                ax.axhspan(yi - 0.48, yi + 0.48, color="#F3F5F4", zorder=0)
+
+            sys_name = f"{eng_prefix}_{task_key}"
+            sub = df[df["system"] == sys_name]
+            if sub.empty:
+                continue
+
+            # Draw connecting span from best converged Riemannian to Cartesian baseline
+            cart_rows = sub[sub["method"] == "cartesian_cineb"]
+            riem_conv = sub[(sub["method"] == "descriptor_cineb") & (sub["converged"] == True)]  # noqa: E712
+            if not cart_rows.empty and not riem_conv.empty:
+                c_calls = float(cart_rows.iloc[0]["force_calls"])
+                best_r = float(riem_conv["force_calls"].min())
+                ax.plot(
+                    [best_r, c_calls],
+                    [yi, yi],
+                    color="#BFC8C4",
+                    linewidth=1.1,
+                    zorder=1,
+                )
+
+            for r in sub.itertuples():
+                key = (r.method, r.descriptor)
+                dy = offsets.get(key, 0.0)
+                color, marker, sz = styles.get(key, (SLATE, "o", 26))
+                calls = float(r.force_calls)
+                is_spurious = (sys_name == "uma_17_claisen") and (r.method == "cartesian_cineb")
+                if not bool(r.converged):
+                    ax.scatter(
+                        [calls],
+                        [yi + dy],
+                        color=CORAL,
+                        marker="x",
+                        s=34,
+                        linewidth=1.25,
+                        zorder=5,
+                    )
+                elif is_spurious:
+                    ax.scatter(
+                        [calls],
+                        [yi + dy],
+                        facecolors="white",
+                        edgecolors=CORAL,
+                        marker="D",
+                        s=32,
+                        linewidth=1.2,
+                        zorder=5,
+                    )
+                    ax.text(
+                        calls * 1.12,
+                        yi + dy,
+                        "spurious TS",
+                        va="center",
+                        ha="left",
+                        fontsize=5.8,
+                        color=CORAL,
+                        fontweight="bold",
+                    )
+                else:
+                    ax.scatter(
+                        [calls],
+                        [yi + dy],
+                        color=color,
+                        marker=marker,
+                        s=sz,
+                        edgecolor="white",
+                        linewidth=0.45,
+                        zorder=4,
+                    )
+
+        ax.set_xscale("log")
+        ax.set_xlim(lo, hi)
+        _plain_log_ticks(ax.xaxis, lo, hi)
+        ax.set_ylim(-0.6, len(tasks) - 0.4)
+        ax.set_yticks(y_base)
+        ax.set_title(eng_title)
+        ax.set_xlabel("MLIP force evaluations (log scale)")
+        ax.grid(axis="x", alpha=0.22, linewidth=0.4)
+
+    ax_l.set_yticklabels([lbl for _, lbl in tasks])
+    ax_r.set_yticklabels([])
+
+    handles = [
+        Line2D([0], [0], marker="o", linestyle="none", color=TEAL, markersize=5.2, label="Riemannian SOAP"),
+        Line2D([0], [0], marker="s", linestyle="none", color=gold, markersize=4.8, label="Riemannian MorsePair"),
+        Line2D([0], [0], marker="^", linestyle="none", color=indigo, markersize=5.2, label="Riemannian ACE"),
+        Line2D([0], [0], marker="o", linestyle="none", color=SLATE, markersize=5.2, label="Cartesian CI-NEB"),
+        Line2D([0], [0], marker="D", linestyle="none", markerfacecolor="white", markeredgecolor=CORAL, markersize=5.0, label="Spurious saddle"),
+        Line2D([0], [0], marker="x", linestyle="none", color=CORAL, markersize=5.5, label="Did not converge (incl. Kabsch 0/6)"),
+    ]
+    fig.legend(
+        handles=handles,
+        loc="outside upper center",
+        ncol=3,
+        frameon=False,
+        fontsize=6.6,
+        columnspacing=1.1,
+        handletextpad=0.4,
+    )
+    label_panels([ax_l, ax_r], journal=NAT_COMP_SCI, fontweight="bold")
+    save_figure(fig, out_path)
+    plt.close(fig)
+
+
 def write_macros(
     summary: dict,
     scaling: pd.DataFrame,
     xtb: pd.DataFrame,
+    mlip: pd.DataFrame | None,
     paths_dir: Path,
     out_path: Path,
 ) -> None:
@@ -593,6 +745,88 @@ def write_macros(
         if v is not None:
             lines.append(f"\\newcommand{{\\{macro}}}{{{fmt.format(v)}}}")
 
+    if mlip is not None and not mlip.empty:
+        lines.append(f"\\newcommand{{\\MlipTotalRuns}}{{{len(mlip)}}}")
+        cart_sub = mlip[mlip["method"] == "cartesian_cineb"]
+        kabsch_sub = mlip[mlip["method"] == "cartesian_kabsch"]
+        riem_sub = mlip[mlip["method"] == "descriptor_cineb"]
+        meta_riem = riem_sub[riem_sub["system"].str.startswith("metatomic_")]
+        lines.append(f"\\newcommand{{\\MlipCartConv}}{{{int(cart_sub['converged'].sum())}}}")
+        lines.append(f"\\newcommand{{\\MlipCartTotal}}{{{len(cart_sub)}}}")
+        lines.append(f"\\newcommand{{\\MlipKabschConv}}{{{int(kabsch_sub['converged'].sum())}}}")
+        lines.append(f"\\newcommand{{\\MlipKabschTotal}}{{{len(kabsch_sub)}}}")
+        lines.append(f"\\newcommand{{\\MlipRiemConv}}{{{int(riem_sub['converged'].sum())}}}")
+        lines.append(f"\\newcommand{{\\MlipRiemTotal}}{{{len(riem_sub)}}}")
+        lines.append(f"\\newcommand{{\\MlipMetaRiemConv}}{{{int(meta_riem['converged'].sum())}}}")
+        lines.append(f"\\newcommand{{\\MlipMetaRiemTotal}}{{{len(meta_riem)}}}")
+
+        def _mlip_val(sys_name: str, method: str, desc: str, col: str) -> float | None:
+            sub = mlip[
+                (mlip["system"] == sys_name)
+                & (mlip["method"] == method)
+                & (mlip["descriptor"] == desc)
+            ]
+            return float(sub.iloc[0][col]) if not sub.empty else None
+
+        mlip_map = [
+            ("UmaHcnCartCalls", "uma_01_hcn", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
+            ("UmaHcnSoapCalls", "uma_01_hcn", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("UmaHcnRotCartCalls", "uma_01_hcn_rot30", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
+            ("UmaHcnRotSoapCalls", "uma_01_hcn_rot30", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("UmaHcnBarrier", "uma_01_hcn", "descriptor_cineb", "soap", "barrier", "{:.3f}"),
+            ("UmaHtwoCoCartCalls", "uma_03_h2co", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
+            ("UmaHtwoCoMorseCalls", "uma_03_h2co", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
+            ("UmaHtwoCoRotCartCalls", "uma_03_h2co_rot30", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
+            ("UmaHtwoCoRotMorseCalls", "uma_03_h2co_rot30", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
+            ("UmaHtwoCoRotSoapCalls", "uma_03_h2co_rot30", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("UmaHtwoCoBarrier", "uma_03_h2co", "descriptor_cineb", "morse_pair", "barrier", "{:.3f}"),
+            ("UmaVinylCartCalls", "uma_14_vinyl_alcohol", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
+            ("UmaVinylSoapCalls", "uma_14_vinyl_alcohol", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("UmaVinylRotCartCalls", "uma_14_vinyl_alcohol_rot30", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
+            ("UmaVinylRotSoapCalls", "uma_14_vinyl_alcohol_rot30", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("UmaVinylBarrier", "uma_14_vinyl_alcohol", "descriptor_cineb", "soap", "barrier", "{:.3f}"),
+            ("UmaHnccsCartCalls", "uma_19_hnccs", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
+            ("UmaHnccsSoapCalls", "uma_19_hnccs", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("UmaHnccsBarrier", "uma_19_hnccs", "descriptor_cineb", "soap", "barrier", "{:.3f}"),
+            ("UmaDaCartCalls", "uma_09_parentdielsalder", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
+            ("UmaDaAceCalls", "uma_09_parentdielsalder", "descriptor_cineb", "ace", "force_calls", "{:.0f}"),
+            ("UmaDaSoapCalls", "uma_09_parentdielsalder", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("UmaDaBarrier", "uma_09_parentdielsalder", "descriptor_cineb", "soap", "barrier", "{:.3f}"),
+            ("UmaClaisenCartCalls", "uma_17_claisen", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
+            ("UmaClaisenCartBarrier", "uma_17_claisen", "cartesian_cineb", "none", "barrier", "{:.3f}"),
+            ("UmaClaisenSoapCalls", "uma_17_claisen", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("UmaClaisenSoapBarrier", "uma_17_claisen", "descriptor_cineb", "soap", "barrier", "{:.3f}"),
+            ("MetaHcnCartCalls", "metatomic_01_hcn", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
+            ("MetaHcnSoapCalls", "metatomic_01_hcn", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("MetaHcnRotCartCalls", "metatomic_01_hcn_rot30", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
+            ("MetaHcnRotAceCalls", "metatomic_01_hcn_rot30", "descriptor_cineb", "ace", "force_calls", "{:.0f}"),
+            ("MetaHcnBarrier", "metatomic_01_hcn", "descriptor_cineb", "morse_pair", "barrier", "{:.3f}"),
+            ("MetaHtwoCoCartCalls", "metatomic_03_h2co", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
+            ("MetaHtwoCoMorseCalls", "metatomic_03_h2co", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
+            ("MetaHtwoCoRotCartCalls", "metatomic_03_h2co_rot30", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
+            ("MetaHtwoCoRotMorseCalls", "metatomic_03_h2co_rot30", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
+            ("MetaHtwoCoBarrier", "metatomic_03_h2co", "descriptor_cineb", "morse_pair", "barrier", "{:.3f}"),
+            ("MetaVinylCartCalls", "metatomic_14_vinyl_alcohol", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
+            ("MetaVinylSoapCalls", "metatomic_14_vinyl_alcohol", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("MetaVinylRotCartCalls", "metatomic_14_vinyl_alcohol_rot30", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
+            ("MetaVinylRotSoapCalls", "metatomic_14_vinyl_alcohol_rot30", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("MetaVinylBarrier", "metatomic_14_vinyl_alcohol", "descriptor_cineb", "soap", "barrier", "{:.3f}"),
+            ("MetaHnccsCartCalls", "metatomic_19_hnccs", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
+            ("MetaHnccsMorseCalls", "metatomic_19_hnccs", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
+            ("MetaHnccsBarrier", "metatomic_19_hnccs", "descriptor_cineb", "morse_pair", "barrier", "{:.3f}"),
+            ("MetaDaCartCalls", "metatomic_09_parentdielsalder", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
+            ("MetaDaSoapCalls", "metatomic_09_parentdielsalder", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("MetaDaBarrier", "metatomic_09_parentdielsalder", "descriptor_cineb", "soap", "barrier", "{:.3f}"),
+            ("MetaClaisenCartCalls", "metatomic_17_claisen", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
+            ("MetaClaisenMorseCalls", "metatomic_17_claisen", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
+            ("MetaClaisenSoapCalls", "metatomic_17_claisen", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("MetaClaisenBarrier", "metatomic_17_claisen", "descriptor_cineb", "soap", "barrier", "{:.3f}"),
+        ]
+        for macro, sname, method, desc, col, fmt in mlip_map:
+            v = _mlip_val(sname, method, desc, col)
+            if v is not None:
+                lines.append(f"\\newcommand{{\\{macro}}}{{{fmt.format(v)}}}")
+
     out_path.write_text("\n".join(lines) + "\n")
 
 
@@ -619,6 +853,8 @@ def main() -> None:
     neb = pd.read_csv(csv_dir / "neb_comparison.csv")
     gpr = pd.read_csv(csv_dir / "gpridge_sparse_soap.csv")
     xtb = pd.read_csv(csv_dir / "xtb_neb.csv")
+    mlip_csv = csv_dir / "mlip_neb.csv"
+    mlip = pd.read_csv(mlip_csv) if mlip_csv.exists() else None
     summary = json.loads((args.results / "checks" / "phase1_summary.json").read_text())
 
     plot_descriptor_scaling(scaling, fig_dir / "fig_descriptor_scaling.pdf")
@@ -628,8 +864,10 @@ def main() -> None:
     plot_xtb_mep_profiles(paths_dir, fig_dir / "fig_xtb_mep_structures.pdf")
     plot_xtb_wbo_atlas(paths_dir, wbo_cache, args.xtb, fig_dir / "fig_xtb_wbo_atlas.pdf")
     plot_gpridge_sparse_soap(gpr, fig_dir / "fig_gpridge_sparse_soap.pdf")
-    write_macros(summary, scaling, xtb, paths_dir, args.results / "macros.tex")
-    print(f"Wrote 7 chemparseplot 1.16.0 vector PDFs + WBO atlas and macros to {args.results}")
+    if mlip is not None:
+        plot_mlip_baker(mlip, fig_dir / "fig_mlip_baker.pdf")
+    write_macros(summary, scaling, xtb, mlip, paths_dir, args.results / "macros.tex")
+    print(f"Wrote 8 chemparseplot 1.16.0 vector PDFs + WBO atlas and macros to {args.results}")
 
 
 if __name__ == "__main__":

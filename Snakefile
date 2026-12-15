@@ -22,6 +22,7 @@ rule all:
         "results/figures/fig_xtb_reactions.pdf",
         "results/figures/fig_xtb_mep_structures.pdf",
         "results/figures/fig_xtb_wbo_atlas.pdf",
+        "results/figures/fig_mlip_baker.pdf",
         "results/macros.tex",
 
 
@@ -147,6 +148,23 @@ rule bench_xtb:
         """
 
 
+rule bench_mlip:
+    input:
+        bin="bench/target/release/rgdesc-neb-bench",
+    output:
+        csv="results/csv/mlip_neb.csv",
+        con_check="results/checks/mlip_readcon_roundtrip.json",
+    threads: 8
+    resources:
+        runtime=30,
+        mem_mb=16000,
+    shell:
+        """
+        export RAYON_NUM_THREADS=1 OMP_NUM_THREADS=8
+        {input.bin} --stage mlip --out results
+        """
+
+
 rule summarize:
     input:
         scaling="results/csv/descriptor_scaling.csv",
@@ -169,6 +187,7 @@ rule figures:
         "results/csv/neb_comparison.csv",
         "results/csv/gpridge_sparse_soap.csv",
         "results/csv/xtb_neb.csv",
+        "results/csv/mlip_neb.csv",
         "results/checks/phase1_summary.json",
     output:
         "results/figures/fig_descriptor_scaling.pdf",
@@ -178,6 +197,7 @@ rule figures:
         "results/figures/fig_xtb_reactions.pdf",
         "results/figures/fig_xtb_mep_structures.pdf",
         "results/figures/fig_xtb_wbo_atlas.pdf",
+        "results/figures/fig_mlip_baker.pdf",
         "results/macros.tex",
     shell:
         "python scripts/generate_figures.py --results results"

@@ -1,0 +1,396 @@
+{
+  "files": [
+    {
+      "file": "uma_01_hcn_cartesian_cineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_01_hcn_soap_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_01_hcn_ace_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_01_hcn_morse_pair_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_01_hcn_rot30_cartesian_cineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_01_hcn_rot30_cartesian_kabsch_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_01_hcn_rot30_soap_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_01_hcn_rot30_ace_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_01_hcn_rot30_morse_pair_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_03_h2co_cartesian_cineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_03_h2co_soap_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_03_h2co_ace_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_03_h2co_morse_pair_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_03_h2co_rot30_cartesian_cineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_03_h2co_rot30_cartesian_kabsch_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_03_h2co_rot30_soap_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_03_h2co_rot30_ace_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_03_h2co_rot30_morse_pair_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_14_vinyl_alcohol_cartesian_cineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_14_vinyl_alcohol_soap_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_14_vinyl_alcohol_ace_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_14_vinyl_alcohol_morse_pair_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_14_vinyl_alcohol_rot30_cartesian_cineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_14_vinyl_alcohol_rot30_cartesian_kabsch_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_14_vinyl_alcohol_rot30_soap_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_14_vinyl_alcohol_rot30_ace_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_14_vinyl_alcohol_rot30_morse_pair_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_19_hnccs_cartesian_cineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_19_hnccs_soap_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_19_hnccs_ace_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_19_hnccs_morse_pair_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_09_parentdielsalder_cartesian_cineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_09_parentdielsalder_soap_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_09_parentdielsalder_ace_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_09_parentdielsalder_morse_pair_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_17_claisen_cartesian_cineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_17_claisen_soap_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_17_claisen_ace_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_17_claisen_morse_pair_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_01_hcn_cartesian_cineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_01_hcn_soap_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_01_hcn_ace_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_01_hcn_morse_pair_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_01_hcn_rot30_cartesian_cineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_01_hcn_rot30_cartesian_kabsch_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_01_hcn_rot30_soap_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_01_hcn_rot30_ace_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_01_hcn_rot30_morse_pair_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_03_h2co_cartesian_cineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_03_h2co_soap_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_03_h2co_ace_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_03_h2co_morse_pair_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_03_h2co_rot30_cartesian_cineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_03_h2co_rot30_cartesian_kabsch_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_03_h2co_rot30_soap_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_03_h2co_rot30_ace_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_03_h2co_rot30_morse_pair_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_14_vinyl_alcohol_cartesian_cineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_14_vinyl_alcohol_soap_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_14_vinyl_alcohol_ace_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_14_vinyl_alcohol_morse_pair_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_14_vinyl_alcohol_rot30_cartesian_cineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_14_vinyl_alcohol_rot30_cartesian_kabsch_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_14_vinyl_alcohol_rot30_soap_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_14_vinyl_alcohol_rot30_ace_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_14_vinyl_alcohol_rot30_morse_pair_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_19_hnccs_cartesian_cineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_19_hnccs_soap_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_19_hnccs_ace_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_19_hnccs_morse_pair_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_09_parentdielsalder_cartesian_cineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_09_parentdielsalder_soap_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_09_parentdielsalder_ace_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_09_parentdielsalder_morse_pair_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_17_claisen_cartesian_cineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_17_claisen_soap_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_17_claisen_ace_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_17_claisen_morse_pair_lbfgs_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    }
+  ],
+  "n_con_files": 78,
+  "worst_roundtrip_coord_err": 0.0
+}
