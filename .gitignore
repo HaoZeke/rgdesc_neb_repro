@@ -1,9 +1,13 @@
 .pixi/
 .snakemake/
 bench/target/
+dist/
 __pycache__/
 *.pyc
 slurm-*.out
 results/slurm-logs/
 results/checks/wbo_cache/
 results/checks/unit_tests.ok
+results/corpus/
+results/figures_native/*.pdf
+!.zenodo.json

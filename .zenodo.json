@@ -1,0 +1,42 @@
+{
+  "title": "Descriptor-space nudged elastic band benchmarks: reproducibility package",
+  "upload_type": "software",
+  "version": "1.0.0",
+  "description": "Snakemake reproducibility package and archived numerical records for Riemannian descriptor-space nudged elastic band, geometry relaxation, and Gaussian-process descriptor kernel benchmarks. Includes the 285-trajectory readcon-db corpus, 20 CSV benchmark tables, 17 publication PDF figures with SHA-256 provenance sidecars, and companion software metadata targeting rgdesc v0.1.2, rgmin v1.2.0, rgsaddle v1.2.0, rgsafemath v0.5.1, gpr_optim v1.2.0, chemparseplot v1.17.0, and rgpycrumbs v1.17.0. Workflow and code are licensed under MIT; benchmark data records are licensed under CC-BY-4.0.",
+  "license": "MIT",
+  "access_right": "open",
+  "creators": [
+    {
+      "name": "Goswami, Rohit",
+      "affiliation": "TurtleTech ehf., Reykjavik, Iceland; SURF B.V., Amsterdam, The Netherlands",
+      "orcid": "0000-0002-2393-8056"
+    }
+  ],
+  "keywords": [
+    "nudged elastic band",
+    "riemannian optimization",
+    "structural descriptors",
+    "SOAP",
+    "ACE",
+    "gaussian process",
+    "transition state",
+    "readcon",
+    "reproducibility",
+    "snakemake"
+  ],
+  "notes": "Code and Snakemake workflow: MIT license. Archived benchmark data records (results/): CC-BY-4.0 license.",
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/HaoZeke/rgdesc_neb_repro",
+      "relation": "isSupplementTo",
+      "resource_type": "software",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://huggingface.co/datasets/rgoswami/rgdesc-neb-repro",
+      "relation": "isSupplementTo",
+      "resource_type": "dataset",
+      "scheme": "url"
+    }
+  ]
+}
