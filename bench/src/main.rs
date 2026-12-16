@@ -25,7 +25,13 @@ use rgdesc_core::{
     PullbackConstraints, SoapConfig, SoapDescriptor, SteinhardtConfig, SteinhardtDescriptor,
     SystemView, regularized_pullback,
 };
-use rgmin::{FireKind, Method, RigidMode, RigidRequest, RigidWorkspace};
+use rgmin::{
+    Control, DescriptorManifold, DescriptorParams, DescriptorPrecon, FireKind, LindhParams,
+    Method, Oracle, RigidMode, RigidRequest, RigidWorkspace, Rlbfgs, Solver, StopNorm,
+    minimize_rlbfgs,
+};
+use rgmin::manifold::RigidQuotient;
+use rgsaddle::{EnergyReference, TangentKind};
 use rgsaddle::band::{BandConfig, BandSession, BandStatus, BandSurface, Cell};
 use rgsaddle::descriptor_band::{
     DescriptorBandSession, DescriptorChart, DescriptorMetricConfig,
@@ -35,7 +41,8 @@ use rgsaddle::geodesic::{GeodesicConfig, geodesic_path};
 use rgsaddle::idpp::{IdppConfig, idpp_path};
 use rgsaddle::io::{ConImage, ConSpecies, frames_from_con, write_band};
 use rgsaddle::linear_path;
-use rgsaddle::minmode::PointSurface;
+use rgsaddle::minmode::{MinModeConfig, MinModeKind, MinModeSession, MinModeStatus, PointSurface};
+use rgsaddle::ocineb::{OcinebConfig, OcinebPhase, OcinebSession, OcinebStatus};
 use rgsaddle::relax::{RelaxConfig, relax_to_tolerance};
 use rgsaddle::saddle_index::{SaddleIndexCheck, saddle_index};
 
@@ -532,6 +539,9 @@ impl<S> CountingSurface<S> {
     fn calls(&self) -> usize {
         self.calls.load(Ordering::Relaxed)
     }
+    fn reset(&self) {
+        self.calls.store(0, Ordering::Relaxed);
+    }
 }
 
 impl<S: BandSurface> BandSurface for CountingSurface<S> {
@@ -544,9 +554,27 @@ impl<S: BandSurface> BandSurface for CountingSurface<S> {
         self.calls.fetch_add(positions.nrows(), Ordering::Relaxed);
         self.inner.eval(positions, energies, gradients)
     }
+
+    fn eval_image(
+        &self,
+        _image: usize,
+        position: ArrayView1<'_, f64>,
+    ) -> Result<(f64, Array1<f64>), SaddleError> {
+        PointSurface::eval(self, position)
+    }
 }
 
-struct RefSurface<'a>(&'a dyn BandSurface);
+impl<S: BandSurface + Sync> PointSurface for CountingSurface<S> {
+    fn eval(&self, x: ArrayView1<'_, f64>) -> Result<(f64, Array1<f64>), SaddleError> {
+        let pos = x.insert_axis(ndarray::Axis(0)).to_owned();
+        let mut e = Array1::<f64>::zeros(1);
+        let mut g = Array2::<f64>::zeros((1, x.len()));
+        BandSurface::eval(self, pos.view(), &mut e, &mut g)?;
+        Ok((e[0], g.row(0).to_owned()))
+    }
+}
+
+struct RefSurface<'a>(&'a (dyn BandSurface + Sync));
 impl BandSurface for RefSurface<'_> {
     fn eval(
         &self,
@@ -2347,6 +2375,1791 @@ fn run_mlip_benchmarks(results_dir: &Path) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+// ============================================================================
+// Stage 7: OCI-NEB (Cartesian `OcinebSession` vs Riemannian Descriptor ->
+//          OCI-NEB P-RFO/Lanczos hand-off) + 2D reaction-valley landscape traces
+// ============================================================================
+
+fn kabsch_rmsd(a: ArrayView1<'_, f64>, b: ArrayView1<'_, f64>) -> f64 {
+    let n = a.len() / 3;
+    if n == 0 {
+        return 0.0;
+    }
+    let mut ca = [0.0; 3];
+    let mut cb = [0.0; 3];
+    for i in 0..n {
+        for k in 0..3 {
+            ca[k] += a[3 * i + k];
+            cb[k] += b[3 * i + k];
+        }
+    }
+    for k in 0..3 {
+        ca[k] /= n as f64;
+        cb[k] /= n as f64;
+    }
+    let mut sq = 0.0;
+    for i in 0..n {
+        for k in 0..3 {
+            let d = (a[3 * i + k] - ca[k]) - (b[3 * i + k] - cb[k]);
+            sq += d * d;
+        }
+    }
+    (sq / (n as f64)).sqrt()
+}
+
+fn write_trace_rows(
+    trace_w: &mut Option<File>,
+    method: &str,
+    step: usize,
+    phase: &str,
+    positions: ArrayView2<'_, f64>,
+    energies: &[f64],
+    ci_idx: Option<usize>,
+    r_ref: ArrayView1<'_, f64>,
+    p_ref: ArrayView1<'_, f64>,
+    max_force: f64,
+    calls_so_far: usize,
+) -> Result<(), Box<dyn Error>> {
+    if let Some(tw) = trace_w.as_mut() {
+        let e0 = energies.first().copied().unwrap_or(0.0);
+        for i in 0..positions.nrows() {
+            let dr = kabsch_rmsd(positions.row(i), r_ref);
+            let dp = kabsch_rmsd(positions.row(i), p_ref);
+            let rel_e = energies.get(i).copied().unwrap_or(e0) - e0;
+            let is_ci = usize::from(ci_idx == Some(i));
+            writeln!(
+                tw,
+                "{method},{step},{phase},{i},{is_ci},{dr:.6},{dp:.6},{rel_e:.6},{max_force:.4e},{calls_so_far}"
+            )?;
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn record_cartesian_ocineb(
+    w: &mut File,
+    con_dir: &Path,
+    con_checks: &mut Vec<serde_json::Value>,
+    trace_w: &mut Option<File>,
+    system: &str,
+    init_kind: &str,
+    surface: &dyn BandSurface,
+    init: &Array2<f64>,
+    symbols: &[&str],
+    masses: &[f64],
+    force_tol: f64,
+    max_steps: usize,
+) -> Result<(), Box<dyn Error>> {
+    let counter = CountingSurface::new(RefSurface(surface));
+    let band_cfg = BandConfig::default()
+        .with_max_move(0.08)
+        .with_force_tol(force_tol)
+        .with_saddle_check(None);
+    let cfg = OcinebConfig::default()
+        .with_band(band_cfg)
+        .with_minmode(MinModeConfig::default());
+    let t0 = Instant::now();
+    let mut sess = match OcinebSession::new(cfg, init.clone()) {
+        Ok(s) => s,
+        Err(e) => {
+            writeln!(
+                w,
+                "{system},cartesian_ocineb,{init_kind},none,false,0,0,0,0,0,NaN,NaN,0.00,err_init,NA,NaN"
+            )?;
+            eprintln!("  [cartesian_ocineb {system}] init err: {e}");
+            return Ok(());
+        }
+    };
+    let mut steps = 0usize;
+    let mut band_steps = 0usize;
+    let mut mmf_steps = 0usize;
+    let mut handoff_step = 0usize;
+    let mut converged = false;
+    let mut max_force = f64::NAN;
+    let mut status = "ok";
+    let r_ref = init.row(0);
+    let p_ref = init.row(init.nrows() - 1);
+
+    for _ in 0..max_steps {
+        match sess.step(&counter) {
+            Ok(rep) => {
+                steps += 1;
+                max_force = rep.max_force;
+                let phase_str = match rep.phase {
+                    OcinebPhase::Band => {
+                        band_steps += 1;
+                        "band"
+                    }
+                    OcinebPhase::Align => {
+                        if handoff_step == 0 {
+                            handoff_step = steps;
+                        }
+                        mmf_steps += 1;
+                        "align"
+                    }
+                    OcinebPhase::MinMode => {
+                        if handoff_step == 0 {
+                            handoff_step = steps;
+                        }
+                        mmf_steps += 1;
+                        "minmode"
+                    }
+                };
+                if trace_w.is_some()
+                    && (steps <= 3 || steps.is_multiple_of(5) || rep.status == OcinebStatus::Converged)
+                    && let Some(ev) = sess.evaluation()
+                {
+                    let e_vec: Vec<f64> = ev.energies.to_vec();
+                    write_trace_rows(
+                        trace_w,
+                        "cartesian_ocineb",
+                        steps,
+                        phase_str,
+                        sess.positions(),
+                        &e_vec,
+                        rep.ci_index,
+                        r_ref,
+                        p_ref,
+                        max_force,
+                        counter.calls(),
+                    )?;
+                }
+                if rep.status == OcinebStatus::Converged {
+                    converged = true;
+                    break;
+                }
+            }
+            Err(e) => {
+                eprintln!("  [cartesian_ocineb {system}] step err: {e}");
+                status = "err_step";
+                break;
+            }
+        }
+    }
+    let wall_ms = t0.elapsed().as_secs_f64() * 1e3;
+    let total_calls = counter.calls();
+    let mut energies = Array1::<f64>::zeros(init.nrows());
+    let mut grads = Array2::<f64>::zeros(init.raw_dim());
+    surface.eval(sess.positions(), &mut energies, &mut grads)?;
+    let e0 = energies[0];
+    let peak = energies.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let barrier = peak - e0;
+
+    let (sidx, lam0) = if converged {
+        certify_peak_saddle(surface, sess.positions(), energies.as_slice().unwrap(), &[], true)
+    } else {
+        ("NA".into(), "NaN".into())
+    };
+    let con_path = con_dir.join(format!("{system}_cartesian_ocineb_{init_kind}.con"));
+    let rt_err = save_and_verify_con(
+        &con_path,
+        symbols,
+        masses,
+        None,
+        sess.positions(),
+        energies.as_slice().unwrap(),
+        grads.view(),
+    )?;
+    con_checks.push(serde_json::json!({
+        "file": con_path.file_name().unwrap().to_string_lossy(),
+        "frames": init.nrows(),
+        "max_roundtrip_coord_err": rt_err,
+    }));
+    writeln!(
+        w,
+        "{system},cartesian_ocineb,{init_kind},none,{converged},{steps},{band_steps},{mmf_steps},{handoff_step},{total_calls},{max_force:.4e},{barrier:.6},{wall_ms:.2},{status},{sidx},{lam0}"
+    )?;
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn record_riemannian_ocineb(
+    w: &mut File,
+    con_dir: &Path,
+    con_checks: &mut Vec<serde_json::Value>,
+    trace_w: &mut Option<File>,
+    system: &str,
+    desc_name: &str,
+    desc: Arc<dyn Descriptor>,
+    init_kind: &str,
+    surface: &dyn BandSurface,
+    init: &Array2<f64>,
+    symbols: &[&str],
+    masses: &[f64],
+    z: Vec<u32>,
+    force_tol: f64,
+    max_steps: usize,
+) -> Result<(), Box<dyn Error>> {
+    let method_label = format!("riemannian_{desc_name}_ocineb");
+    let counter = CountingSurface::new(RefSurface(surface));
+    let metric = DescriptorMetricConfig {
+        damping: 1e-3,
+        manifold_tangent_projection: true,
+        energy_weighted_springs: true,
+        climbing_image: true,
+        ci_trigger_force: 1.0,
+        force_tol,
+        max_move: 0.08,
+        step_size: 0.03,
+        remove_translation: true,
+        ..Default::default()
+    };
+    let t0 = Instant::now();
+    let mut dsess = DescriptorBandSession::new(desc, metric, init.clone(), Some(z), None)?
+        .with_lbfgs_history(10);
+
+    let mut steps = 0usize;
+    let mut band_steps = 0usize;
+    let mut mmf_steps = 0usize;
+    let mut handoff_step = 0usize;
+    let mut converged = false;
+    let mut max_force = f64::NAN;
+    let mut status = "ok";
+    let mut prev_ci: Option<usize> = None;
+    let mut stable_ci = 0usize;
+    let mut f0 = f64::NAN;
+    let r_ref = init.row(0);
+    let p_ref = init.row(init.nrows() - 1);
+
+    // Phase 1: Riemannian descriptor CI-NEB until climbing image is stable and within OCI-NEB gate.
+    for _ in 0..max_steps {
+        match dsess.step(&counter) {
+            Ok(rep) => {
+                steps += 1;
+                band_steps += 1;
+                max_force = rep.max_force;
+                if f0.is_nan() && max_force.is_finite() {
+                    f0 = max_force;
+                }
+                if rep.climbing_index.is_some() && rep.climbing_index == prev_ci {
+                    stable_ci += 1;
+                } else {
+                    prev_ci = rep.climbing_index;
+                    stable_ci = 0;
+                }
+                if trace_w.is_some()
+                    && (steps <= 3 || steps.is_multiple_of(5) || rep.converged)
+                {
+                    write_trace_rows(
+                        trace_w,
+                        &method_label,
+                        steps,
+                        "riem_band",
+                        dsess.positions(),
+                        &rep.energies,
+                        rep.climbing_index,
+                        r_ref,
+                        p_ref,
+                        max_force,
+                        counter.calls(),
+                    )?;
+                }
+                if rep.converged {
+                    converged = true;
+                    break;
+                }
+                let gate = (0.31 * f0).max(2.0 * force_tol);
+                if rep.climbing_index.is_some() && stable_ci >= 5 && max_force <= gate {
+                    handoff_step = steps;
+                    break;
+                }
+            }
+            Err(e) => {
+                eprintln!("  [{method_label} {system}] riem step err: {e}");
+                status = "err_riem";
+                break;
+            }
+        }
+    }
+
+    // Phase 2: Hand the Riemannian-relaxed band to `OcinebSession` for single-image P-RFO/Lanczos climb.
+    let final_positions = if !converged && status == "ok" && steps < max_steps {
+        let band_cfg = BandConfig::default()
+            .with_max_move(0.08)
+            .with_force_tol(force_tol)
+            .with_saddle_check(None);
+        let ocfg = OcinebConfig::default()
+            .with_band(band_cfg)
+            .with_minmode(MinModeConfig::default())
+            .with_stability_count(0)
+            .with_trigger_factor(1.0);
+        match OcinebSession::new(ocfg, dsess.positions().to_owned()) {
+            Ok(mut osess) => {
+                let rem = max_steps.saturating_sub(steps);
+                for _ in 0..rem {
+                    match osess.step(&counter) {
+                        Ok(rep) => {
+                            steps += 1;
+                            max_force = rep.max_force;
+                            let phase_str = match rep.phase {
+                                OcinebPhase::Band => {
+                                    band_steps += 1;
+                                    "ocineb_band"
+                                }
+                                OcinebPhase::Align => {
+                                    mmf_steps += 1;
+                                    "align"
+                                }
+                                OcinebPhase::MinMode => {
+                                    mmf_steps += 1;
+                                    "minmode"
+                                }
+                            };
+                            if trace_w.is_some()
+                                && (steps.is_multiple_of(3) || rep.status == OcinebStatus::Converged)
+                                && let Some(ev) = osess.evaluation()
+                            {
+                                let e_vec: Vec<f64> = ev.energies.to_vec();
+                                write_trace_rows(
+                                    trace_w,
+                                    &method_label,
+                                    steps,
+                                    phase_str,
+                                    osess.positions(),
+                                    &e_vec,
+                                    rep.ci_index,
+                                    r_ref,
+                                    p_ref,
+                                    max_force,
+                                    counter.calls(),
+                                )?;
+                            }
+                            if rep.status == OcinebStatus::Converged {
+                                converged = true;
+                                break;
+                            }
+                        }
+                        Err(e) => {
+                            eprintln!("  [{method_label} {system}] ocineb step err: {e}");
+                            status = "err_mmf";
+                            break;
+                        }
+                    }
+                }
+                osess.positions().to_owned()
+            }
+            Err(e) => {
+                eprintln!("  [{method_label} {system}] ocineb init err: {e}");
+                status = "err_mmf_init";
+                dsess.positions().to_owned()
+            }
+        }
+    } else {
+        dsess.positions().to_owned()
+    };
+
+    let wall_ms = t0.elapsed().as_secs_f64() * 1e3;
+    let total_calls = counter.calls();
+    let mut energies = Array1::<f64>::zeros(init.nrows());
+    let mut grads = Array2::<f64>::zeros(init.raw_dim());
+    surface.eval(final_positions.view(), &mut energies, &mut grads)?;
+    let e0 = energies[0];
+    let peak = energies.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let barrier = peak - e0;
+
+    let (sidx, lam0) = if converged {
+        certify_peak_saddle(
+            surface,
+            final_positions.view(),
+            energies.as_slice().unwrap(),
+            &[],
+            true,
+        )
+    } else {
+        ("NA".into(), "NaN".into())
+    };
+
+    let con_path = con_dir.join(format!("{system}_{method_label}_{init_kind}.con"));
+    let rt_err = save_and_verify_con(
+        &con_path,
+        symbols,
+        masses,
+        None,
+        final_positions.view(),
+        energies.as_slice().unwrap(),
+        grads.view(),
+    )?;
+    con_checks.push(serde_json::json!({
+        "file": con_path.file_name().unwrap().to_string_lossy(),
+        "frames": init.nrows(),
+        "max_roundtrip_coord_err": rt_err,
+    }));
+    writeln!(
+        w,
+        "{system},{method_label},{init_kind},{desc_name},{converged},{steps},{band_steps},{mmf_steps},{handoff_step},{total_calls},{max_force:.4e},{barrier:.6},{wall_ms:.2},{status},{sidx},{lam0}"
+    )?;
+    Ok(())
+}
+
+fn record_cineb_trace(
+    trace_w: &mut Option<File>,
+    method: &str,
+    surface: &dyn BandSurface,
+    init: &Array2<f64>,
+    desc: Option<(Arc<dyn Descriptor>, Vec<u32>)>,
+    force_tol: f64,
+    max_steps: usize,
+) -> Result<(), Box<dyn Error>> {
+    let counter = CountingSurface::new(RefSurface(surface));
+    let r_ref = init.row(0);
+    let p_ref = init.row(init.nrows() - 1);
+    if let Some((d, z)) = desc {
+        let metric = DescriptorMetricConfig {
+            damping: 1e-3,
+            manifold_tangent_projection: true,
+            energy_weighted_springs: true,
+            climbing_image: true,
+            ci_trigger_force: 1.0,
+            force_tol,
+            max_move: 0.08,
+            step_size: 0.03,
+            remove_translation: true,
+            ..Default::default()
+        };
+        let mut sess = DescriptorBandSession::new(d, metric, init.clone(), Some(z), None)?
+            .with_lbfgs_history(10);
+        for s in 1..=max_steps {
+            let rep = sess.step(&counter)?;
+            if s <= 3 || s.is_multiple_of(5) || rep.converged {
+                write_trace_rows(
+                    trace_w,
+                    method,
+                    s,
+                    "riem_cineb",
+                    sess.positions(),
+                    &rep.energies,
+                    rep.climbing_index,
+                    r_ref,
+                    p_ref,
+                    rep.max_force,
+                    counter.calls(),
+                )?;
+            }
+            if rep.converged {
+                break;
+            }
+        }
+    } else {
+        let cfg = BandConfig::default()
+            .with_max_move(0.08)
+            .with_min_mode(None)
+            .with_force_tol(force_tol);
+        let mut sess = BandSession::new(cfg, init.clone())?;
+        for s in 1..=max_steps {
+            let rep = sess.step(&counter)?;
+            if (s <= 3 || s.is_multiple_of(5) || rep.status == BandStatus::Converged)
+                && let Some(ev) = sess.evaluation()
+            {
+                let e_vec: Vec<f64> = ev.energies.to_vec();
+                write_trace_rows(
+                    trace_w,
+                    method,
+                    s,
+                    "cart_cineb",
+                    sess.positions(),
+                    &e_vec,
+                    rep.ci_index,
+                    r_ref,
+                    p_ref,
+                    rep.max_force,
+                    counter.calls(),
+                )?;
+            }
+            if rep.status == BandStatus::Converged {
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn run_ocineb_benchmarks(results_dir: &Path) -> Result<(), Box<dyn Error>> {
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
+    let capnp_bin = std::env::var("RGPOT_CAPNP")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home)
+                .join("Git/Github/OmniPotentRPC/rgpot/.pixi/envs/umaenginebld/bin/capnp")
+        });
+    let schema_path = std::env::var("RGPOT_SCHEMA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home)
+                .join("Git/Github/OmniPotentRPC/rgpot/CppCore/rgpot/rpc/Potentials.capnp")
+        });
+    let uma_so = std::env::var("RGPOT_UMA_SO")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home)
+                .join("var/scratch/rgpot_engines_build/CppCore/rgpot/UmaPot/libuma_engine.so")
+        });
+    let mta_so = std::env::var("RGPOT_METATOMIC_SO")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home).join(
+                "var/scratch/rgpot_engines_build/CppCore/rgpot/MetatomicPot/libmetatomic_engine.so",
+            )
+        });
+    let baker_root = std::env::var("BAKER_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home)
+                .join("Git/Github/TheochemUI/gpr_optim_repro/data/baker/endpoints-irc")
+        });
+    let uma_dir = std::env::var("UMA_BAKER_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home)
+                .join("Git/Github/TheochemUI/gpr_optim_repro/data/uma/baker24_fr")
+        });
+    let petmad_pt = std::env::var("PETMAD_MODEL")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home)
+                .join("Git/Github/TheochemUI/gpr_optim/bench_data/petmad/pet-mad-s-v1.5.0.pt")
+        });
+
+    let csv_dir = results_dir.join("csv");
+    let con_dir = results_dir.join("paths");
+    let checks_dir = results_dir.join("checks");
+    fs::create_dir_all(&csv_dir)?;
+    fs::create_dir_all(&con_dir)?;
+    fs::create_dir_all(&checks_dir)?;
+
+    let mut w = File::create(csv_dir.join("mlip_ocineb.csv"))?;
+    writeln!(
+        w,
+        "system,method,init_kind,descriptor,converged,steps,band_steps,mmf_steps,handoff_step,force_calls,max_force,barrier,wall_ms,status,saddle_index,lambda0"
+    )?;
+    let mut con_checks: Vec<serde_json::Value> = Vec::new();
+
+    let panel: &[(&str, bool, f64, usize)] = &[
+        ("01_hcn", true, 3e-2, 250),
+        ("03_h2co", true, 3e-2, 250),
+        ("14_vinyl_alcohol", true, 5e-2, 250),
+        ("19_hnccs", false, 5e-2, 250),
+        ("09_parentdielsalder", false, 5e-2, 250),
+        ("17_claisen", false, 5e-2, 250),
+    ];
+
+    for &(backend_tag, is_uma) in &[("uma", true), ("metatomic", false)] {
+        for &(label, do_rot30, force_tol, max_steps) in panel {
+            let (raw_r, raw_p, symbols, masses, z) = load_baker_pair(&baker_root, label)?;
+            let vocab = unique_sorted_z(&z);
+            let surface = if is_uma {
+                let pt2 = uma_dir.join(format!("{label}.pt2"));
+                let msg = format!(
+                    "(modelPath = \"{}\", device = \"cpu\", taskName = \"omol\", charge = 0, spin = 1, intraopThreads = 4, interopThreads = 1)",
+                    pt2.display()
+                );
+                RgpotEngineSurface::from_capnp_text(
+                    &uma_so,
+                    &capnp_bin,
+                    &schema_path,
+                    "UmaParams",
+                    &msg,
+                    &z,
+                )?
+            } else {
+                let msg = format!(
+                    "(modelPath = \"{}\", device = \"cpu\", lengthUnit = \"angstrom\", checkConsistency = false, intraopThreads = 4, interopThreads = 1)",
+                    petmad_pt.display()
+                );
+                RgpotEngineSurface::from_capnp_text(
+                    &mta_so,
+                    &capnp_bin,
+                    &schema_path,
+                    "MetatomicParams",
+                    &msg,
+                    &z,
+                )?
+            };
+
+            let (r_opt, er) = relax_endpoint_tol(&surface, &raw_r, 300, 1e-2, 2e-2);
+            let (p_opt, ep) = relax_endpoint_tol(&surface, &raw_p, 300, 1e-2, 2e-2);
+            eprintln!(
+                "  [ocineb {backend_tag} {label}] n={} E_r={er:.4} E_p={ep:.4}",
+                z.len()
+            );
+
+            let soap: Arc<dyn Descriptor> = Arc::new(SoapDescriptor::new(SoapConfig {
+                cutoff: 5.0,
+                max_radial: 4,
+                max_angular: 3,
+                gaussian_width: 0.35,
+                species_vocab: vocab.clone(),
+                aggregation: Aggregation::PerAtom,
+                ..Default::default()
+            })?);
+            let ace: Arc<dyn Descriptor> = Arc::new(AceDescriptor::new(AceConfig {
+                cutoff: 5.0,
+                max_radial: 3,
+                max_angular: 3,
+                gaussian_width: 0.35,
+                species_vocab: vocab,
+                aggregation: Aggregation::PerAtom,
+                ..Default::default()
+            })?);
+            let morse: Arc<dyn Descriptor> =
+                Arc::new(MorsePairDescriptor::new(MorsePairConfig::default())?);
+
+            let angles: &[f64] = if do_rot30 { &[0.0, 30.0] } else { &[0.0] };
+            for &deg in angles {
+                let sys_tag = if deg == 0.0 {
+                    format!("{backend_tag}_{label}")
+                } else {
+                    format!("{backend_tag}_{label}_rot30")
+                };
+                let p_use = if deg == 0.0 {
+                    p_opt.clone()
+                } else {
+                    rotate_flat_z(&p_opt, deg)
+                };
+                let (init, init_kind) = match idpp_path(
+                    r_opt.view(),
+                    p_use.view(),
+                    7,
+                    None,
+                    &IdppConfig::default(),
+                ) {
+                    Ok(path) => (path, "idpp"),
+                    Err(_) => (linear_path(r_opt.view(), p_use.view(), 7, None)?, "linear"),
+                };
+
+                let mut trace_w = if sys_tag == "uma_17_claisen" || sys_tag == "uma_09_parentdielsalder" {
+                    let mut tf = File::create(csv_dir.join(format!("{sys_tag}_landscape_trace.csv")))?;
+                    writeln!(
+                        tf,
+                        "method,step,phase,image,is_ci,rmsd_r,rmsd_p,rel_energy,max_force,force_calls"
+                    )?;
+                    Some(tf)
+                } else {
+                    None
+                };
+
+                if trace_w.is_some() {
+                    record_cineb_trace(
+                        &mut trace_w,
+                        "cartesian_cineb",
+                        &surface,
+                        &init,
+                        None,
+                        force_tol,
+                        max_steps,
+                    )?;
+                    record_cineb_trace(
+                        &mut trace_w,
+                        "riemannian_soap_cineb",
+                        &surface,
+                        &init,
+                        Some((Arc::clone(&soap), z.clone())),
+                        force_tol,
+                        max_steps,
+                    )?;
+                }
+
+                record_cartesian_ocineb(
+                    &mut w,
+                    &con_dir,
+                    &mut con_checks,
+                    &mut trace_w,
+                    &sys_tag,
+                    init_kind,
+                    &surface,
+                    &init,
+                    &symbols,
+                    &masses,
+                    force_tol,
+                    max_steps,
+                )?;
+                for (dname, desc) in [("soap", &soap), ("ace", &ace), ("morse_pair", &morse)] {
+                    let mut tw_use = if dname == "soap" { trace_w.take() } else { None };
+                    record_riemannian_ocineb(
+                        &mut w,
+                        &con_dir,
+                        &mut con_checks,
+                        &mut tw_use,
+                        &sys_tag,
+                        dname,
+                        Arc::clone(desc),
+                        init_kind,
+                        &surface,
+                        &init,
+                        &symbols,
+                        &masses,
+                        z.clone(),
+                        force_tol,
+                        max_steps,
+                    )?;
+                    if dname == "soap" {
+                        trace_w = tw_use;
+                    }
+                }
+            }
+        }
+    }
+
+    let worst_rt = con_checks
+        .iter()
+        .filter_map(|v| v["max_roundtrip_coord_err"].as_f64())
+        .fold(0.0_f64, f64::max);
+    let rt_summary = serde_json::json!({
+        "n_con_files": con_checks.len(),
+        "worst_roundtrip_coord_err": worst_rt,
+        "files": con_checks,
+    });
+    fs::write(
+        checks_dir.join("ocineb_readcon_roundtrip.json"),
+        serde_json::to_string_pretty(&rt_summary)? + "\n",
+    )?;
+    Ok(())
+}
+
+// ============================================================================
+// Stage 8: `rgmin` Local Minimization with `PreconSpec::Descriptor` and
+//          `DescriptorManifold` (RLBFGS) on UMA-S-1.1 & Metatomic PET-MAD v1.5
+// ============================================================================
+
+fn run_rgmin_descriptor_benchmarks(results_dir: &Path) -> Result<(), Box<dyn Error>> {
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
+    let capnp_bin = std::env::var("RGPOT_CAPNP")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home)
+                .join("Git/Github/OmniPotentRPC/rgpot/.pixi/envs/umaenginebld/bin/capnp")
+        });
+    let schema_path = std::env::var("RGPOT_SCHEMA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home)
+                .join("Git/Github/OmniPotentRPC/rgpot/CppCore/rgpot/rpc/Potentials.capnp")
+        });
+    let uma_so = std::env::var("RGPOT_UMA_SO")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home)
+                .join("var/scratch/rgpot_engines_build/CppCore/rgpot/UmaPot/libuma_engine.so")
+        });
+    let mta_so = std::env::var("RGPOT_METATOMIC_SO")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home).join(
+                "var/scratch/rgpot_engines_build/CppCore/rgpot/MetatomicPot/libmetatomic_engine.so",
+            )
+        });
+    let baker_root = std::env::var("BAKER_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home)
+                .join("Git/Github/TheochemUI/gpr_optim_repro/data/baker/endpoints-irc")
+        });
+    let uma_dir = std::env::var("UMA_BAKER_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home)
+                .join("Git/Github/TheochemUI/gpr_optim_repro/data/uma/baker24_fr")
+        });
+    let petmad_pt = std::env::var("PETMAD_MODEL")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home)
+                .join("Git/Github/TheochemUI/gpr_optim/bench_data/petmad/pet-mad-s-v1.5.0.pt")
+        });
+
+    let csv_dir = results_dir.join("csv");
+    fs::create_dir_all(&csv_dir)?;
+    let mut w = File::create(csv_dir.join("rgmin_descriptor_relax.csv"))?;
+    writeln!(
+        w,
+        "backend,system,n_atoms,solver,converged,evals,final_energy,grad_norm,max_atom_force,wall_ms"
+    )?;
+
+    let panel = [
+        "01_hcn",
+        "03_h2co",
+        "14_vinyl_alcohol",
+        "19_hnccs",
+        "09_parentdielsalder",
+        "17_claisen",
+    ];
+    let gtol = 2e-2;
+    let max_evals = 250usize;
+
+    for &(backend_tag, is_uma) in &[("uma", true), ("metatomic", false)] {
+        for &label in &panel {
+            let (raw_r, _raw_p, _symbols, _masses, z) = load_baker_pair(&baker_root, label)?;
+            let vocab = unique_sorted_z(&z);
+            let n_atoms = z.len();
+            let n_dof = 3 * n_atoms;
+            let surface = if is_uma {
+                let pt2 = uma_dir.join(format!("{label}.pt2"));
+                let msg = format!(
+                    "(modelPath = \"{}\", device = \"cpu\", taskName = \"omol\", charge = 0, spin = 1, intraopThreads = 4, interopThreads = 1)",
+                    pt2.display()
+                );
+                RgpotEngineSurface::from_capnp_text(
+                    &uma_so,
+                    &capnp_bin,
+                    &schema_path,
+                    "UmaParams",
+                    &msg,
+                    &z,
+                )?
+            } else {
+                let msg = format!(
+                    "(modelPath = \"{}\", device = \"cpu\", lengthUnit = \"angstrom\", checkConsistency = false, intraopThreads = 4, interopThreads = 1)",
+                    petmad_pt.display()
+                );
+                RgpotEngineSurface::from_capnp_text(
+                    &mta_so,
+                    &capnp_bin,
+                    &schema_path,
+                    "MetatomicParams",
+                    &msg,
+                    &z,
+                )?
+            };
+
+            // Perturb reactant deterministically (+/- 0.12 A) to create an anisotropic stiff+soft start.
+            let mut rng = SplitMix64(0x9e37_79b9 ^ (n_atoms as u64) ^ (label.len() as u64));
+            let mut x_start = raw_r.clone();
+            for v in &mut x_start {
+                *v += rng.uniform(-0.12, 0.12);
+            }
+            let z_i32: Vec<i32> = z.iter().map(|&v| v as i32).collect();
+
+            let soap: Arc<dyn Descriptor> = Arc::new(SoapDescriptor::new(SoapConfig {
+                cutoff: 5.0,
+                max_radial: 4,
+                max_angular: 3,
+                gaussian_width: 0.35,
+                species_vocab: vocab,
+                aggregation: Aggregation::PerAtom,
+                ..Default::default()
+            })?);
+            let morse: Arc<dyn Descriptor> =
+                Arc::new(MorsePairDescriptor::new(MorsePairConfig::default())?);
+
+            let eval_max_atom_f = |coords: &[f64]| -> (f64, f64) {
+                match surface.eval_one(coords) {
+                    Ok((e, g)) => {
+                        let mut mf = 0.0_f64;
+                        for a in 0..n_atoms {
+                            let f2 = g[3 * a] * g[3 * a]
+                                + g[3 * a + 1] * g[3 * a + 1]
+                                + g[3 * a + 2] * g[3 * a + 2];
+                            mf = mf.max(f2.sqrt());
+                        }
+                        (e, mf)
+                    }
+                    Err(_) => (f64::NAN, f64::NAN),
+                }
+            };
+
+            let run_solver = |w: &mut File, name: &str, mut solver: Solver| -> Result<(), Box<dyn Error>> {
+                let calls = AtomicUsize::new(0);
+                let oracle = Oracle::unbounded(n_dof, |x: ArrayView1<f64>| {
+                    calls.fetch_add(1, Ordering::Relaxed);
+                    match surface.eval_one(x.as_slice().unwrap_or(&x.to_vec())) {
+                        Ok((e, g)) => (e, Array1::from_vec(g)),
+                        Err(_) => (f64::INFINITY, Array1::zeros(n_dof)),
+                    }
+                });
+                let mut x = x_start.clone();
+                let t0 = Instant::now();
+                let rep = solver.run(&oracle, &mut x)?;
+                let wall_ms = t0.elapsed().as_secs_f64() * 1e3;
+                let n_evals = calls.load(Ordering::Relaxed);
+                let (ef, mf) = eval_max_atom_f(x.as_slice().unwrap());
+                let conv = mf.is_finite() && mf <= gtol;
+                writeln!(
+                    w,
+                    "{backend_tag},{label},{n_atoms},{name},{conv},{n_evals},{ef:.6},{:.4e},{mf:.4e},{wall_ms:.2}",
+                    rep.grad_norm
+                )?;
+                Ok(())
+            };
+
+            let ctrl = Control::default()
+                .with_gtol(gtol)
+                .with_maxiter(max_evals)
+                .with_max_evals(max_evals)
+                .with_stop_norm(StopNorm::MaxAtom);
+            let rlbfgs_cfg = Rlbfgs::default().with_grad_ratio(0.0);
+
+            // 1. Standard Euclidean L-BFGS
+            run_solver(&mut w, "lbfgs_euclidean", Solver::new(Method::lbfgs_with_memory(10), ctrl.clone(), n_dof))?;
+
+            // 2. Lindh model-Hessian preconditioned L-BFGS
+            {
+                let mut s = Solver::new(Method::lbfgs_with_memory(10), ctrl.clone(), n_dof);
+                s.set_lindh(x_start.view(), &z_i32, &[], &LindhParams::default())?;
+                run_solver(&mut w, "lbfgs_lindh", s)?;
+            }
+
+            // 3. Descriptor-preconditioned L-BFGS (SOAP pullback)
+            {
+                let mut s = Solver::new(Method::lbfgs_with_memory(10), ctrl.clone(), n_dof);
+                s.set_descriptor(
+                    Arc::clone(&soap),
+                    x_start.view(),
+                    Some(z.clone()),
+                    CellSpec::Free,
+                    &DescriptorParams::default(),
+                )?;
+                run_solver(&mut w, "lbfgs_soap_precon", s)?;
+            }
+
+            // 4. Descriptor-preconditioned L-BFGS (MorsePair pullback)
+            {
+                let mut s = Solver::new(Method::lbfgs_with_memory(10), ctrl.clone(), n_dof);
+                s.set_descriptor(
+                    Arc::clone(&morse),
+                    x_start.view(),
+                    Some(z.clone()),
+                    CellSpec::Free,
+                    &DescriptorParams::default(),
+                )?;
+                run_solver(&mut w, "lbfgs_morse_precon", s)?;
+            }
+
+            // 5. Riemannian L-BFGS on RigidQuotient (Euclidean horizontal metric)
+            {
+                let calls = AtomicUsize::new(0);
+                let oracle = Oracle::unbounded(n_dof, |x: ArrayView1<f64>| {
+                    calls.fetch_add(1, Ordering::Relaxed);
+                    match surface.eval_one(x.as_slice().unwrap_or(&x.to_vec())) {
+                        Ok((e, g)) => (e, Array1::from_vec(g)),
+                        Err(_) => (f64::INFINITY, Array1::zeros(n_dof)),
+                    }
+                });
+                let t0 = Instant::now();
+                let rep = minimize_rlbfgs(&RigidQuotient, &oracle, x_start.clone(), &ctrl, &rlbfgs_cfg)?;
+                let wall_ms = t0.elapsed().as_secs_f64() * 1e3;
+                let n_evals = calls.load(Ordering::Relaxed);
+                let (ef, mf) = eval_max_atom_f(rep.coords.as_slice().unwrap());
+                let conv = mf.is_finite() && mf <= gtol;
+                writeln!(
+                    w,
+                    "{backend_tag},{label},{n_atoms},rlbfgs_rigid,{conv},{n_evals},{ef:.6},{:.4e},{mf:.4e},{wall_ms:.2}",
+                    rep.grad_norm
+                )?;
+            }
+
+            // 6. Riemannian L-BFGS on DescriptorManifold (SOAP pullback Riemannian geometry)
+            {
+                let manifold = DescriptorManifold::new(
+                    Arc::clone(&soap),
+                    Some(z.clone()),
+                    CellSpec::Free,
+                    1e-2,
+                );
+                let calls = AtomicUsize::new(0);
+                let oracle = Oracle::unbounded(n_dof, |x: ArrayView1<f64>| {
+                    calls.fetch_add(1, Ordering::Relaxed);
+                    match surface.eval_one(x.as_slice().unwrap_or(&x.to_vec())) {
+                        Ok((e, g)) => (e, Array1::from_vec(g)),
+                        Err(_) => (f64::INFINITY, Array1::zeros(n_dof)),
+                    }
+                });
+                let t0 = Instant::now();
+                let rep = minimize_rlbfgs(&manifold, &oracle, x_start.clone(), &ctrl, &rlbfgs_cfg)?;
+                let wall_ms = t0.elapsed().as_secs_f64() * 1e3;
+                let n_evals = calls.load(Ordering::Relaxed);
+                let (ef, mf) = eval_max_atom_f(rep.coords.as_slice().unwrap());
+                let conv = mf.is_finite() && mf <= gtol;
+                writeln!(
+                    w,
+                    "{backend_tag},{label},{n_atoms},rlbfgs_soap_manifold,{conv},{n_evals},{ef:.6},{:.4e},{mf:.4e},{wall_ms:.2}",
+                    rep.grad_norm
+                )?;
+            }
+
+            eprintln!("  [rgmin {backend_tag} {label}] done");
+        }
+    }
+    Ok(())
+}
+
+// ============================================================================
+// Stage 9: Descriptor-Space Tangent & Spring Modularity Ablation
+//          (Simple / Improved / Spline tangents; Uniform / EW-Higher / EW-Lower
+//           springs; Trygubenko-Wales DNEB) on real UMA-S-1.1 & PET-MAD v1.5
+// ============================================================================
+
+fn run_tangent_spring_ablation(results_dir: &Path) -> Result<(), Box<dyn Error>> {
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
+    let capnp_bin = std::env::var("RGPOT_CAPNP")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home)
+                .join("Git/Github/OmniPotentRPC/rgpot/.pixi/envs/umaenginebld/bin/capnp")
+        });
+    let schema_path = std::env::var("RGPOT_SCHEMA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home)
+                .join("Git/Github/OmniPotentRPC/rgpot/CppCore/rgpot/rpc/Potentials.capnp")
+        });
+    let uma_so = std::env::var("RGPOT_UMA_SO")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home)
+                .join("var/scratch/rgpot_engines_build/CppCore/rgpot/UmaPot/libuma_engine.so")
+        });
+    let mta_so = std::env::var("RGPOT_METATOMIC_SO")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home).join(
+                "var/scratch/rgpot_engines_build/CppCore/rgpot/MetatomicPot/libmetatomic_engine.so",
+            )
+        });
+    let baker_root = std::env::var("BAKER_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home)
+                .join("Git/Github/TheochemUI/gpr_optim_repro/data/baker/endpoints-irc")
+        });
+    let uma_dir = std::env::var("UMA_BAKER_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home)
+                .join("Git/Github/TheochemUI/gpr_optim_repro/data/uma/baker24_fr")
+        });
+    let petmad_pt = std::env::var("PETMAD_MODEL")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home)
+                .join("Git/Github/TheochemUI/gpr_optim/bench_data/petmad/pet-mad-s-v1.5.0.pt")
+        });
+
+    let csv_dir = results_dir.join("csv");
+    fs::create_dir_all(&csv_dir)?;
+    let mut w = File::create(csv_dir.join("descriptor_tangent_ablation.csv"))?;
+    writeln!(
+        w,
+        "backend,system,n_atoms,variant,tangent,spring_mode,dneb,converged,steps,force_calls,barrier_eV,max_force,n_neg_eig,lambda0,wall_ms"
+    )?;
+
+    let cases: &[(&str, bool, &str, f64)] = &[
+        ("uma", true, "03_h2co", 0.0),
+        ("uma", true, "03_h2co", 30.0),
+        ("uma", true, "14_vinyl_alcohol", 0.0),
+        ("uma", true, "09_parentdielsalder", 0.0),
+        ("uma", true, "17_claisen", 0.0),
+        ("metatomic", false, "03_h2co", 0.0),
+        ("metatomic", false, "09_parentdielsalder", 0.0),
+        ("metatomic", false, "17_claisen", 0.0),
+    ];
+
+    let force_tol = 3e-2;
+    let max_steps = 200usize;
+    let n_images = 7usize;
+
+    let variants: &[(&str, TangentKind, bool, EnergyReference, bool)] = &[
+        ("simple_ew_high", TangentKind::Simple, true, EnergyReference::HigherEndpoint, false),
+        ("improved_ew_high", TangentKind::Improved, true, EnergyReference::HigherEndpoint, false),
+        ("spline_ew_high", TangentKind::Spline, true, EnergyReference::HigherEndpoint, false),
+        ("improved_uniform", TangentKind::Improved, false, EnergyReference::HigherEndpoint, false),
+        ("improved_ew_low", TangentKind::Improved, true, EnergyReference::LowerEndpoint, false),
+        ("improved_dneb", TangentKind::Improved, true, EnergyReference::HigherEndpoint, true),
+    ];
+
+    for &(backend_tag, is_uma, label, deg) in cases {
+        let (raw_r, raw_p, _symbols, _masses, z) = load_baker_pair(&baker_root, label)?;
+        let vocab = unique_sorted_z(&z);
+        let n_atoms = z.len();
+        let surface = if is_uma {
+            let pt2 = uma_dir.join(format!("{label}.pt2"));
+            let msg = format!(
+                "(modelPath = \"{}\", device = \"cpu\", taskName = \"omol\", charge = 0, spin = 1, intraopThreads = 4, interopThreads = 1)",
+                pt2.display()
+            );
+            RgpotEngineSurface::from_capnp_text(
+                &uma_so,
+                &capnp_bin,
+                &schema_path,
+                "UmaParams",
+                &msg,
+                &z,
+            )?
+        } else {
+            let msg = format!(
+                "(modelPath = \"{}\", device = \"cpu\", lengthUnit = \"angstrom\", checkConsistency = false, intraopThreads = 4, interopThreads = 1)",
+                petmad_pt.display()
+            );
+            RgpotEngineSurface::from_capnp_text(
+                &mta_so,
+                &capnp_bin,
+                &schema_path,
+                "MetatomicParams",
+                &msg,
+                &z,
+            )?
+        };
+
+        let (r_opt, er) = relax_endpoint_tol(&surface, &raw_r, 300, 1e-2, 2e-2);
+        let (p_opt, _ep) = relax_endpoint_tol(&surface, &raw_p, 300, 1e-2, 2e-2);
+        let p_use = if deg == 0.0 {
+            p_opt.clone()
+        } else {
+            rotate_flat_z(&p_opt, deg)
+        };
+        let sys_tag = if deg == 0.0 {
+            format!("{backend_tag}_{label}")
+        } else {
+            format!("{backend_tag}_{label}_rot30")
+        };
+
+        let init = match idpp_path(r_opt.view(), p_use.view(), n_images, None, &IdppConfig::default()) {
+            Ok(path) => path,
+            Err(_) => linear_path(r_opt.view(), p_use.view(), n_images, None)?,
+        };
+
+        let soap: Arc<dyn Descriptor> = Arc::new(SoapDescriptor::new(SoapConfig {
+            cutoff: 5.0,
+            max_radial: 4,
+            max_angular: 3,
+            gaussian_width: 0.35,
+            species_vocab: vocab,
+            aggregation: Aggregation::PerAtom,
+            ..Default::default()
+        })?);
+
+        let counter = CountingSurface::new(surface);
+        for &(vname, tangent, ew, eref, dneb) in variants {
+            counter.reset();
+            let cfg = DescriptorMetricConfig {
+                damping: 1e-2,
+                tangent,
+                manifold_tangent_projection: true,
+                energy_weighted_springs: ew,
+                energy_reference: eref,
+                doubly_nudged: dneb,
+                spring_k: 5.0,
+                k_min: 1.0,
+                k_max: 10.0,
+                climbing_image: true,
+                ci_trigger_force: 0.4,
+                trust_radius: 0.25,
+                max_move: 0.08,
+                force_tol,
+                remove_translation: true,
+                step_size: 0.03,
+            };
+            let mut sess = DescriptorBandSession::new(
+                Arc::clone(&soap),
+                cfg,
+                init.clone(),
+                Some(z.clone()),
+                None,
+            )?;
+            let t0 = Instant::now();
+            let rep = sess.run(&counter, max_steps)?;
+            let wall_ms = t0.elapsed().as_secs_f64() * 1e3;
+
+            let mut peak_idx = 1usize;
+            for j in 2..(n_images - 1) {
+                if rep.energies[j] > rep.energies[peak_idx] {
+                    peak_idx = j;
+                }
+            }
+            let barrier = rep.energies[peak_idx] - er;
+            let fixed = vec![false; n_atoms];
+            let (n_neg, lam0) =
+                certify_peak_saddle(&counter.inner, sess.positions(), &rep.energies, &fixed, true);
+            let tan_s = match tangent {
+                TangentKind::Simple => "simple",
+                TangentKind::Improved => "improved",
+                TangentKind::Spline => "spline",
+            };
+            let spr_s = if !ew {
+                "uniform"
+            } else if eref == EnergyReference::HigherEndpoint {
+                "ew_higher"
+            } else {
+                "ew_lower"
+            };
+            writeln!(
+                w,
+                "{backend_tag},{sys_tag},{n_atoms},{vname},{tan_s},{spr_s},{dneb},{},{},{},{barrier:.6},{:.4e},{n_neg},{lam0},{wall_ms:.2}",
+                rep.converged,
+                rep.steps,
+                counter.calls(),
+                rep.max_force,
+            )?;
+        }
+        eprintln!("  [tangent_ablation {sys_tag}] done (6 variants)");
+    }
+    Ok(())
+}
+
+// ============================================================================
+// Stage 10: Sylvester Morse-Index Verification, Generalized Escape-Mode
+//           Preconditioning, and Multi-Saddle Single-Ended Basin Discovery
+//           for eOn / aKMC / AMSEL
+// ============================================================================
+
+/// Exact cyclic Jacobi eigensolver for small dense symmetric matrices (n <= 64).
+/// Returns `(eigenvalues_ascending, eigenvectors_as_columns)`.
+fn jacobi_sym_eigh(a_in: &Array2<f64>) -> (Vec<f64>, Array2<f64>) {
+    let n = a_in.nrows();
+    let mut a = a_in.clone();
+    let mut v = Array2::<f64>::eye(n);
+    for _sweep in 0..80 {
+        let mut off_max = 0.0_f64;
+        for p in 0..n {
+            for q in (p + 1)..n {
+                let apq = a[[p, q]];
+                off_max = off_max.max(apq.abs());
+                if apq.abs() <= 1e-13 {
+                    continue;
+                }
+                let app = a[[p, p]];
+                let aqq = a[[q, q]];
+                let tau = (aqq - app) / (2.0 * apq);
+                let t = if tau >= 0.0 {
+                    1.0 / (tau + (1.0 + tau * tau).sqrt())
+                } else {
+                    -1.0 / (-tau + (1.0 + tau * tau).sqrt())
+                };
+                let c = 1.0 / (1.0 + t * t).sqrt();
+                let s = t * c;
+                a[[p, p]] = app - t * apq;
+                a[[q, q]] = aqq + t * apq;
+                a[[p, q]] = 0.0;
+                a[[q, p]] = 0.0;
+                for r in 0..n {
+                    if r != p && r != q {
+                        let arp = a[[r, p]];
+                        let arq = a[[r, q]];
+                        let nrp = c * arp - s * arq;
+                        let nrq = s * arp + c * arq;
+                        a[[r, p]] = nrp;
+                        a[[p, r]] = nrp;
+                        a[[r, q]] = nrq;
+                        a[[q, r]] = nrq;
+                    }
+                    let vrp = v[[r, p]];
+                    let vrq = v[[r, q]];
+                    v[[r, p]] = c * vrp - s * vrq;
+                    v[[r, q]] = s * vrp + c * vrq;
+                }
+            }
+        }
+        if off_max <= 1e-12 {
+            break;
+        }
+    }
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&i, &j| a[[i, i]].total_cmp(&a[[j, j]]));
+    let mut vals = Vec::with_capacity(n);
+    let mut vecs = Array2::<f64>::zeros((n, n));
+    for (col, &idx) in order.iter().enumerate() {
+        vals.push(a[[idx, idx]]);
+        for r in 0..n {
+            vecs[[r, col]] = v[[r, idx]];
+        }
+    }
+    (vals, vecs)
+}
+
+/// Build an orthonormal basis `Q` (3N x k_int) for the Eckart internal subspace at `x`.
+fn internal_subspace_basis(x: &[f64]) -> Array2<f64> {
+    let n_dof = x.len();
+    let mut ws = RigidWorkspace::new();
+    let req = RigidRequest {
+        pos: x,
+        masses: None,
+        mass_weighted_coords: false,
+        mass_metric: false,
+        mode: RigidMode::Auto,
+        pbc: [false; 3],
+        frozen: None,
+        broken_translation: [false; 3],
+        broken_rotation: [false; 3],
+    };
+    let mut cols: Vec<Vec<f64>> = Vec::with_capacity(n_dof);
+    for c in 0..n_dof {
+        let mut e = vec![0.0_f64; n_dof];
+        e[c] = 1.0;
+        ws.project(&mut e, &req);
+        for prev in &cols {
+            let d = dot2(&e, prev);
+            for (ei, &pi) in e.iter_mut().zip(prev.iter()) {
+                *ei -= d * pi;
+            }
+        }
+        let nrm = dot2(&e, &e).max(0.0).sqrt();
+        if nrm > 1e-6 {
+            for ei in &mut e {
+                *ei /= nrm;
+            }
+            cols.push(e);
+        }
+    }
+    let k = cols.len();
+    let mut q = Array2::<f64>::zeros((n_dof, k));
+    for (j, col) in cols.iter().enumerate() {
+        for r in 0..n_dof {
+            q[[r, j]] = col[r];
+        }
+    }
+    q
+}
+
+/// Compute central-difference Hessian of a BandSurface at single point `x`.
+fn fd_hessian_band(surface: &dyn BandSurface, x: &Array1<f64>, h: f64) -> Result<Array2<f64>, Box<dyn Error>> {
+    let n_dof = x.len();
+    let mut pos = Array2::<f64>::zeros((2 * n_dof, n_dof));
+    for j in 0..n_dof {
+        pos.row_mut(2 * j).assign(x);
+        pos[[2 * j, j]] += h;
+        pos.row_mut(2 * j + 1).assign(x);
+        pos[[2 * j + 1, j]] -= h;
+    }
+    let mut e = Array1::<f64>::zeros(2 * n_dof);
+    let mut g = Array2::<f64>::zeros((2 * n_dof, n_dof));
+    surface.eval(pos.view(), &mut e, &mut g)?;
+    let mut hess = Array2::<f64>::zeros((n_dof, n_dof));
+    for j in 0..n_dof {
+        for i in 0..n_dof {
+            hess[[i, j]] = (g[[2 * j, i]] - g[[2 * j + 1, i]]) / (2.0 * h);
+        }
+    }
+    for i in 0..n_dof {
+        for j in (i + 1)..n_dof {
+            let sym = 0.5 * (hess[[i, j]] + hess[[j, i]]);
+            hess[[i, j]] = sym;
+            hess[[j, i]] = sym;
+        }
+    }
+    Ok(hess)
+}
+
+/// Count exact matrix-vector products for steepest-descent Rayleigh-quotient
+/// minimization of `v^T H v / v^T v` (Euclidean) vs preconditioned `v^T H v / v^T G v`
+/// to reach alignment `|v . v_0| >= 0.99` with the exact negative escape mode `v_0`.
+fn rayleigh_mode_hvps(
+    h_int: &Array2<f64>,
+    g_inv_int: Option<&Array2<f64>>,
+    v0_exact: &[f64],
+    seed_vec: &[f64],
+) -> usize {
+    let k = h_int.nrows();
+    let mut v = Array1::from_vec(seed_vec.to_vec());
+    let vn = dot2(v.as_slice().unwrap(), v.as_slice().unwrap()).sqrt().max(1e-15);
+    v /= vn;
+    // Scale step by spectral radius estimate
+    let (evals, _) = jacobi_sym_eigh(h_int);
+    let lmax = evals.iter().map(|x| x.abs()).fold(1.0_f64, f64::max);
+    let mut alpha = if g_inv_int.is_some() { 0.35 } else { 0.8 / lmax };
+
+    // Precompute exact generalized spectral radius if preconditioned
+    if let Some(ginv) = g_inv_int {
+        let mut p = Array1::from_vec(vec![1.0 / (k as f64).sqrt(); k]);
+        let mut rmax = 1.0_f64;
+        for _ in 0..8 {
+            let hp = h_int.dot(&p);
+            let q = ginv.dot(&hp);
+            let qn = dot2(q.as_slice().unwrap(), q.as_slice().unwrap()).sqrt().max(1e-12);
+            rmax = qn;
+            p = q / qn;
+        }
+        alpha = 0.8 / rmax.max(1e-6);
+    }
+
+    for step in 1..=200 {
+        let hv = h_int.dot(&v);
+        let rq = dot2(v.as_slice().unwrap(), hv.as_slice().unwrap());
+        let align = dot2(v.as_slice().unwrap(), v0_exact).abs();
+        if rq < 0.0 && align >= 0.985 {
+            return step;
+        }
+        let grad = &hv - &(&v * rq);
+        let dir = match g_inv_int {
+            Some(ginv) => ginv.dot(&grad),
+            None => grad,
+        };
+        let mut v_next = &v - &(&dir * alpha);
+        let nrm = dot2(v_next.as_slice().unwrap(), v_next.as_slice().unwrap()).sqrt().max(1e-15);
+        v_next /= nrm;
+        v = v_next;
+    }
+    200
+}
+
+fn run_multisaddle_minmode_benchmarks(results_dir: &Path) -> Result<(), Box<dyn Error>> {
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
+    let capnp_bin = std::env::var("RGPOT_CAPNP")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home)
+                .join("Git/Github/OmniPotentRPC/rgpot/.pixi/envs/umaenginebld/bin/capnp")
+        });
+    let schema_path = std::env::var("RGPOT_SCHEMA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home)
+                .join("Git/Github/OmniPotentRPC/rgpot/CppCore/rgpot/rpc/Potentials.capnp")
+        });
+    let uma_so = std::env::var("RGPOT_UMA_SO")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home)
+                .join("var/scratch/rgpot_engines_build/CppCore/rgpot/UmaPot/libuma_engine.so")
+        });
+    let baker_root = std::env::var("BAKER_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home)
+                .join("Git/Github/TheochemUI/gpr_optim_repro/data/baker/endpoints-irc")
+        });
+    let uma_dir = std::env::var("UMA_BAKER_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(&home)
+                .join("Git/Github/TheochemUI/gpr_optim_repro/data/uma/baker24_fr")
+        });
+
+    let csv_dir = results_dir.join("csv");
+    let paths_dir = results_dir.join("paths");
+    fs::create_dir_all(&csv_dir)?;
+
+    // ------------------------------------------------------------------------
+    // Part A: Sylvester's Law of Inertia & Generalized Eigenmode Conditioning
+    //         on converged real UMA-S-1.1 Baker TS + LJ7 TS
+    // ------------------------------------------------------------------------
+    let mut w_syl = File::create(csv_dir.join("sylvester_minmode_verify.csv"))?;
+    writeln!(
+        w_syl,
+        "system,n_atoms,k_int,n_neg_eucl,n_neg_riem,sylvester_match,lam0_eucl,mu0_riem,kappa_pos_eucl,kappa_pos_riem,cond_ratio,hvp_eucl,hvp_riem"
+    )?;
+
+    let uma_saddles = [
+        ("uma_03_h2co", "03_h2co", "uma_03_h2co_soap_lbfgs_idpp.con"),
+        ("uma_14_vinyl_alcohol", "14_vinyl_alcohol", "uma_14_vinyl_alcohol_soap_lbfgs_idpp.con"),
+        ("uma_09_parentdielsalder", "09_parentdielsalder", "uma_09_parentdielsalder_soap_lbfgs_idpp.con"),
+        ("uma_17_claisen", "17_claisen", "uma_17_claisen_soap_lbfgs_idpp.con"),
+    ];
+
+    for &(sys_tag, label, con_name) in &uma_saddles {
+        let con_path = paths_dir.join(con_name);
+        if !con_path.exists() {
+            continue;
+        }
+        let frames = frames_from_con(&con_path)?;
+        let (_rr, _rp, _syms, _masses, z) = load_baker_pair(&baker_root, label)?;
+        let vocab = unique_sorted_z(&z);
+        let n_atoms = z.len();
+
+        let pt2 = uma_dir.join(format!("{label}.pt2"));
+        let msg = format!(
+            "(modelPath = \"{}\", device = \"cpu\", taskName = \"omol\", charge = 0, spin = 1, intraopThreads = 4, interopThreads = 1)",
+            pt2.display()
+        );
+        let surface = RgpotEngineSurface::from_capnp_text(
+            &uma_so,
+            &capnp_bin,
+            &schema_path,
+            "UmaParams",
+            &msg,
+            &z,
+        )?;
+
+        // Pick highest-energy interior image from the verified converged SOAP path
+        let mut peak_idx = 1usize;
+        let mut peak_e = f64::NEG_INFINITY;
+        for (idx, fr) in frames.iter().enumerate() {
+            if idx == 0 || idx + 1 == frames.len() {
+                continue;
+            }
+            let (ev, _) = surface.eval_one(fr.positions.as_slice().unwrap())?;
+            if ev > peak_e {
+                peak_e = ev;
+                peak_idx = idx;
+            }
+        }
+        let x_ts = frames[peak_idx].positions.clone();
+        let h_full = fd_hessian_band(&surface, &x_ts, 2e-3)?;
+
+        let soap = SoapDescriptor::new(SoapConfig {
+            cutoff: 5.0,
+            max_radial: 4,
+            max_angular: 3,
+            gaussian_width: 0.35,
+            species_vocab: vocab,
+            aggregation: Aggregation::PerAtom,
+            ..Default::default()
+        })?;
+        let precon = DescriptorPrecon::assemble(
+            &soap,
+            x_ts.view(),
+            Some(&z),
+            CellSpec::Free,
+            &DescriptorParams::default(),
+        )?;
+        let g_full = precon.to_dense();
+
+        let q = internal_subspace_basis(x_ts.as_slice().unwrap());
+        let k_int = q.ncols();
+        let h_int = q.t().dot(&h_full).dot(&q);
+        let g_int = q.t().dot(&g_full).dot(&q);
+
+        let (e_eucl, v_eucl) = jacobi_sym_eigh(&h_int);
+        let (g_vals, g_vecs) = jacobi_sym_eigh(&g_int);
+        // Build G_int^{-1/2} and G_int^{-1}
+        let mut g_inv_half = Array2::<f64>::zeros((k_int, k_int));
+        let mut g_inv = Array2::<f64>::zeros((k_int, k_int));
+        for a in 0..k_int {
+            let inv_s = 1.0 / g_vals[a].max(1e-12).sqrt();
+            let inv_v = 1.0 / g_vals[a].max(1e-12);
+            for r in 0..k_int {
+                for c in 0..k_int {
+                    g_inv_half[[r, c]] += inv_s * g_vecs[[r, a]] * g_vecs[[c, a]];
+                    g_inv[[r, c]] += inv_v * g_vecs[[r, a]] * g_vecs[[c, a]];
+                }
+            }
+        }
+        let h_riem = g_inv_half.dot(&h_int).dot(&g_inv_half);
+        let (e_riem, _) = jacobi_sym_eigh(&h_riem);
+
+        let n_neg_e = e_eucl.iter().filter(|&&v| v < -1e-2).count();
+        let n_neg_r = e_riem.iter().filter(|&&v| v < -1e-2).count();
+        let pos_e: Vec<f64> = e_eucl.iter().copied().filter(|&v| v > 1e-2).collect();
+        let pos_r: Vec<f64> = e_riem.iter().copied().filter(|&v| v > 1e-2).collect();
+        let kappa_e = pos_e.last().copied().unwrap_or(1.0) / pos_e.first().copied().unwrap_or(1.0);
+        let kappa_r = pos_r.last().copied().unwrap_or(1.0) / pos_r.first().copied().unwrap_or(1.0);
+
+        let v0_col: Vec<f64> = (0..k_int).map(|r| v_eucl[[r, 0]]).collect();
+        let mut rng = SplitMix64(0x517cc1b7 ^ (n_atoms as u64));
+        let seed_v: Vec<f64> = (0..k_int).map(|_| rng.uniform(-1.0, 1.0)).collect();
+        let hvp_e = rayleigh_mode_hvps(&h_int, None, &v0_col, &seed_v);
+        let hvp_r = rayleigh_mode_hvps(&h_int, Some(&g_inv), &v0_col, &seed_v);
+
+        writeln!(
+            w_syl,
+            "{sys_tag},{n_atoms},{k_int},{n_neg_e},{n_neg_r},{},{:.4e},{:.4e},{kappa_e:.2},{kappa_r:.2},{:.2},{hvp_e},{hvp_r}",
+            n_neg_e == n_neg_r,
+            e_eucl[0],
+            e_riem[0],
+            kappa_e / kappa_r.max(1e-12)
+        )?;
+        eprintln!(
+            "  [sylvester {sys_tag}] neg={n_neg_e}=={n_neg_r} kappa: {kappa_e:.1} -> {kappa_r:.1} ({:.2}x), HVP: {hvp_e} -> {hvp_r}",
+            kappa_e / kappa_r.max(1e-12)
+        );
+    }
+
+    // ------------------------------------------------------------------------
+    // Part B: Multi-Saddle Single-Ended Basin Escape on LJ7 (D5h minimum)
+    //         for eOn / aKMC / AMSEL: Cartesian Random vs G_lambda^{-1} vs
+    //         AMSEL-Style SOAP Mechanism Deflation (36 launches x 3 policies)
+    // ------------------------------------------------------------------------
+    let mut w_ms = File::create(csv_dir.join("multisaddle_lj7_akmc.csv"))?;
+    writeln!(
+        w_ms,
+        "policy,launch_idx,converged,is_index1,n_neg,force_calls,cum_force_calls,barrier_dE,is_new_mechanism,cum_unique_mechanisms,wall_ms"
+    )?;
+
+    let (x0_d5h, _) = make_lj7_endpoints();
+    let n_atoms = 7usize;
+    let n_dof = 21usize;
+    let pt_lj = BandPointSurface {
+        inner: &LjClusterSurface,
+        exclude_rigid: true,
+    };
+    let (e0_d5h, _) = pt_lj.eval(x0_d5h.view())?;
+
+    let soap_lj_metric = SoapDescriptor::new(SoapConfig {
+        cutoff: 3.5,
+        max_radial: 4,
+        max_angular: 3,
+        gaussian_width: 0.35,
+        species_vocab: vec![1],
+        aggregation: Aggregation::PerAtom,
+        ..Default::default()
+    })?;
+    let soap_lj_global = SoapDescriptor::new(SoapConfig {
+        cutoff: 3.5,
+        max_radial: 4,
+        max_angular: 3,
+        gaussian_width: 0.35,
+        species_vocab: vec![1],
+        aggregation: Aggregation::SystemMean,
+        ..Default::default()
+    })?;
+    let z_lj = vec![1u32; n_atoms];
+    let eval_soap_global = |x: &[f64]| -> Result<Array1<f64>, Box<dyn Error>> {
+        let pos: Vec<[f64; 3]> = (0..n_atoms)
+            .map(|a| [x[3 * a], x[3 * a + 1], x[3 * a + 2]])
+            .collect();
+        let sys = SystemView::new(&pos, Some(&z_lj), CellSpec::Free, None)?;
+        Ok(Array1::from_vec(soap_lj_global.compute(&sys)?))
+    };
+    let eval_soap_peratom = |x: &[f64]| -> Result<(Array1<f64>, Array2<f64>), Box<dyn Error>> {
+        let pos: Vec<[f64; 3]> = (0..n_atoms)
+            .map(|a| [x[3 * a], x[3 * a + 1], x[3 * a + 2]])
+            .collect();
+        let sys = SystemView::new(&pos, Some(&z_lj), CellSpec::Free, None)?;
+        let (p, j) = soap_lj_metric.compute_with_jacobian(&sys)?;
+        Ok((Array1::from_vec(p), j))
+    };
+    let (p0, j0) = eval_soap_peratom(x0_d5h.as_slice().unwrap())?;
+    let precon_x0 = DescriptorPrecon::assemble(
+        &soap_lj_metric,
+        x0_d5h.view(),
+        Some(&z_lj),
+        CellSpec::Free,
+        &DescriptorParams::default(),
+    )?;
+    let mut rigid_ws = RigidWorkspace::new();
+    let rigid_req = RigidRequest {
+        pos: x0_d5h.as_slice().unwrap(),
+        masses: None,
+        mass_weighted_coords: false,
+        mass_metric: false,
+        mode: RigidMode::Auto,
+        pbc: [false; 3],
+        frozen: None,
+        broken_translation: [false; 3],
+        broken_rotation: [false; 3],
+    };
+
+    let n_launches = 36usize;
+    let push_amp = 0.38_f64;
+    let mm_cfg = MinModeConfig::default()
+        .with_kind(MinModeKind::Lanczos)
+        .with_force_tol(1e-3)
+        .with_max_move(0.12)
+        .with_dr(1e-3)
+        .with_krylov_dim(14);
+    let si_check = SaddleIndexCheck::default()
+        .with_negative_tol(1e-2)
+        .with_max_actions(40);
+    let fixed_lj = vec![false; n_atoms];
+
+    for &policy in &["cartesian_random", "riemannian_g_inv", "riemannian_deflated"] {
+        let mut rng = SplitMix64(0x1234_5678_9abc_def0);
+        let mut cum_calls = 0usize;
+        // Catalog of discovered mechanisms: (barrier_dE, soap_vector, pulled_back_escape_dir)
+        let mut catalog: Vec<(f64, Array1<f64>, Array1<f64>)> = Vec::new();
+
+        for launch in 1..=n_launches {
+            // Draw deterministic Gaussian-like vector in R^{21} via Box-Muller
+            let mut zvec = vec![0.0_f64; n_dof];
+            for k in (0..n_dof).step_by(2) {
+                let u1 = rng.uniform(1e-6, 1.0);
+                let u2 = rng.uniform(0.0, std::f64::consts::TAU);
+                let r = (-2.0 * u1.ln()).sqrt();
+                zvec[k] = r * u2.cos();
+                if k + 1 < n_dof {
+                    zvec[k + 1] = r * u2.sin();
+                }
+            }
+            rigid_ws.project(&mut zvec, &rigid_req);
+
+            let mut dir = match policy {
+                "cartesian_random" => Array1::from_vec(zvec),
+                "riemannian_g_inv" | "riemannian_deflated" => {
+                    let rhs = Array1::from_vec(zvec);
+                    let mut sol = precon_x0
+                        .solve(rhs.view())
+                        .ok_or("precon_x0 pcg solve failed")?;
+                    if policy == "riemannian_deflated" {
+                        // Project out already-discovered SOAP mechanism directions (Gram-Schmidt)
+                        for (_, _, prev_d) in &catalog {
+                            let c = dot2(sol.as_slice().unwrap(), prev_d.as_slice().unwrap());
+                            sol = &sol - &(prev_d * c);
+                        }
+                    }
+                    if let Some(sl) = sol.as_slice_mut() {
+                        rigid_ws.project(sl, &rigid_req);
+                    }
+                    sol
+                }
+                _ => unreachable!(),
+            };
+            let dn = dot2(dir.as_slice().unwrap(), dir.as_slice().unwrap()).sqrt().max(1e-12);
+            dir /= dn;
+
+            let x_init = &x0_d5h + &(&dir * push_amp);
+            let mode_init = dir.clone();
+
+            let counter = CountingSurface::new(LjClusterSurface);
+            let t0 = Instant::now();
+            let mut sess = MinModeSession::new(mm_cfg.clone(), x_init, mode_init)?;
+            let rep = sess.run(&counter, 140)?;
+            let wall_ms = t0.elapsed().as_secs_f64() * 1e3;
+            let calls = counter.calls();
+            cum_calls += calls;
+
+            let conv = rep.status == MinModeStatus::Converged;
+            let x_fin = sess.position().to_owned();
+            let (e_fin, _) = pt_lj.eval(x_fin.view())?;
+            let barrier = e_fin - e0_d5h;
+
+            let (n_neg, is_idx1) = if conv && barrier > 0.05 && barrier < 4.0 {
+                match saddle_index(&si_check, &pt_lj, x_fin.view(), None, None, &fixed_lj) {
+                    Ok(si) => (si.index as i64, si.index == 1),
+                    Err(_) => (-1, false),
+                }
+            } else {
+                (-1, false)
+            };
+
+            let mut is_new = false;
+            if is_idx1 {
+                let p_ts_glob = eval_soap_global(x_fin.as_slice().unwrap())?;
+                let duplicate = catalog.iter().any(|(eb, pb, _)| {
+                    let de = (barrier - *eb).abs();
+                    let diff = &p_ts_glob - pb;
+                    let dp = dot2(diff.as_slice().unwrap(), diff.as_slice().unwrap()).sqrt();
+                    de < 0.015 && dp < 0.15
+                });
+                if !duplicate {
+                    is_new = true;
+                    // Pull back per-atom SOAP escape vector dp = p_ts - p0 into tangent space at x0
+                    let (p_ts_pa, _) = eval_soap_peratom(x_fin.as_slice().unwrap())?;
+                    let dp = &p_ts_pa - &p0;
+                    let jt_dp = j0.t().dot(&dp);
+                    let mut esc = precon_x0
+                        .solve(jt_dp.view())
+                        .ok_or("precon_x0 pcg solve failed")?;
+                    if let Some(sl) = esc.as_slice_mut() {
+                        rigid_ws.project(sl, &rigid_req);
+                    }
+                    // Orthonormalize against existing catalog escape directions
+                    for (_, _, prev_d) in &catalog {
+                        let c = dot2(esc.as_slice().unwrap(), prev_d.as_slice().unwrap());
+                        esc = &esc - &(prev_d * c);
+                    }
+                    let en = dot2(esc.as_slice().unwrap(), esc.as_slice().unwrap()).sqrt();
+                    if en > 1e-8 {
+                        esc /= en;
+                        catalog.push((barrier, p_ts_glob, esc));
+                    } else {
+                        catalog.push((barrier, p_ts_glob, Array1::zeros(n_dof)));
+                    }
+                }
+            }
+
+            writeln!(
+                w_ms,
+                "{policy},{launch},{conv},{is_idx1},{n_neg},{calls},{cum_calls},{barrier:.6},{is_new},{},{wall_ms:.2}",
+                catalog.len()
+            )?;
+        }
+        eprintln!(
+            "  [multisaddle {policy}] unique_index1={} total_calls={cum_calls}",
+            catalog.len()
+        );
+    }
+
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().collect();
     let mut stage = "all".to_string();
@@ -2411,6 +4224,22 @@ fn main() -> Result<(), Box<dyn Error>> {
     if stage == "mlip" || stage == "all" {
         eprintln!("[mlip] Running real UMA-S-1.1 (OMol) & Metatomic (PET-MAD v1.5.0) Baker NEB benchmarks...");
         run_mlip_benchmarks(&results_dir)?;
+    }
+    if stage == "ocineb" || stage == "all" {
+        eprintln!("[ocineb] Running Cartesian OCI-NEB & Riemannian Descriptor->OCI-NEB hand-off benchmarks + landscape traces...");
+        run_ocineb_benchmarks(&results_dir)?;
+    }
+    if stage == "rgmin" || stage == "modular_all" || stage == "all" {
+        eprintln!("[rgmin] Running rgmin PreconSpec::Descriptor & DescriptorManifold (RLBFGS) local relaxation benchmarks...");
+        run_rgmin_descriptor_benchmarks(&results_dir)?;
+    }
+    if stage == "tangent_ablation" || stage == "modular_all" || stage == "all" {
+        eprintln!("[tangent_ablation] Running descriptor-space tangent/spring/DNEB modularity ablation...");
+        run_tangent_spring_ablation(&results_dir)?;
+    }
+    if stage == "multisaddle" || stage == "modular_all" || stage == "all" {
+        eprintln!("[multisaddle] Running Sylvester Morse-index verification & LJ7 multi-saddle aKMC/AMSEL discovery...");
+        run_multisaddle_minmode_benchmarks(&results_dir)?;
     }
     eprintln!("DONE stage={stage} in {:.2}s", t_start.elapsed().as_secs_f64());
     Ok(())
