@@ -23,6 +23,14 @@ rule all:
         "results/figures/fig_xtb_mep_structures.pdf",
         "results/figures/fig_xtb_wbo_atlas.pdf",
         "results/figures/fig_mlip_baker.pdf",
+        "results/figures/fig_mlip_bonding_atlas.pdf",
+        "results/figures/fig_claisen_landscape.pdf",
+        "results/figures/fig_benchmark_profiles.pdf",
+        "results/figures/fig_tangent_ablation.pdf",
+        "results/figures/fig_ocineb_gpridge_ladder.pdf",
+        "results/figures/fig_rgmin_relax.pdf",
+        "results/figures/fig_multisaddle_akmc.pdf",
+        "results/figures/fig_spectral_kernel.pdf",
         "results/macros.tex",
 
 
@@ -188,6 +196,16 @@ rule figures:
         "results/csv/gpridge_sparse_soap.csv",
         "results/csv/xtb_neb.csv",
         "results/csv/mlip_neb.csv",
+        "results/csv/mlip_ocineb.csv",
+        "results/csv/gpridge_baker_ref.csv",
+        "results/csv/gpridge_descriptors_all_uma.csv",
+        "results/csv/rgmin_descriptor_relax.csv",
+        "results/csv/descriptor_tangent_ablation.csv",
+        "results/csv/multisaddle_lj7_akmc.csv",
+        "results/csv/sylvester_minmode_verify.csv",
+        "results/csv/spectral_kernel_bench.csv",
+        "results/csv/spectral_kernel_rff.csv",
+        "results/csv/rgsafemath_conditioning.csv",
         "results/checks/phase1_summary.json",
     output:
         "results/figures/fig_descriptor_scaling.pdf",
@@ -198,9 +216,21 @@ rule figures:
         "results/figures/fig_xtb_mep_structures.pdf",
         "results/figures/fig_xtb_wbo_atlas.pdf",
         "results/figures/fig_mlip_baker.pdf",
+        "results/figures/fig_mlip_bonding_atlas.pdf",
+        "results/figures/fig_claisen_landscape.pdf",
+        "results/figures/fig_benchmark_profiles.pdf",
+        "results/figures/fig_tangent_ablation.pdf",
+        "results/figures/fig_ocineb_gpridge_ladder.pdf",
+        "results/figures/fig_rgmin_relax.pdf",
+        "results/figures/fig_multisaddle_akmc.pdf",
+        "results/figures/fig_spectral_kernel.pdf",
         "results/macros.tex",
     shell:
-        "python scripts/generate_figures.py --results results"
+        """
+        python scripts/generate_figures.py --results results
+        python scripts/generate_advanced_figures.py --results results
+        bash scripts/build_paper_figures_native.sh results/figures
+        """
 
 
 rule fetch:
