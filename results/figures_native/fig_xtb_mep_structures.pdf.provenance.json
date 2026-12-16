@@ -1,0 +1,14 @@
+{
+ "command": "rgpycrumbs descriptor plt-mep results/corpus/readcon.db -o results/figures_native/fig_xtb_mep_structures.pdf --panel xtb_hcn_soap_lbfgs_arc:xtb_hcn_cartesian_cineb_arc:HCN \u2192 HNC (GFN2-xTB) --panel xtb_vinyl_alcohol_soap_lbfgs_linear:xtb_vinyl_alcohol_cartesian_cineb_linear:Vinyl alcohol \u2192 acetaldehyde (GFN2-xTB)",
+ "inputs": {},
+ "output": {
+  "file": "fig_xtb_mep_structures.pdf",
+  "sha256": "4fa0850dd9a7c8852e558fd4690497b4282cb374d3d060be42f2c63abf3c1bd4"
+ },
+ "tools": {
+  "chemparseplot": "1.16.0",
+  "matplotlib": "3.11.2",
+  "numpy": "2.5.5",
+  "rgpycrumbs": "1.16.1"
+ }
+}

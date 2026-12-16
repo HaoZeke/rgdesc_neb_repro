@@ -1,0 +1,20 @@
+{
+ "command": "rgpycrumbs descriptor plt-ladder results/csv/mlip_neb.csv results/csv/mlip_ocineb.csv results/csv/gpridge_baker_ref.csv results/csv/gpridge_sparse_soap.csv --descriptors-csv results/csv/gpridge_descriptors_all_uma.csv -o results/figures_native/fig_ocineb_gpridge_ladder.pdf",
+ "inputs": {
+  "gpridge_baker_ref.csv": "6ceeb2d5ee312df7c8a7fd81dc2d97a317ba0a9d8f96ec171e1ddcac6757d4f2",
+  "gpridge_descriptors_all_uma.csv": "911026eab870caafc84d51535b79d5d62fa1ae34e615b897f06c5a6d3baaa214",
+  "gpridge_sparse_soap.csv": "740cb55ab10eb59aac09ade8828ebbb6f83349321bf11a711e3d98a81bf43fe4",
+  "mlip_neb.csv": "9d8174292c2368faac360550ee0eed546de9de20f74b77977432a311c12d1c4f",
+  "mlip_ocineb.csv": "a320418de1723e822949af4ecb5dc4a4ab96261351a068e5bcf7e64daddd4f07"
+ },
+ "output": {
+  "file": "fig_ocineb_gpridge_ladder.pdf",
+  "sha256": "7b10667b2eb2e40814d3cb5e6484c83d22aa01477ee81f233087f89bca8fc5b4"
+ },
+ "tools": {
+  "chemparseplot": "1.16.0",
+  "matplotlib": "3.11.2",
+  "numpy": "2.5.5",
+  "rgpycrumbs": "1.16.1"
+ }
+}

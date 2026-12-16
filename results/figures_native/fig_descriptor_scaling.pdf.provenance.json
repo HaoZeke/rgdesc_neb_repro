@@ -1,0 +1,16 @@
+{
+ "command": "rgpycrumbs descriptor plt-scaling results/csv/descriptor_scaling.csv -o results/figures_native/fig_descriptor_scaling.pdf",
+ "inputs": {
+  "descriptor_scaling.csv": "4d214db40b111477f895c2f46173edc77083a1ddab20e6c2c12f57d9a6a4c520"
+ },
+ "output": {
+  "file": "fig_descriptor_scaling.pdf",
+  "sha256": "f6806d6ce3c38dca8cb6c2bdba419b072a74306c181a6fc0a6c705deb70ddc63"
+ },
+ "tools": {
+  "chemparseplot": "1.16.0",
+  "matplotlib": "3.11.2",
+  "numpy": "2.5.5",
+  "rgpycrumbs": "1.16.1"
+ }
+}

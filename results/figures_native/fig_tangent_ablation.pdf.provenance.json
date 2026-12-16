@@ -1,0 +1,16 @@
+{
+ "command": "rgpycrumbs descriptor plt-ablation results/csv/descriptor_tangent_ablation.csv -o results/figures_native/fig_tangent_ablation.pdf",
+ "inputs": {
+  "descriptor_tangent_ablation.csv": "077aa76a6e3b188b94d55c31e33e0af4068aaa11cd535f4a0f4791e9027cf4dd"
+ },
+ "output": {
+  "file": "fig_tangent_ablation.pdf",
+  "sha256": "6e97e49e54bdaeeb098dd1086aab98a78acccc4974aea33d09fc8b21a4546a59"
+ },
+ "tools": {
+  "chemparseplot": "1.16.0",
+  "matplotlib": "3.11.2",
+  "numpy": "2.5.5",
+  "rgpycrumbs": "1.16.1"
+ }
+}

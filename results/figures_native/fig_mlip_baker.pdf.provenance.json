@@ -1,0 +1,16 @@
+{
+ "command": "rgpycrumbs descriptor plt-neb-costs results/csv/mlip_neb.csv -o results/figures_native/fig_mlip_baker.pdf --system uma_01_hcn=HCN (UMA) --system uma_01_hcn_rot30=HCN rot 30\u00b0 (UMA) --system uma_03_h2co=H2CO (UMA) --system uma_03_h2co_rot30=H2CO rot 30\u00b0 (UMA) --system uma_09_parentdielsalder=Diels\u2013Alder (UMA) --system uma_14_vinyl_alcohol=Vinyl alc. (UMA) --system uma_17_claisen=Claisen (UMA) --system uma_19_hnccs=HNCCS (UMA) --system metatomic_09_parentdielsalder=Diels\u2013Alder (PET-MAD) --system metatomic_17_claisen=Claisen (PET-MAD)",
+ "inputs": {
+  "mlip_neb.csv": "9d8174292c2368faac360550ee0eed546de9de20f74b77977432a311c12d1c4f"
+ },
+ "output": {
+  "file": "fig_mlip_baker.pdf",
+  "sha256": "308bbc3228d67d8f8348b9c3b9a0ce0b986b0a64b6e847ad5356d69063f1ccf3"
+ },
+ "tools": {
+  "chemparseplot": "1.16.0",
+  "matplotlib": "3.11.2",
+  "numpy": "2.5.5",
+  "rgpycrumbs": "1.16.1"
+ }
+}

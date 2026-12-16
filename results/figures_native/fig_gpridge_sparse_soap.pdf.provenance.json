@@ -1,0 +1,16 @@
+{
+ "command": "rgpycrumbs descriptor plt-sparse results/csv/gpridge_sparse_soap.csv -o results/figures_native/fig_gpridge_sparse_soap.pdf",
+ "inputs": {
+  "gpridge_sparse_soap.csv": "740cb55ab10eb59aac09ade8828ebbb6f83349321bf11a711e3d98a81bf43fe4"
+ },
+ "output": {
+  "file": "fig_gpridge_sparse_soap.pdf",
+  "sha256": "0c3866652085b8a1d538e5dc6a5bb69ff0b18d6e55d3ea15b9582e6ff7798c72"
+ },
+ "tools": {
+  "chemparseplot": "1.16.0",
+  "matplotlib": "3.11.2",
+  "numpy": "2.5.5",
+  "rgpycrumbs": "1.16.1"
+ }
+}

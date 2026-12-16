@@ -1,0 +1,16 @@
+{
+ "command": "rgpycrumbs descriptor plt-neb-costs results/csv/xtb_neb.csv -o results/figures_native/fig_xtb_reactions.pdf --system xtb_hcn=HCN \u2192 HNC (xTB) --system xtb_hcn_rot30=HCN rot 30\u00b0 (xTB) --system xtb_vinyl_alcohol=Vinyl alc. \u2192 acetald. (xTB) --system xtb_vinyl_alcohol_rot30=Vinyl alc. rot 30\u00b0 (xTB)",
+ "inputs": {
+  "xtb_neb.csv": "07547f771f6b2afb38cc391b2a519a8caace0cad6be454451482c3c394a2fba5"
+ },
+ "output": {
+  "file": "fig_xtb_reactions.pdf",
+  "sha256": "7c78f9dd021250901d626b8948585823be111f2a3dd5a3530f1f85b133be324f"
+ },
+ "tools": {
+  "chemparseplot": "1.16.0",
+  "matplotlib": "3.11.2",
+  "numpy": "2.5.5",
+  "rgpycrumbs": "1.16.1"
+ }
+}

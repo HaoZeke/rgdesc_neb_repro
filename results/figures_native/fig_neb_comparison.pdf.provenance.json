@@ -1,0 +1,16 @@
+{
+ "command": "rgpycrumbs descriptor plt-neb-costs results/csv/neb_comparison.csv -o results/figures_native/fig_neb_comparison.pdf --system hcn=HCN \u2192 HNC (Morse) --system lj7_clean=LJ7 clean --system lj7_rot15=LJ7 rot 15\u00b0 --system lj7_rot45=LJ7 rot 45\u00b0 --system cu100_hop=Cu(100) hop (EMT)",
+ "inputs": {
+  "neb_comparison.csv": "66ae33ff41f640f7074de5d2e96272cde7f21937b9cf2e02d25e831cccc4f021"
+ },
+ "output": {
+  "file": "fig_neb_comparison.pdf",
+  "sha256": "d63689ad8ffa32e6edeb99b6e52810095188b7034ea2d46aecd040bc81a005d5"
+ },
+ "tools": {
+  "chemparseplot": "1.16.0",
+  "matplotlib": "3.11.2",
+  "numpy": "2.5.5",
+  "rgpycrumbs": "1.16.1"
+ }
+}

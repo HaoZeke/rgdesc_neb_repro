@@ -1,0 +1,14 @@
+{
+ "command": "rgpycrumbs descriptor plt-atlas results/corpus/readcon.db -o results/figures_native/fig_mlip_bonding_atlas.pdf --band uma_17_claisen_soap_lbfgs_idpp:Claisen [3,3] (UMA-S-1.1) --band uma_09_parentdielsalder_soap_lbfgs_idpp:Diels\u2013Alder [4+2] (UMA-S-1.1) --band uma_14_vinyl_alcohol_soap_lbfgs_idpp:Vinyl alcohol (UMA-S-1.1)",
+ "inputs": {},
+ "output": {
+  "file": "fig_mlip_bonding_atlas.pdf",
+  "sha256": "c90c833afe415e1c17edbf78725445cc45dfd658e7de463e15f5270e6c8af122"
+ },
+ "tools": {
+  "chemparseplot": "1.16.0",
+  "matplotlib": "3.11.2",
+  "numpy": "2.5.5",
+  "rgpycrumbs": "1.16.1"
+ }
+}

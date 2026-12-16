@@ -1,0 +1,16 @@
+{
+ "command": "rgpycrumbs descriptor plt-conditioning results/csv/pullback_conditioning.csv -o results/figures_native/fig_pullback_conditioning.pdf",
+ "inputs": {
+  "pullback_conditioning.csv": "a5599293e801a8aeb7feade70e35df2942cb891ab54a6f13d6f9e069283e78dd"
+ },
+ "output": {
+  "file": "fig_pullback_conditioning.pdf",
+  "sha256": "3f2efb9dbf43b5a55ad4432232c902c410788bf676e23e8280aaa8826157b2b4"
+ },
+ "tools": {
+  "chemparseplot": "1.16.0",
+  "matplotlib": "3.11.2",
+  "numpy": "2.5.5",
+  "rgpycrumbs": "1.16.1"
+ }
+}
