@@ -2,7 +2,7 @@
   "version": "1.0.0",
   "dataset": "rgoswami/rgdesc-neb-repro",
   "dataset_visibility": "private",
-  "dataset_revision": "25fc698d92c44dc717fb461c8a4be8600fba0211",
+  "dataset_revision": "5f185f0169d15a806d29213d7a69fc68c03984c5",
   "dataset_revision_note": "Populated automatically by scripts/publish_data.py upon uploading to the private Hugging Face dataset rgoswami/rgdesc-neb-repro; re-run python3 scripts/pack_zenodo.py afterwards so the archive records the pinned revision OID.",
   "license": {
     "code": "MIT",

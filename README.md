@@ -169,7 +169,7 @@ Please cite `CITATION.cff` when using this workflow or its archived records:
   version      = {1.0.0},
   year         = {2026},
   month        = dec,
-  affiliation  = {TurtleTech ehf., Reykjavik, Iceland; SURF B.V., Amsterdam, The Netherlands},
+  affiliation  = {TurtleTech ehf., Reykjavik, Iceland; Science Institute, University of Iceland, VR-III, 107 Reykjavik, Iceland; SURF B.V., Amsterdam, The Netherlands},
   url          = {https://github.com/HaoZeke/rgdesc_neb_repro}
 }
 ```
