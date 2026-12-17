@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""Write LaTeX macros for ratios and differences quoted in the manuscript text.
+
+Every number the prose quotes from the MLIP NEB, rotation sweep, Claisen IRC
+and local relaxation benchmarks is computed here from the result CSVs, so the
+text cannot drift from the data. Output: results/derived_macros.tex.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import re
+import statistics
+from pathlib import Path
+
+LETTERS = "ABCDEFGHIJ"
+TASK_TEX = {
+    "01_hcn": "HCN",
+    "03_h2co": r"H\textsubscript{2}CO",
+    "09_parentdielsalder": "Diels--Alder",
+    "14_vinyl_alcohol": "vinyl alcohol",
+    "17_claisen": "Claisen",
+    "19_hnccs": "HNCCS",
+}
+
+
+def rows(path: Path) -> list[dict[str, str]]:
+    with path.open() as f:
+        return list(csv.DictReader(f))
+
+
+def truthy(v: str) -> bool:
+    return v.strip().lower() == "true"
+
+
+def macro(name: str, value: str) -> str:
+    return f"\\newcommand{{\\{name}}}{{{value}}}"
+
+
+def mlip_macros(csv_dir: Path) -> list[str]:
+    data = rows(csv_dir / "mlip_neb.csv")
+
+    def pick(system: str, method: str, desc: str = "none") -> dict[str, str]:
+        hits = [
+            r
+            for r in data
+            if r["system"] == system
+            and r["method"] == method
+            and r["descriptor"] == desc
+        ]
+        if len(hits) != 1:
+            raise SystemExit(
+                f"expected one row for {system}/{method}/{desc}, got {len(hits)}"
+            )
+        return hits[0]
+
+    out = []
+    for key, system in [
+        ("UmaHtwoCo", "uma_03_h2co"),
+        ("UmaDa", "uma_09_parentdielsalder"),
+        ("UmaHcn", "uma_01_hcn"),
+    ]:
+        cart = pick(system, "cartesian_cineb")
+        cart_calls = int(cart["force_calls"])
+        out.append(
+            macro(f"{key}CartConverged", "Yes" if truthy(cart["converged"]) else "No")
+        )
+        out.append(macro(f"{key}CartCallsRaw", str(cart_calls)))
+        for dkey, desc in [("Soap", "soap"), ("Ace", "ace"), ("Morse", "morse_pair")]:
+            r = pick(system, "descriptor_cineb", desc)
+            ratio = cart_calls / int(r["force_calls"])
+            out.append(macro(f"{key}{dkey}CallsRaw", r["force_calls"]))
+            out.append(macro(f"{key}{dkey}CutRatio", f"{ratio:.1f}"))
+            out.append(
+                macro(
+                    f"{key}{dkey}Converged", "Yes" if truthy(r["converged"]) else "No"
+                )
+            )
+    riem = [r for r in data if r["method"] == "descriptor_cineb"]
+    cert = [r for r in riem if truthy(r["converged"]) and r["saddle_index"] == "1"]
+    out.append(macro("MlipRiemCertified", str(len(cert))))
+    out.append(macro("MlipRiemAll", str(len(riem))))
+    return out
+
+
+def rotation_macros(csv_dir: Path) -> list[str]:
+    data = rows(csv_dir / "rotation_invariance_sweep.csv")
+    out = []
+    for skey, system in [("Hcn", "uma_01_hcn"), ("HtwoCo", "uma_03_h2co")]:
+        for mkey, method in [
+            ("Cart", "cartesian_cineb"),
+            ("Kabsch", "cartesian_kabsch"),
+            ("Soap", "soap_oas"),
+            ("Morse", "morse_oas"),
+        ]:
+            sub = [r for r in data if r["system"] == system and r["method"] == method]
+            conv = [r for r in sub if truthy(r["converged"])]
+            pre = f"Rot{skey}{mkey}"
+            out.append(macro(f"{pre}ConvCount", str(len(conv))))
+            out.append(macro(f"{pre}Angles", str(len(sub))))
+            if conv:
+                calls = [int(r["force_calls"]) for r in conv]
+                out.append(macro(f"{pre}CallsLo", str(min(calls))))
+                out.append(macro(f"{pre}CallsHi", str(max(calls))))
+                out.append(macro(f"{pre}CallsSpread", f"{max(calls) / min(calls):.1f}"))
+                barriers = sorted({f"{float(r['barrier']):.3f}" for r in conv})
+                out.append(macro(f"{pre}Barriers", ", ".join(barriers)))
+            failed = [r["angle_deg"] for r in sub if not truthy(r["converged"])]
+            out.append(
+                macro(f"{pre}FailedAngles", ", ".join(failed) if failed else "none")
+            )
+    return out
+
+
+def irc_macros(csv_dir: Path, mlip_log: Path | None) -> list[str]:
+    data = {r["saddle_source"]: r for r in rows(csv_dir / "claisen_irc_verify.csv")}
+    oas = [
+        data[k]
+        for k in ("soap_oas_saddle", "ace_oas_saddle", "morse_oas_saddle")
+        if k in data
+    ]
+    out = []
+    # Each IRC branch is matched to the nearer endpoint; report the worse of the two matches.
+    d_r = max(min(float(r["dmat_plus_to_r"]), float(r["dmat_minus_to_r"])) for r in oas)
+    d_p = max(min(float(r["dmat_plus_to_p"]), float(r["dmat_minus_to_p"])) for r in oas)
+    out.append(macro("ClaisenIrcOasMaxDr", f"{d_r:.3f}"))
+    out.append(macro("ClaisenIrcOasMaxDp", f"{d_p:.3f}"))
+    out.append(
+        macro(
+            "ClaisenIrcOasConnectCount",
+            str(sum(truthy(r["connects_reactant_product"]) for r in oas)),
+        )
+    )
+    cart = data.get("cartesian_saddle")
+    if cart is not None:
+        cd_r = min(float(cart["dmat_plus_to_r"]), float(cart["dmat_minus_to_r"]))
+        cd_p = min(float(cart["dmat_plus_to_p"]), float(cart["dmat_minus_to_p"]))
+        out.append(macro("ClaisenIrcCartMinDr", f"{cd_r:.2f}"))
+        out.append(macro("ClaisenIrcCartMinDp", f"{cd_p:.2f}"))
+        out.append(
+            macro(
+                "ClaisenIrcCartPlateauE",
+                f"{0.5 * (float(cart['e_plus_eV']) + float(cart['e_minus_eV'])):.2f}",
+            )
+        )
+        out.append(
+            macro(
+                "ClaisenIrcCartJoinsEnds",
+                "Yes" if truthy(cart["connects_reactant_product"]) else "No",
+            )
+        )
+    if mlip_log is not None and mlip_log.exists():
+        m = re.search(
+            r"\[uma 17_claisen\].*?E_r=([-0-9.]+) eV E_p=([-0-9.]+) eV",
+            mlip_log.read_text(),
+        )
+        if m:
+            out.append(macro("UmaClaisenReactantE", f"{float(m.group(1)):.2f}"))
+            out.append(macro("UmaClaisenProductE", f"{float(m.group(2)):.2f}"))
+    return out
+
+
+def rgmin_macros(csv_dir: Path) -> list[str]:
+    data = rows(csv_dir / "rgmin_descriptor_relax.csv")
+    by = {}
+    for r in data:
+        by.setdefault(r["solver"], []).append(r)
+    eucl_tot = sum(int(r["evals"]) for r in by["lbfgs_euclidean"])
+    out = []
+    for skey, solver in [
+        ("MorseManifold", "rlbfgs_morse_manifold"),
+        ("MorsePrecon", "lbfgs_morse_precon"),
+        ("SoapManifold", "rlbfgs_soap_manifold"),
+        ("SoapPrecon", "lbfgs_soap_precon"),
+        ("Rigid", "rlbfgs_rigid"),
+        ("Lindh", "lbfgs_lindh"),
+    ]:
+        tot = sum(int(r["evals"]) for r in by[solver])
+        out.append(
+            macro(f"Rgmin{skey}CutPct", f"{100.0 * (eucl_tot - tot) / eucl_tot:.0f}")
+        )
+        med = statistics.median(int(r["evals"]) for r in by[solver])
+        out.append(macro(f"Rgmin{skey}MedEvalsExact", f"{med:g}"))
+    out.append(macro("RgminEuclTotEvalsExact", str(eucl_tot)))
+    out.append(macro("RgminRunsTotal", str(len(data))))
+    out.append(macro("RgminSolversTotal", str(len(by))))
+
+    # Deepest SOAP-manifold minima relative to Euclidean L-BFGS on the same task.
+    eucl = {
+        (r["backend"], r["system"]): float(r["final_energy"])
+        for r in by["lbfgs_euclidean"]
+    }
+    deltas = []
+    for r in by["rlbfgs_soap_manifold"]:
+        key = (r["backend"], r["system"])
+        if truthy(r["converged"]) and key in eucl:
+            deltas.append((1000.0 * (float(r["final_energy"]) - eucl[key]), key))
+    deltas.sort()
+    names = {"uma": "UMA", "metatomic": "PET-MAD"}
+    for i, (dmev, (backend, system)) in enumerate(deltas[:3]):
+        out.append(macro(f"RgminSoapDeeper{LETTERS[i]}MeV", f"{dmev:.1f}"))
+        out.append(
+            macro(
+                f"RgminSoapDeeper{LETTERS[i]}Task",
+                f"{names.get(backend, backend)} {TASK_TEX[system]}",
+            )
+        )
+    return out
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--results", type=Path, default=Path("results"))
+    args = ap.parse_args()
+    csv_dir = args.results / "csv"
+    lines = [
+        "% Derived prose macros written by scripts/derived_macros.py; do not edit."
+    ]
+    lines += mlip_macros(csv_dir)
+    lines += rotation_macros(csv_dir)
+    lines += irc_macros(csv_dir, args.results / "stage_logs" / "mlip.log")
+    lines += rgmin_macros(csv_dir)
+    existing_tex = args.results / "macros.tex"
+    if existing_tex.exists():
+        taken = set(
+            re.findall(r"\\newcommand\{\\([A-Za-z]+)\}", existing_tex.read_text())
+        )
+        mine = [
+            re.match(r"\\newcommand\{\\([A-Za-z]+)\}", line).group(1)
+            for line in lines[1:]
+        ]
+        clash = sorted(taken.intersection(mine))
+        if clash:
+            raise SystemExit(f"macros already defined in macros.tex: {clash}")
+    out = args.results / "derived_macros.tex"
+    out.write_text("\n".join(lines) + "\n")
+    print(f"wrote {len(lines) - 1} macros to {out}")
+
+
+if __name__ == "__main__":
+    main()
