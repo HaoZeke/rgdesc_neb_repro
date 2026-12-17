@@ -1,8 +1,8 @@
 {
   "title": "Descriptor-space nudged elastic band benchmarks: reproducibility package",
   "upload_type": "software",
-  "version": "1.0.0",
-  "description": "Snakemake reproducibility package and archived numerical records for Riemannian descriptor-space nudged elastic band, geometry relaxation, and Gaussian-process descriptor kernel benchmarks. Includes the 285-trajectory readcon-db corpus, 20 CSV benchmark tables, 17 publication PDF figures with SHA-256 provenance sidecars, and companion software metadata targeting rgdesc v0.1.2, rgmin v1.2.0, rgsaddle v1.2.1, rgconf v0.3.0, rgsafemath v0.5.0, gpr_optim release/v1.2.0-integration (v1.2.0 target), chemparseplot v1.17.0, and rgpycrumbs v1.17.0. Workflow and code are licensed under MIT; benchmark data records are licensed under CC-BY-4.0.",
+  "version": "1.0.1",
+  "description": "Snakemake reproducibility package and archived numerical records for Riemannian descriptor-space nudged elastic band, geometry relaxation, and Gaussian-process descriptor kernel benchmarks. Includes the 285-trajectory readcon-db corpus, 20 CSV benchmark tables, 17 publication PDF figures with SHA-256 provenance sidecars, and companion software metadata targeting rgdesc v0.1.2, rgmin v1.2.0, rgsaddle v1.2.2 (benchmarked on v1.2.1), rgconf v0.3.0, rgsafemath v0.5.2 (benchmarked on v0.5.0), TheochemUI/gpridge v1.1.0 + develop (c8bb96d0, benchmarked at 150bfd49, targeting v1.2.0), chemparseplot v1.17.0, and rgpycrumbs v1.17.0. Workflow and code are licensed under MIT; benchmark data records are licensed under CC-BY-4.0.",
   "license": "MIT",
   "access_right": "open",
   "creators": [

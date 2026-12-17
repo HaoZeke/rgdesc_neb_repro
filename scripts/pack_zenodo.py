@@ -14,7 +14,7 @@ import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 NAME = f"rgdesc-neb-repro-v{VERSION}"
 # 2026-01-01 00:00:00 UTC. Kept constant for reproducible archive bytes.
 STAMP = 1767225600

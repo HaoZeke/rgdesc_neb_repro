@@ -1,4 +1,4 @@
-# Snakemake Slurm profile for rg.terra
+# Snakemake Slurm cluster profile
 executor: slurm
 jobs: 8
 latency-wait: 30
