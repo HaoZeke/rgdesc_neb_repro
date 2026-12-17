@@ -209,6 +209,110 @@ def rgmin_macros(csv_dir: Path) -> list[str]:
     return out
 
 
+def neb_macros(csv_dir: Path) -> list[str]:
+    """Model-surface CI-NEB outcomes (HCN, Wales LJ7, Cu(100)) for the prose."""
+    data = rows(csv_dir / "neb_comparison.csv")
+    cases = [
+        # (macro stem, system, method, descriptor, init_kind)
+        ("HcnCart", "hcn", "cartesian_cineb", "none", "arc"),
+        ("HcnSoap", "hcn", "descriptor_cineb", "soap", "arc"),
+        ("LjZeroCart", "lj7_clean", "cartesian_cineb", "none", "linear"),
+        ("LjZeroSoap", "lj7_clean", "descriptor_cineb", "soap", "linear"),
+        ("LjZeroSoapMean", "lj7_clean", "descriptor_cineb", "soap_mean", "linear"),
+        ("LjZeroAce", "lj7_clean", "descriptor_cineb", "ace", "linear"),
+        ("LjZeroMorse", "lj7_clean", "descriptor_cineb", "morse_pair", "linear"),
+        ("LjFifteenCart", "lj7_rot15", "cartesian_cineb", "none", "linear"),
+        ("LjFifteenKabsch", "lj7_rot15", "cartesian_kabsch", "none", "linear"),
+        ("LjFifteenSoap", "lj7_rot15", "descriptor_cineb", "soap", "linear"),
+        ("LjFifteenAce", "lj7_rot15", "descriptor_cineb", "ace", "linear"),
+        ("LjFifteenMorse", "lj7_rot15", "descriptor_cineb", "morse_pair", "linear"),
+        ("LjFortyFiveCart", "lj7_rot45", "cartesian_cineb", "none", "linear"),
+        ("LjFortyFiveKabsch", "lj7_rot45", "cartesian_kabsch", "none", "linear"),
+        ("LjFortyFiveSoap", "lj7_rot45", "descriptor_cineb", "soap", "linear"),
+        ("LjFortyFiveAce", "lj7_rot45", "descriptor_cineb", "ace", "linear"),
+        ("LjFortyFiveMorse", "lj7_rot45", "descriptor_cineb", "morse_pair", "linear"),
+        ("CuCart", "cu100_hop", "cartesian_cineb", "none", "linear"),
+        ("CuSoap", "cu100_hop", "descriptor_cineb", "soap", "linear"),
+        ("CuMorse", "cu100_hop", "descriptor_cineb", "morse_pair", "linear"),
+    ]
+    out = []
+    for stem, system, method, desc, init in cases:
+        hits = [
+            r
+            for r in data
+            if (r["system"], r["method"], r["descriptor"], r["init_kind"])
+            == (system, method, desc, init)
+        ]
+        if not hits:
+            raise SystemExit(f"no neb_comparison row for {stem}")
+        # Several rows share a key (projection or spring ablations); the first is the default arm.
+        r = hits[0]
+        cert = truthy(r["converged"]) and r["saddle_index"] == "1"
+        out.append(macro(f"Neb{stem}Calls", r["force_calls"]))
+        out.append(macro(f"Neb{stem}Certified", "Yes" if cert else "No"))
+    hcn_cart = next(
+        r
+        for r in data
+        if (r["system"], r["descriptor"], r["init_kind"]) == ("hcn", "none", "arc")
+    )
+    hcn_soap = next(
+        r
+        for r in data
+        if (r["system"], r["descriptor"], r["init_kind"]) == ("hcn", "soap", "arc")
+    )
+    ratio = int(hcn_cart["force_calls"]) / int(hcn_soap["force_calls"])
+    out.append(macro("NebHcnSoapCutRatio", f"{ratio:.1f}"))
+    return out
+
+
+def xtb_macros(csv_dir: Path) -> list[str]:
+    """GFN2-xTB CI-NEB ratios quoted in the prose (first row per key is the default arm)."""
+    data = rows(csv_dir / "xtb_neb.csv")
+
+    def first(system: str, method: str, desc: str) -> dict[str, str]:
+        return next(
+            r
+            for r in data
+            if (r["system"], r["method"], r["descriptor"]) == (system, method, desc)
+        )
+
+    names = {"soap": "SOAP", "ace": "ACE", "morse_pair": "Morse-pair"}
+    out = []
+    riem = [r for r in data if r["method"] == "descriptor_cineb"]
+    cert = [r for r in riem if truthy(r["converged"]) and r["saddle_index"] == "1"]
+    out.append(macro("XtbRiemCertified", str(len(cert))))
+    out.append(macro("XtbRiemAll", str(len(riem))))
+    cart = first("xtb_hcn", "cartesian_cineb", "none")
+    morse = first("xtb_hcn", "descriptor_cineb", "morse_pair")
+    out.append(
+        macro("XtbHcnCartConverged", "Yes" if truthy(cart["converged"]) else "No")
+    )
+    out.append(macro("XtbHcnCartCallsRaw", cart["force_calls"]))
+    out.append(
+        macro(
+            "XtbHcnMorseCutRatio",
+            f"{int(cart['force_calls']) / int(morse['force_calls']):.1f}",
+        )
+    )
+    rot_cart = int(first("xtb_hcn_rot30", "cartesian_cineb", "none")["force_calls"])
+    best = min(
+        (first("xtb_hcn_rot30", "descriptor_cineb", d) for d in names),
+        key=lambda r: int(r["force_calls"]),
+    )
+    out.append(macro("XtbHcnRotBestDesc", names[best["descriptor"]]))
+    out.append(
+        macro("XtbHcnRotBestCutRatio", f"{rot_cart / int(best['force_calls']):.1f}")
+    )
+    vin_cart = int(
+        first("xtb_vinyl_alcohol_rot30", "cartesian_cineb", "none")["force_calls"]
+    )
+    vin_soap = int(
+        first("xtb_vinyl_alcohol_rot30", "descriptor_cineb", "soap")["force_calls"]
+    )
+    out.append(macro("XtbVinylRotSoapCutRatio", f"{vin_cart / vin_soap:.2f}"))
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", type=Path, default=Path("results"))
@@ -221,6 +325,8 @@ def main() -> None:
     lines += rotation_macros(csv_dir)
     lines += irc_macros(csv_dir, args.results / "stage_logs" / "mlip.log")
     lines += rgmin_macros(csv_dir)
+    lines += neb_macros(csv_dir)
+    lines += xtb_macros(csv_dir)
     existing_tex = args.results / "macros.tex"
     if existing_tex.exists():
         taken = set(
