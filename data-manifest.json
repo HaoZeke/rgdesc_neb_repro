@@ -2,7 +2,7 @@
   "version": "1.0.0",
   "dataset": "rgoswami/rgdesc-neb-repro",
   "dataset_visibility": "private",
-  "dataset_revision": null,
+  "dataset_revision": "25fc698d92c44dc717fb461c8a4be8600fba0211",
   "dataset_revision_note": "Populated automatically by scripts/publish_data.py upon uploading to the private Hugging Face dataset rgoswami/rgdesc-neb-repro; re-run python3 scripts/pack_zenodo.py afterwards so the archive records the pinned revision OID.",
   "license": {
     "code": "MIT",
@@ -11,8 +11,8 @@
   "target_release_versions": {
     "rgdesc": "0.1.2",
     "rgmin": "1.2.0",
-    "rgsaddle": "1.2.0",
-    "rgsafemath": "0.5.1",
+    "rgsaddle": "1.2.1",
+    "rgsafemath": "0.5.0",
     "rgconf": "0.3.0",
     "gpr_optim": "1.2.0",
     "chemparseplot": "1.17.0",
@@ -22,58 +22,60 @@
     {
       "repository": "OmniPotentRPC/rgdesc",
       "tag": "v0.1.2",
-      "revision": null,
+      "revision": "1962f0c08d9955465dd4f575eb21c3fb3faf0617",
       "visibility": "public",
-      "purpose": "Differentiable structural descriptors and analytic Jacobians. Populate revision with the v0.1.2 release commit SHA once tagged."
+      "purpose": "Differentiable structural descriptors and analytic Jacobians (released v0.1.2)."
     },
     {
       "repository": "OmniPotentRPC/rgmin",
       "tag": "v1.2.0",
-      "revision": null,
+      "revision": "5d82aa58399a3ee27c9271094769fa5c737ad215",
       "visibility": "public",
-      "purpose": "Geometry optimization used by the descriptor relaxation benchmarks. Populate revision with the v1.2.0 release commit SHA once tagged."
+      "purpose": "Geometry optimization used by the descriptor relaxation benchmarks (released v1.2.0)."
     },
     {
       "repository": "OmniPotentRPC/rgsaddle",
-      "tag": "v1.2.0",
-      "revision": null,
+      "tag": "v1.2.1",
+      "revision": "7e19ddd9430cb1b785516c4c937b0b6f97fe11b5",
       "visibility": "public",
-      "purpose": "Cartesian and Riemannian nudged elastic band and OCI-NEB searches. Populate revision with the v1.2.0 release commit SHA once tagged."
+      "purpose": "Cartesian and Riemannian nudged elastic band and OCI-NEB searches (released v1.2.1)."
     },
     {
       "repository": "OmniPotentRPC/rgsafemath",
-      "tag": "v0.5.1",
-      "revision": "cf2692ac0500",
+      "tag": "v0.5.0",
+      "revision": "db3aef4925776ba335c21bbee3d21615dc52337d",
       "visibility": "public",
-      "purpose": "Compensated double-double linear algebra used by the conditioning benchmarks (v0.5.1 wrap pin)."
+      "purpose": "Compensated double-double linear algebra used by the conditioning benchmarks (released v0.5.0)."
     },
     {
       "repository": "OmniPotentRPC/rgconf",
       "tag": "v0.3.0",
-      "revision": "2255194",
+      "revision": "225519436d7389258e1b2c607da76fd99ccd0885",
       "visibility": "public",
-      "purpose": "Cap'n Proto descriptor and band configuration wire schema (v0.3.0 wrap pin)."
+      "purpose": "Cap'n Proto descriptor and band configuration wire schema (released v0.3.0)."
     },
     {
       "repository": "TheochemUI/gpr_optim",
-      "tag": "v1.2.0",
-      "revision": null,
+      "fork": "HaoZeke/gpr_optim",
+      "branch": "release/v1.2.0-integration",
+      "tag": null,
+      "revision": "150bfd49a3d13c8398e846821e520f8113faeaa9",
       "visibility": "public",
-      "purpose": "Gaussian-process potentials and descriptor kernels including Bochner-Matern-5/2 SOAP environment weights and C ABI 1.28. Populate revision with the v1.2.0 release commit SHA once tagged."
+      "purpose": "Gaussian-process potentials and descriptor kernels including Bochner-Matern-5/2 SOAP environment weights and C ABI 1.28 (pushed on HaoZeke/gpr_optim@release/v1.2.0-integration targeting v1.2.0)."
     },
     {
       "repository": "HaoZeke/chemparseplot",
       "tag": "v1.17.0",
-      "revision": null,
+      "revision": "c14db00b95225d5e07561bc699cbaaef7bf20694",
       "visibility": "public",
-      "purpose": "Path and publication figure library (target release v1.17.0; current pixi.lock pins 1.16.0 until v1.17.0 is published)."
+      "purpose": "Path and publication figure library (released v1.17.0, DOI: 10.5281/zenodo.18529752)."
     },
     {
       "repository": "HaoZeke/rgpycrumbs",
       "tag": "v1.17.0",
-      "revision": null,
+      "revision": "204ce9958c2c90ec234b60091d50203ef2589627",
       "visibility": "public",
-      "purpose": "Shared Python CLI and descriptor plotting utilities (target release v1.17.0; current pixi.lock pins 1.16.1 until v1.17.0 is published)."
+      "purpose": "Shared Python CLI and descriptor plotting utilities (released v1.17.0, DOI: 10.5281/zenodo.18529798)."
     }
   ],
   "summary": {

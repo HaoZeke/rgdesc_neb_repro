@@ -99,16 +99,16 @@ Transient scheduler logs (`slurm-logs/`), xTB scratch caches (`wbo_cache/`),
 Snakemake marker files (`unit_tests.ok`), and LMDB runtime lock files
 (`lock.mdb`) are excluded.
 
-## Target software versions
+## Companion software versions
 
-- `rgdesc`: `v0.1.2` (`OmniPotentRPC/rgdesc`)
-- `rgmin`: `v1.2.0` (`OmniPotentRPC/rgmin`)
-- `rgsaddle`: `v1.2.0` (`OmniPotentRPC/rgsaddle`)
-- `rgsafemath`: `v0.5.1` (`OmniPotentRPC/rgsafemath`)
-- `rgconf`: `v0.3.0` (`OmniPotentRPC/rgconf`)
-- `gpr_optim`: `v1.2.0` (`TheochemUI/gpr_optim`)
-- `chemparseplot`: `v1.17.0` (`HaoZeke/chemparseplot`)
-- `rgpycrumbs`: `v1.17.0` (`HaoZeke/rgpycrumbs`)
+- `rgdesc`: `v0.1.2` (`OmniPotentRPC/rgdesc`, commit `1962f0c08d9955465dd4f575eb21c3fb3faf0617`)
+- `rgmin`: `v1.2.0` (`OmniPotentRPC/rgmin`, commit `5d82aa58399a3ee27c9271094769fa5c737ad215`)
+- `rgsaddle`: `v1.2.1` (`OmniPotentRPC/rgsaddle`, commit `7e19ddd9430cb1b785516c4c937b0b6f97fe11b5`)
+- `rgsafemath`: `v0.5.0` (`OmniPotentRPC/rgsafemath`, commit `db3aef4925776ba335c21bbee3d21615dc52337d`)
+- `rgconf`: `v0.3.0` (`OmniPotentRPC/rgconf`, commit `225519436d7389258e1b2c607da76fd99ccd0885`)
+- `gpr_optim`: `release/v1.2.0-integration` targeting `v1.2.0` (`HaoZeke/gpr_optim` fork of `TheochemUI/gpr_optim`, commit `150bfd49a3d13c8398e846821e520f8113faeaa9`)
+- `chemparseplot`: `v1.17.0` (`HaoZeke/chemparseplot`, commit `c14db00b95225d5e07561bc699cbaaef7bf20694`)
+- `rgpycrumbs`: `v1.17.0` (`HaoZeke/rgpycrumbs`, commit `204ce9958c2c90ec234b60091d50203ef2589627`)
 
 ## License
 

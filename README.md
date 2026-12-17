@@ -143,19 +143,18 @@ have SHA-256 provenance sidecars (`*.pdf.provenance.json`) under
 - `results/checks/`: 5 JSON check and roundtrip verification reports.
 - `results/macros.tex`: generated LaTeX macros for manuscript numbers.
 
-## Target companion software versions
+## Companion software versions
 
-Recorded in `data-manifest.json` (replace null/pin SHAs with tagged release
-SHAs once every tag is published):
+Recorded with exact pinned release commit SHAs in `data-manifest.json`:
 
-| Package | Repository | Target release |
+| Package | Repository | Release / Ref |
 | --- | --- | --- |
 | `rgdesc` | `OmniPotentRPC/rgdesc` | `v0.1.2` |
 | `rgmin` | `OmniPotentRPC/rgmin` | `v1.2.0` |
-| `rgsaddle` | `OmniPotentRPC/rgsaddle` | `v1.2.0` |
-| `rgsafemath` | `OmniPotentRPC/rgsafemath` | `v0.5.1` |
+| `rgsaddle` | `OmniPotentRPC/rgsaddle` | `v1.2.1` |
+| `rgsafemath` | `OmniPotentRPC/rgsafemath` | `v0.5.0` |
 | `rgconf` | `OmniPotentRPC/rgconf` | `v0.3.0` |
-| `gpr_optim` | `TheochemUI/gpr_optim` | `v1.2.0` |
+| `gpr_optim` | `TheochemUI/gpr_optim` (`HaoZeke/gpr_optim` fork) | `release/v1.2.0-integration` (targeting `v1.2.0`) |
 | `chemparseplot` | `HaoZeke/chemparseplot` | `v1.17.0` |
 | `rgpycrumbs` | `HaoZeke/rgpycrumbs` | `v1.17.0` |
 
