@@ -104,7 +104,7 @@ Snakemake marker files (`unit_tests.ok`), and LMDB runtime lock files
 - `rgdesc`: `v0.1.2` (`OmniPotentRPC/rgdesc`, commit `1962f0c08d9955465dd4f575eb21c3fb3faf0617`, crates.io `rgdesc-core`)
 - `rgmin`: `v1.2.0` (`OmniPotentRPC/rgmin`, commit `5d82aa58399a3ee27c9271094769fa5c737ad215`, DOI `10.5281/zenodo.24437655`)
 - `rgsaddle`: `v1.2.2` (`OmniPotentRPC/rgsaddle`, commit `6e9c1bd7a35e977a58b57c4329905a42a943b870`; benchmarks on `v1.2.1` `7e19ddd9430cb1b785516c4c937b0b6f97fe11b5`, DOI `10.5281/zenodo.23652319`)
-- `rgsafemath`: `v0.5.2` (`OmniPotentRPC/rgsafemath`, commit `9d496b888ae8fe8a81ecd1725c10aa481ecce661`; benchmarks on `v0.5.0` `db3aef4925776ba335c21bbee3d21615dc52337d`)
+- `rgsafemath`: `v0.5.3` (`OmniPotentRPC/rgsafemath`, commit `aff6c8a4e298cf5317c555bb4de177d742925ff1`; benchmarks on `v0.5.0` `db3aef4925776ba335c21bbee3d21615dc52337d`)
 - `rgconf`: `v0.3.0` (`OmniPotentRPC/rgconf`, commit `225519436d7389258e1b2c607da76fd99ccd0885`)
 - `gpridge`: `v1.1.0` on `main`; descriptor wrapper and spectral kernel on public `develop` (`TheochemUI/gpridge`, commit `c8bb96d0dce18e398a44102de5ec7b5e662fef46`, benchmarked at ancestor `150bfd49a3d13c8398e846821e520f8113faeaa9`, targeting `v1.2.0`)
 - `chemparseplot`: `v1.17.0` (`HaoZeke/chemparseplot`, commit `c14db00b95225d5e07561bc699cbaaef7bf20694`, DOI `10.5281/zenodo.18529752`)

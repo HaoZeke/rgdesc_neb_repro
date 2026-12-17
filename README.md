@@ -152,7 +152,7 @@ Recorded with exact pinned release commit SHAs in `data-manifest.json`:
 | `rgdesc` | `OmniPotentRPC/rgdesc` | `v0.1.2` (crates.io `rgdesc-core`; no PyPI) |
 | `rgmin` | `OmniPotentRPC/rgmin` | `v1.2.0` (crates.io, PyPI, DOI `10.5281/zenodo.24437655`) |
 | `rgsaddle` | `OmniPotentRPC/rgsaddle` | `v1.2.2` (benchmarked on `v1.2.1`; crates.io, PyPI, DOI `10.5281/zenodo.23652319`) |
-| `rgsafemath` | `OmniPotentRPC/rgsafemath` | `v0.5.2` (benchmarked on `v0.5.0`; crates.io `rgsafemath-{core,capi}`, PyPI) |
+| `rgsafemath` | `OmniPotentRPC/rgsafemath` | `v0.5.3` (benchmarked on `v0.5.0`; crates.io `rgsafemath-{core,capi}`, PyPI) |
 | `rgconf` | `OmniPotentRPC/rgconf` | `v0.3.0` (crates.io, PyPI) |
 | `gpridge` | `TheochemUI/gpridge` | `v1.1.0` (`main`); public `develop` commit `c8bb96d0` (benchmarked at `150bfd49`, targeting `v1.2.0`) |
 | `chemparseplot` | `HaoZeke/chemparseplot` | `v1.17.0` (PyPI, DOI `10.5281/zenodo.18529752`) |
