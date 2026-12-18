@@ -8,7 +8,30 @@ writing canonical `readcon` `.con` paths, generating `chemparseplot` /
 — runs exclusively through Snakemake.
 """
 
+import glob
+
 localrules: all, fetch, figures, summarize
+
+STATS_FIGURES = [
+    "fig_stats_mlip_bands",
+    "fig_stats_small_neb",
+    "fig_stats_rgmin",
+    "fig_stats_tangent",
+    "fig_stats_gpridge",
+    "fig_stats_rotation",
+    "fig_stats_ppc",
+    "fig_stats_trace",
+]
+STATS_TABLES = [
+    "results/csv/neb_comparison.csv",
+    "results/csv/xtb_neb.csv",
+    "results/csv/mlip_neb.csv",
+    "results/csv/mlip_ocineb.csv",
+    "results/csv/rgmin_descriptor_relax.csv",
+    "results/csv/descriptor_tangent_ablation.csv",
+    "results/csv/gpridge_descriptors_all_uma.csv",
+    "results/csv/rotation_invariance_sweep.csv",
+]
 
 
 rule all:
@@ -231,6 +254,25 @@ rule figures:
         python scripts/generate_advanced_figures.py --results results
         bash scripts/build_paper_figures_native.sh results/figures
         """
+
+
+
+# Bayesian hierarchical models (brms/rstan): effect sizes, success odds and
+# diagnostics that replace the paired per-system comparison panels.
+rule stats:
+    input:
+        STATS_TABLES,
+        "results/macros.tex",
+        scripts=glob.glob("scripts/stats/*.R"),
+    output:
+        expand("results/figures/{f}.pdf", f=STATS_FIGURES),
+        "results/stats/effects.csv",
+        "results/stats/diagnostics.csv",
+        "results/stats/loo.csv",
+        "results/stats_macros.tex",
+    threads: 24
+    shell:
+        "Rscript scripts/stats/run_all.R . $(( {threads} / 4 > 0 ? {threads} / 4 : 1 ))"
 
 
 rule fetch:

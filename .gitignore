@@ -13,3 +13,8 @@ results/figures_native/*.pdf
 !.zenodo.json
 # readcon-db LMDB index sidecars written next to each path; rebuilt on demand
 results/paths/*.con.corpus/
+
+# Bayesian model fits and posterior draws (rebuilt by scripts/stats/run_all.R)
+results/stats/fits/
+results/stats/prepared_data.rds
+stats-*.out
