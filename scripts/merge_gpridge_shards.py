@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Merge Baker-24 GPRidge shard CSVs into the tables a serial run writes.
+
+``bench_gpridge_descriptors.py`` runs one arm over a list of reactions, so the
+Baker-24 benchmark can run as independent shards (arm x reaction subset). This
+script restores the serial layout: reaction-major, arm-minor, in the order of
+``DEFAULT_REACTIONS``. It writes ``gpridge_descriptors_all_uma.csv`` and the two
+per-arm tables the figures read.
+"""
+
+import argparse
+import csv
+from pathlib import Path
+
+from bench_gpridge_descriptors import DEFAULT_REACTIONS
+
+ARMS = ["vanilla_pair", "rgdesc_soap_resid", "rgdesc_soap_matern52"]
+SPLITS = {
+    "gpridge_descriptors_uma.csv": {"vanilla_pair", "rgdesc_soap_resid"},
+    "gpridge_descriptors_matern52_uma.csv": {"rgdesc_soap_matern52"},
+}
+
+
+def write(path: Path, rows: list[dict[str, str]]) -> None:
+    with path.open("w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("shards", type=Path, help="directory of shard CSVs")
+    ap.add_argument("--csv-dir", type=Path, default=Path("results/csv"))
+    args = ap.parse_args()
+    rows = []
+    for f in sorted(args.shards.glob("*.csv")):
+        rows += list(csv.DictReader(f.open()))
+    rows.sort(key=lambda r: (DEFAULT_REACTIONS.index(r["label"]), ARMS.index(r["arm"])))
+    seen = {(r["label"], r["arm"]) for r in rows}
+    want = {(lab, arm) for lab in DEFAULT_REACTIONS for arm in ARMS}
+    if seen != want or len(rows) != len(want):
+        raise SystemExit(
+            f"missing {sorted(want - seen)} duplicated {len(rows) - len(seen)}"
+        )
+    write(args.csv_dir / "gpridge_descriptors_all_uma.csv", rows)
+    for name, keep in SPLITS.items():
+        write(args.csv_dir / name, [r for r in rows if r["arm"] in keep])
+    print(f"merged {len(rows)} rows from {args.shards}")
+
+
+if __name__ == "__main__":
+    main()
