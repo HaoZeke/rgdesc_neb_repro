@@ -1,19 +1,20 @@
-# Upstream revisions the benchmarks are built from. The bench crate takes
+# Upstream revisions the archived benchmark records were produced with: the
+# commits listed in the paper's Code Availability section. The bench crate takes
 # rgdesc, rgmin and rgsaddle from these checkouts through [patch.crates-io];
-# gpridge pins the same revisions in its own subproject wraps.
+# gpridge 626d5fc2 pins the same revisions in its own subproject wraps.
 upstream:
   rgdesc:
     url: https://github.com/OmniPotentRPC/rgdesc.git
-    rev: 04d6e2d807af389a21df6011fe0675d7c06e4d9a  # v0.2.0
+    rev: 307791046d2b6538fda88d17a559f7c83314dc1e  # v0.1.3
   rgmin:
     url: https://github.com/OmniPotentRPC/rgmin.git
-    rev: 3e2079a7ce31bd0171c8d0e1c762a89e0ab6ce69  # v1.4.0
+    rev: ba997ac3361d120cb1d90e99cd88fa7c0cc11289  # after v1.2.3
   rgsaddle:
     url: https://github.com/OmniPotentRPC/rgsaddle.git
-    rev: e3b60521cec21c490afff25c096a575e02cf6e12
+    rev: e500c2473c4b763fdf016a97ac4e99b2f3ddb4f0  # after v1.2.3
   gpridge:
     url: https://github.com/TheochemUI/gpridge.git
-    rev: 47277974db5702f7e5312b44e98584a9b48c3816
+    rev: 626d5fc2f587c9b50f16a2fe257a6b5c5b91b945  # v1.2.0 line
   rgsafemath:
     url: https://github.com/OmniPotentRPC/rgsafemath.git
     rev: v0.6.0
