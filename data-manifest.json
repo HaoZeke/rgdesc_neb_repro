@@ -1,5 +1,5 @@
 {
-  "version": "1.0.1",
+  "version": "1.1.0",
   "dataset": "rgoswami/rgdesc-neb-repro",
   "dataset_visibility": "private",
   "dataset_revision": "5f185f0169d15a806d29213d7a69fc68c03984c5",
@@ -9,85 +9,94 @@
     "data": "CC-BY-4.0"
   },
   "target_release_versions": {
-    "rgdesc": "0.1.2",
-    "rgmin": "1.2.0",
-    "rgsaddle": "1.2.2",
-    "rgsafemath": "0.5.3",
-    "rgconf": "0.3.0",
+    "rgdesc": "0.1.3",
+    "rgmin": "1.2.3+ba997ac3",
+    "rgsaddle": "1.2.3+e500c247",
+    "rgsafemath": "0.6.0",
+    "rgconf": "0.4.0",
     "gpridge": "1.2.0",
-    "chemparseplot": "1.17.0",
-    "rgpycrumbs": "1.17.0"
+    "chemparseplot": "1.17.2",
+    "rgpycrumbs": "1.17.1"
   },
   "code_dependencies": [
     {
       "repository": "OmniPotentRPC/rgdesc",
-      "tag": "v0.1.2",
-      "revision": "1962f0c08d9955465dd4f575eb21c3fb3faf0617",
-      "registries": ["crates.io:rgdesc-core"],
+      "tag": "v0.1.3",
+      "revision": "307791046d2b6538fda88d17a559f7c83314dc1e",
+      "registries": [],
       "visibility": "public",
-      "purpose": "Differentiable structural descriptors and analytic Jacobians (released v0.1.2; crates.io rgdesc-core, no PyPI package)."
+      "purpose": "Differentiable structural descriptors and analytic Jacobians with the OAS-regularized pullback (v0.1.3)."
     },
     {
       "repository": "OmniPotentRPC/rgmin",
-      "tag": "v1.2.0",
-      "revision": "5d82aa58399a3ee27c9271094769fa5c737ad215",
-      "registries": ["crates.io:rgmin", "pypi:rgmin"],
+      "tag": "v1.2.3",
+      "revision": "ba997ac3361d120cb1d90e99cd88fa7c0cc11289",
+      "registries": [
+        "pypi:rgmin"
+      ],
       "doi": "10.5281/zenodo.24437655",
       "visibility": "public",
-      "purpose": "Geometry optimization used by the descriptor relaxation benchmarks (released v1.2.0)."
+      "purpose": "Geometry optimization used by the descriptor relaxation benchmarks (develop commit after v1.2.3, with the median minimum-image rebuild radius)."
     },
     {
       "repository": "OmniPotentRPC/rgsaddle",
-      "tag": "v1.2.2",
-      "revision": "6e9c1bd7a35e977a58b57c4329905a42a943b870",
-      "benchmarked_tag": "v1.2.1",
-      "benchmarked_revision": "7e19ddd9430cb1b785516c4c937b0b6f97fe11b5",
-      "registries": ["crates.io:rgsaddle", "pypi:rgsaddle"],
+      "tag": "v1.2.3",
+      "revision": "e500c2473c4b763fdf016a97ac4e99b2f3ddb4f0",
+      "registries": [
+        "pypi:rgsaddle"
+      ],
       "doi": "10.5281/zenodo.23652319",
       "visibility": "public",
-      "purpose": "Cartesian and Riemannian nudged elastic band and OCI-NEB searches (current patch v1.2.2; benchmarks executed on v1.2.1 with identical descriptor_band.rs)."
+      "purpose": "Cartesian and Riemannian nudged elastic band and OCI-NEB searches (develop commit after v1.2.3, with the OAS default and Kabsch-aligned fold guard)."
     },
     {
       "repository": "OmniPotentRPC/rgsafemath",
-      "tag": "v0.5.3",
-      "revision": "aff6c8a4e298cf5317c555bb4de177d742925ff1",
-      "benchmarked_tag": "v0.5.0",
-      "benchmarked_revision": "db3aef4925776ba335c21bbee3d21615dc52337d",
-      "registries": ["crates.io:rgsafemath-core", "crates.io:rgsafemath-capi", "pypi:rgsafemath"],
+      "tag": "v0.6.0",
+      "revision": "7efea44375480da914993e4f7228bdd5e5f5434b",
+      "registries": [
+        "crates.io:rgsafemath-core",
+        "pypi:rgsafemath"
+      ],
       "visibility": "public",
-      "purpose": "Compensated double-double linear algebra used by the conditioning benchmarks (current patch v0.5.3; benchmarks executed on v0.5.0 with identical dd64/dot2/Sum2)."
+      "purpose": "Compensated double-double linear algebra used by the conditioning benchmarks (v0.6.0)."
     },
     {
       "repository": "OmniPotentRPC/rgconf",
-      "tag": "v0.3.0",
-      "revision": "225519436d7389258e1b2c607da76fd99ccd0885",
-      "registries": ["crates.io:rgconf", "pypi:rgconf"],
+      "tag": "v0.4.0",
+      "revision": "2d800341862fc7c0c4374119cb1fcf78b217428c",
+      "registries": [
+        "crates.io:rgconf",
+        "pypi:rgconf"
+      ],
       "visibility": "public",
-      "purpose": "Cap'n Proto descriptor and band configuration wire schema (released v0.3.0)."
+      "purpose": "Cap'n Proto descriptor and band configuration wire schema (v0.4.0)."
     },
     {
       "repository": "TheochemUI/gpridge",
-      "branch": "develop",
-      "tag": "v1.1.0",
-      "revision": "c8bb96d0dce18e398a44102de5ec7b5e662fef46",
-      "benchmarked_revision": "150bfd49a3d13c8398e846821e520f8113faeaa9",
+      "tag": "v1.2.0",
+      "revision": "0b1d3552abc0c271a1273d0ecc872d312eb1f69a",
       "visibility": "public",
-      "purpose": "C++20 Gaussian-process potentials and descriptor kernels including RgdescEnvironmentDescriptor and SpectralMaternPullbackKernel (tagged v1.1.0 on main; descriptor kernels on public develop commit c8bb96d0, benchmarked at ancestor 150bfd49, targeting v1.2.0)."
+      "purpose": "C++20 Gaussian-process potentials and descriptor kernels including RgdescEnvironmentDescriptor and SpectralMaternPullbackKernel (v1.2.0).",
+      "registries": []
     },
     {
       "repository": "HaoZeke/chemparseplot",
-      "tag": "v1.17.0",
-      "revision": "c14db00b95225d5e07561bc699cbaaef7bf20694",
-      "registries": ["pypi:chemparseplot"],
+      "tag": "v1.17.2",
+      "revision": "279ab95549f8dda21541b83a321cfe8a4cd88d12",
+      "registries": [
+        "pypi:chemparseplot"
+      ],
       "doi": "10.5281/zenodo.18529752",
       "visibility": "public",
       "purpose": "Path and publication figure library (released v1.17.0, DOI: 10.5281/zenodo.18529752)."
     },
     {
       "repository": "HaoZeke/rgpycrumbs",
-      "tag": "v1.17.0",
-      "revision": "204ce9958c2c90ec234b60091d50203ef2589627",
-      "registries": ["pypi:rgpycrumbs"],
+      "tag": "v1.17.1",
+      "revision": "2b1898246ef52b94619cecbed1e903f9a4d986d8",
+      "registries": [
+        "pypi:rgpycrumbs"
+      ],
       "doi": "10.5281/zenodo.18529798",
       "visibility": "public",
       "purpose": "Shared Python CLI and descriptor plotting utilities (released v1.17.0, DOI: 10.5281/zenodo.18529798)."
