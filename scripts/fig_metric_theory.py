@@ -1,0 +1,255 @@
+"""Proposition 1 on a model surface: the pullback metric keeps every stationary
+point and its Morse index, and moves the basins of attraction.
+
+The surface is the Mueller--Brown potential. The chart is the inverse-distance
+map to three fixed anchors, z_k(x) = 1/|x - a_k|, with its analytic Jacobian,
+so G(x) = J(x)^T J(x) + lambda_eff(x) I with lambda_eff = lambda * tr(J^T J)/2,
+normalized to unit mean eigenvalue as in the descriptor solvers. Steepest
+descent is integrated in the Euclidean metric and in G from every point of a
+grid; each start is labelled by the minimum it reaches.
+
+Writes results/figures/fig_metric_theory.pdf,
+results/csv/metric_theory_critical_points.csv and
+results/csv/metric_theory_basins.csv.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.colors import ListedColormap
+from matplotlib.patches import Ellipse
+
+# Mueller--Brown parameters.
+MB_A = np.array([-200.0, -100.0, -170.0, 15.0])
+MB_a = np.array([-1.0, -1.0, -6.5, 0.7])
+MB_b = np.array([0.0, 0.0, 11.0, 0.6])
+MB_c = np.array([-10.0, -10.0, -6.5, 0.7])
+MB_X0 = np.array([1.0, 0.0, -0.5, -1.0])
+MB_Y0 = np.array([0.0, 0.5, 1.5, 1.0])
+
+ANCHORS = np.array([[-1.35, 0.15], [0.95, 1.75], [0.95, -0.35]])
+LAMBDA = 0.1
+DOMAIN = (-1.5, 1.2, -0.4, 2.0)
+GUESSES = {
+    "min A": (-0.56, 1.44),
+    "min B": (0.62, 0.03),
+    "min C": (-0.05, 0.47),
+    "TS 1": (-0.82, 0.62),
+    "TS 2": (0.21, 0.29),
+}
+
+TEAL = "#1B7F79"
+CORAL = "#B8463F"
+SLATE = "#4E5D6C"
+BASIN_COLORS = ["#CFE6E3", "#F1D3CF", "#DADFE5"]
+
+
+def energy_grad_hess(p: np.ndarray):
+    """Energy, gradient and Hessian of Mueller--Brown at points p[..., 2]."""
+    x = p[..., 0][..., None]
+    y = p[..., 1][..., None]
+    dx = x - MB_X0
+    dy = y - MB_Y0
+    q = MB_a * dx**2 + MB_b * dx * dy + MB_c * dy**2
+    f = MB_A * np.exp(q)
+    qx = 2 * MB_a * dx + MB_b * dy
+    qy = MB_b * dx + 2 * MB_c * dy
+    e = f.sum(-1)
+    g = np.stack([(f * qx).sum(-1), (f * qy).sum(-1)], -1)
+    hxx = (f * (qx * qx + 2 * MB_a)).sum(-1)
+    hxy = (f * (qx * qy + MB_b)).sum(-1)
+    hyy = (f * (qy * qy + 2 * MB_c)).sum(-1)
+    h = np.stack([np.stack([hxx, hxy], -1), np.stack([hxy, hyy], -1)], -2)
+    return e, g, h
+
+
+def metric(p: np.ndarray) -> np.ndarray:
+    """Unit-mean-eigenvalue ridge pullback metric of the inverse-distance chart."""
+    d = p[..., None, :] - ANCHORS  # [..., K, 2]
+    r = np.linalg.norm(d, axis=-1, keepdims=True)
+    jac = -d / r**3  # dz_k/dx = -(x - a_k)/|x - a_k|^3
+    jtj = np.einsum("...ki,...kj->...ij", jac, jac)
+    tr = np.trace(jtj, axis1=-2, axis2=-1)[..., None, None]
+    g = jtj + LAMBDA * tr / 2 * np.eye(2)
+    return g / (np.trace(g, axis1=-2, axis2=-1)[..., None, None] / 2)
+
+
+def critical_points() -> dict[str, np.ndarray]:
+    out = {}
+    for name, x0 in GUESSES.items():
+        x = np.array(x0, float)
+        for _ in range(50):
+            _, g, h = energy_grad_hess(x)
+            x = x - np.linalg.solve(h, g)
+        out[name] = x
+    return out
+
+
+def descend(starts: np.ndarray, riemannian: bool, steps: int = 6000, h: float = 2e-4):
+    x = starts.copy()
+    path = [x.copy()]
+    for _ in range(steps):
+        _, g, _ = energy_grad_hess(x)
+        d = np.linalg.solve(metric(x), g[..., None])[..., 0] if riemannian else g
+        n = np.linalg.norm(d, axis=-1, keepdims=True)
+        x = x - h * d / np.maximum(1.0, h * n / 0.01)
+        path.append(x.copy())
+    return x, np.array(path)
+
+
+def label(ends: np.ndarray, minima: np.ndarray) -> np.ndarray:
+    dist = np.linalg.norm(ends[:, None, :] - minima[None], axis=-1)
+    lab = dist.argmin(1)
+    lab[dist.min(1) > 0.05] = -1
+    return lab
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--results", type=Path, default=Path("results"))
+    ap.add_argument("--grid", type=int, default=240)
+    args = ap.parse_args()
+    (args.results / "figures").mkdir(parents=True, exist_ok=True)
+    (args.results / "csv").mkdir(parents=True, exist_ok=True)
+
+    cps = critical_points()
+    minima = np.array([cps[k] for k in cps if k.startswith("min")])
+
+    rows = []
+    for name, x in cps.items():
+        e, g, h = energy_grad_hess(x)
+        gm = metric(x)
+        lc = np.linalg.cholesky(gm)
+        li = np.linalg.inv(lc)
+        ev_e = np.linalg.eigvalsh(h)
+        ev_r = np.linalg.eigvalsh(li @ h @ li.T)
+        rows.append(
+            {
+                "point": name,
+                "x": x[0],
+                "y": x[1],
+                "energy": e,
+                "grad_norm": float(np.linalg.norm(g)),
+                "riem_grad_norm": float(np.linalg.norm(np.linalg.solve(gm, g))),
+                "eig_euclid_1": ev_e[0],
+                "eig_euclid_2": ev_e[1],
+                "eig_metric_1": ev_r[0],
+                "eig_metric_2": ev_r[1],
+                "index_euclid": int((ev_e < 0).sum()),
+                "index_metric": int((ev_r < 0).sum()),
+            }
+        )
+    with (args.results / "csv" / "metric_theory_critical_points.csv").open("w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+
+    x0, x1, y0, y1 = DOMAIN
+    gx, gy = np.meshgrid(np.linspace(x0, x1, args.grid), np.linspace(y0, y1, args.grid))
+    starts = np.stack([gx.ravel(), gy.ravel()], -1)
+    e_start = energy_grad_hess(starts)[0]
+    keep = e_start < 150.0
+    ends_e, _ = descend(starts, riemannian=False)
+    ends_r, _ = descend(starts, riemannian=True)
+    lab_e = label(ends_e, minima)
+    lab_r = label(ends_r, minima)
+    valid = keep & (lab_e >= 0) & (lab_r >= 0)
+    changed = valid & (lab_e != lab_r)
+    with (args.results / "csv" / "metric_theory_basins.csv").open("w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["grid", "starts", "changed", "changed_pct"])
+        w.writerow([args.grid, int(valid.sum()), int(changed.sum()), 100.0 * changed.sum() / valid.sum()])
+
+    # One start whose basin changes, for the example paths.
+    idx = np.flatnonzero(changed)
+    pick = idx[np.argmin(e_start[idx])] if idx.size else int(np.flatnonzero(valid)[0])
+    _, path_e = descend(starts[pick : pick + 1], riemannian=False)
+    _, path_r = descend(starts[pick : pick + 1], riemannian=True)
+
+    plt.rcParams.update(
+        {
+            "font.family": "sans-serif",
+            "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
+            "font.size": 7,
+            "axes.linewidth": 0.6,
+            "xtick.major.width": 0.6,
+            "ytick.major.width": 0.6,
+            "pdf.fonttype": 42,
+        }
+    )
+    fig, axes = plt.subplots(1, 4, figsize=(17.8 / 2.54, 4.9 / 2.54), constrained_layout=True)
+    egrid = energy_grad_hess(np.stack([gx, gy], -1))[0]
+    levels = np.linspace(-150, 100, 16)
+    cmap = ListedColormap(BASIN_COLORS)
+
+    def surface(ax):
+        ax.contour(gx, gy, np.minimum(egrid, 120), levels=levels, colors=SLATE, linewidths=0.35, alpha=0.7)
+        for name, x in cps.items():
+            if name.startswith("min"):
+                ax.plot(*x, "o", ms=3.2, mfc="white", mec="black", mew=0.7, zorder=5)
+            else:
+                ax.plot(*x, "X", ms=4.0, mfc=CORAL, mec="black", mew=0.5, zorder=5)
+        ax.set_xlim(x0, x1)
+        ax.set_ylim(y0, y1)
+        ax.set_aspect("equal")
+        ax.set_xticks([])
+        ax.set_yticks([])
+
+    ax = axes[0]
+    surface(ax)
+    for gxp in np.linspace(x0 + 0.2, x1 - 0.2, 6):
+        for gyp in np.linspace(y0 + 0.2, y1 - 0.2, 6):
+            p = np.array([gxp, gyp])
+            w, v = np.linalg.eigh(np.linalg.inv(metric(p)))
+            ang = np.degrees(np.arctan2(v[1, 1], v[0, 1]))
+            ax.add_patch(
+                Ellipse(p, 0.16 * np.sqrt(w[1]), 0.16 * np.sqrt(w[0]), angle=ang, fc="none", ec=TEAL, lw=0.7)
+            )
+    ax.plot(*ANCHORS.T, "s", ms=3.0, color=TEAL, mec="black", mew=0.4, clip_on=False, zorder=6)
+    ax.set_title("pullback metric $G(x)^{-1}$", fontsize=7)
+
+    for ax, lab, title in ((axes[1], lab_e, "Euclidean basins"), (axes[2], lab_r, "Riemannian basins")):
+        img = np.where(keep & (lab >= 0), lab, np.nan).reshape(gx.shape)
+        ax.pcolormesh(gx, gy, img, cmap=cmap, vmin=-0.5, vmax=2.5, shading="auto", rasterized=True)
+        surface(ax)
+        ax.set_title(title, fontsize=7)
+    axes[2].contour(
+        gx, gy, changed.reshape(gx.shape).astype(float), levels=[0.5], colors="black", linewidths=0.4, linestyles=":"
+    )
+    for ax in axes[1:3]:
+        ax.plot(path_e[:, 0, 0], path_e[:, 0, 1], color=SLATE, lw=0.9, ls="--")
+        ax.plot(path_r[:, 0, 0], path_r[:, 0, 1], color=TEAL, lw=0.9)
+        ax.plot(*starts[pick], "*", ms=5, color="black")
+
+    ax = axes[3]
+    ee = np.array([[r["eig_euclid_1"], r["eig_euclid_2"]] for r in rows]).ravel()
+    er = np.array([[r["eig_metric_1"], r["eig_metric_2"]] for r in rows]).ravel()
+    kind = np.repeat([r["point"].startswith("min") for r in rows], 2)
+    ax.axhline(0, color=SLATE, lw=0.4)
+    ax.axvline(0, color=SLATE, lw=0.4)
+    ax.scatter(ee[kind], er[kind], s=12, facecolors="white", edgecolors="black", linewidths=0.6, zorder=3)
+    ax.scatter(ee[~kind], er[~kind], s=16, marker="X", color=CORAL, edgecolors="black", linewidths=0.4, zorder=3)
+    ax.set_xscale("symlog", linthresh=50)
+    ax.set_yscale("symlog", linthresh=50)
+    ax.set_xlabel("Euclidean Hessian eigenvalue")
+    ax.set_ylabel(r"eigenvalue of $G^{-1/2} H G^{-1/2}$")
+    ax.set_title("Morse index kept", fontsize=7)
+    for spine in ("top", "right"):
+        ax.spines[spine].set_visible(False)
+
+    for ax, letter in zip(axes, "abcd"):
+        ax.text(-0.02, 1.02, letter, transform=ax.transAxes, fontweight="bold", fontsize=8.5, ha="right", va="bottom")
+    fig.savefig(args.results / "figures" / "fig_metric_theory.pdf")
+    print(f"changed basins: {changed.sum()}/{valid.sum()}; indices: {[(r['point'], r['index_euclid'], r['index_metric']) for r in rows]}")
+
+
+if __name__ == "__main__":
+    main()
