@@ -74,6 +74,7 @@ SPECTRAL_TABLES = [
     "results/csv/spectral_kernel_rff.csv",
 ]
 FIGURES = [
+    "fig_operations",
     "fig_descriptor_scaling",
     "fig_pullback_conditioning",
     "fig_gpridge_sparse_soap",
@@ -87,6 +88,10 @@ FIGURES = [
     "fig_rgmin_relax",
     "fig_multisaddle_akmc",
     "fig_spectral_kernel",
+]
+THEORY_TABLES = [
+    "results/csv/metric_theory_critical_points.csv",
+    "results/csv/metric_theory_basins.csv",
 ]
 STAGE_OUTPUTS = [f"results/{o}" for outs in STAGES.values() for o in outs]
 
@@ -136,6 +141,7 @@ rule all:
         "results/checks/bench_sources.sha256",
         "results/checks/phase1_summary.json",
         expand("results/figures/{f}.pdf", f=FIGURES),
+        "results/figures/fig_metric_theory.pdf",
         "results/macros.tex",
         expand("results/figures/{f}.pdf", f=STATS_FIGURES),
         "results/stats_macros.tex",
@@ -397,6 +403,7 @@ rule figures:
         "results/csv/rgsafemath_conditioning.csv",
         "results/csv/gpridge_baker_ref.csv",
         "results/checks/phase1_summary.json",
+        THEORY_TABLES,
     output:
         # bench_spectral_kernel.py draws fig_spectral_kernel in rule spectral;
         # listing it here too made Snakemake delete it before this rule ran.
@@ -415,8 +422,20 @@ rule figures:
         rm -rf results/corpus/readcon.db
         python scripts/generate_figures.py --results results --xtb "$xtb" --no-stats
         python scripts/generate_advanced_figures.py --results results
+        python scripts/fig_operations.py --results results
         python scripts/derived_macros.py --results results
         """
+
+
+# Proposition 1 on the Mueller--Brown surface: stationary points, Morse
+# indices and basins under the Euclidean and the pullback metric.
+rule theory_figure:
+    output:
+        THEORY_TABLES,
+        "results/figures/fig_metric_theory.pdf",
+    threads: 4
+    shell:
+        "python scripts/fig_metric_theory.py --results results"
 
 
 
