@@ -865,10 +865,10 @@ def main() -> None:
     ax.bar(x - w / 2, cl_f, w, color=TEAL, label="Claisen (14 at.)")
     ax.bar(x + w / 2, da_f, w, color=COPPER, label="Diels-Alder (16 at.)")
     ax.set_xticks(x)
-    ax.set_xticklabels(short, fontsize=4.8)
+    ax.set_xticklabels(short, fontsize=5, rotation=35, ha="right", rotation_mode="anchor")
     ax.yaxis.set_major_formatter(plt.FormatStrFormatter("%.3f"))
     ax.set_ylabel(r"Nested LOO force MAE (eV $\mathrm{\AA}^{-1}$)")
-    ax.set_title("Nested leave-one-image-out force error")
+    ax.set_title("Nested LOO force error")
     ax.legend(frameon=False, fontsize=5.4)
 
     ax = axes[1]
@@ -885,9 +885,9 @@ def main() -> None:
     ax.set_yscale("log")
     ax.set_ylim(1e2, max(max(cl_k), max(da_k)) * 10.0)
     ax.set_xticks(x)
-    ax.set_xticklabels(short, fontsize=4.8)
+    ax.set_xticklabels(short, fontsize=5, rotation=35, ha="right", rotation_mode="anchor")
     ax.set_ylabel(r"Regularized condition $\kappa(K_{\mathrm{reg}})$")
-    ax.set_title("Regularized Gram conditioning & rank")
+    ax.set_title("Gram conditioning and rank")
     for idx_v, k in enumerate(order):
         r_eff = int(df[(df["system"] == "uma_17_claisen") & (df["variant"] == k)]["rank_eff"].iloc[0])
         tot = int(df[(df["system"] == "uma_17_claisen") & (df["variant"] == k)]["total_dim"].iloc[0])
@@ -948,7 +948,7 @@ def main() -> None:
     ax.set_yscale("log")
     ax.set_xlabel(r"Spectral features $M$")
     ax.set_ylabel(r"$\|\Psi\Psi^\top - K_{EG}\|_F / \|K_{EG}\|_F$")
-    ax.set_title("Exact-gradient Bochner RFF")
+    ax.set_title("Bochner random features")
     ax.legend(frameon=False, fontsize=5.3, loc="lower left")
 
     label_panels(list(axes), journal=NAT_COMP_SCI, fontweight="bold")
