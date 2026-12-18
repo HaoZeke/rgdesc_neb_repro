@@ -453,8 +453,14 @@ rule stats:
         "results/stats/loo.csv",
         "results/stats_macros.tex",
     threads: 24
+    params:
+        # R with brms/rstan: from the site (config stats_env) or from PATH.
+        env=lambda wc: config.get("stats_env", ":"),
     shell:
-        "Rscript scripts/stats/run_all.R . $(( {threads} / 4 > 0 ? {threads} / 4 : 1 ))"
+        """
+        {params.env}
+        Rscript scripts/stats/run_all.R . $(( {threads} / 4 > 0 ? {threads} / 4 : 1 ))
+        """
 
 
 rule fetch:
