@@ -12,6 +12,11 @@ eb_local_bin: ~/.local/bin/eb-local
 # builds run on (the profile pins x86 AVX-512 nodes).
 eb_local:
   - config/easyconfigs/CapnProto-1.4.0-GCCcore-15.2.0.eb
+  # EESSI's zstd ships a non-PIC libzstd.a that GPRidge's Rust archives
+  # cannot link; this one is shared-only. Only the GPRidge build loads it
+  # (gpridge_toolchain), after the rest of the toolchain, so it replaces
+  # EESSI's zstd there and nowhere else.
+  - config/easyconfigs/zstd-1.5.7-GCCcore-15.2.0-shared.eb
 
 # Liza is Debian: the system CA bundle is at the path EESSI's curl expects.
 # EESSI's init must run before `set -u`, which Snakemake shells set.
@@ -20,4 +25,10 @@ toolchain: >-
   set +u;
   eval "$("$HOME/.local/bin/eb-local" dev Rust/1.95.0-GCCcore-15.2.0 CapnProto/1.4.0-GCCcore-15.2.0
   Meson/1.10.2-GCCcore-15.2.0 Ninja/1.13.2-GCCcore-15.2.0 pkgconf/2.5.1-GCCcore-15.2.0)";
+  set -u
+
+# Extra line for build_gpridge only, run after `toolchain`.
+gpridge_toolchain: >-
+  set +u;
+  eval "$("$HOME/.local/bin/eb-local" dev zstd/1.5.7-GCCcore-15.2.0-shared)";
   set -u

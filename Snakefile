@@ -250,9 +250,11 @@ rule build_gpridge:
     threads: 8
     params:
         toolchain=lambda wc: toolchain(),
+        extra=lambda wc: config.get("gpridge_toolchain", ":"),
     shell:
         """
         {params.toolchain}
+        {params.extra}
         export CARGO_BUILD_JOBS={threads}
         cd {UP}/gpridge
         exec > ../../{log} 2>&1

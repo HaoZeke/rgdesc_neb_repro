@@ -1,0 +1,48 @@
+# zstd 1.5.7 for the GCCcore 15.2.0 generation without the static archive.
+#
+# EESSI's zstd installs a non-PIC libzstd.a beside libzstd.pc. GPRidge links
+# zstd-sys into two Rust archives (readcon-db and anneal) and refuses that
+# layout, because zstd-sys would link the non-PIC archive into a shared
+# object. This is EESSI's recipe with the archive left out, so pkg-config
+# resolves to the shared library. The test suite is skipped: it is EESSI's
+# sources and build, already tested there.
+
+easyblock = 'ConfigureMake'
+
+name = 'zstd'
+version = '1.5.7'
+versionsuffix = '-shared'
+
+homepage = 'https://facebook.github.io/zstd'
+description = """Zstandard is a real-time compression algorithm, providing high compression ratios."""
+
+toolchain = {'name': 'GCCcore', 'version': '15.2.0'}
+
+github_account = 'facebook'
+source_urls = [GITHUB_SOURCE]
+sources = ['v%(version)s.tar.gz']
+checksums = ['37d7284556b20954e56e1ca85b80226768902e2edabd3b649e9e72c0c9012ee3']
+
+builddependencies = [
+    ('binutils', '2.45'),
+]
+
+dependencies = [
+    ('zlib', '2.3.2'),
+    ('gzip', '1.14'),
+    ('XZ', '5.8.2'),
+    ('lz4', '1.10.0'),
+]
+
+skipsteps = ['configure']
+
+buildopts = installopts = "PREFIX=%(installdir)s"
+
+postinstallcmds = ['rm -f %(installdir)s/lib/libzstd.a']
+
+sanity_check_paths = {
+    'files': ["bin/zstd", "lib/libzstd.%s" % SHLIB_EXT, "include/zstd.h"],
+    'dirs': ["lib/pkgconfig"]
+}
+
+moduleclass = 'lib'

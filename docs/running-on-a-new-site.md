@@ -18,7 +18,7 @@ worked example, and lists what each rule costs there.
 | Piece | Rule | Source | Environment |
 | --- | --- | --- | --- |
 | rgmin, rgsaddle, rgdesc, gpridge, rgsafemath, rgpot checkouts | `fetch_upstream` | `config/pins.yaml` (commit SHAs) | git |
-| Site modules EESSI lacks (Cap'n Proto; cbindgen 0.29.4) | `site_toolchain` | `config/easyconfigs/*.eb`; crates.io | eb-local (stackhands) on EESSI; `cargo install --locked` |
+| Site modules EESSI lacks (Cap'n Proto; a shared-only zstd for GPRidge; cbindgen 0.29.4) | `site_toolchain` | `config/easyconfigs/*.eb`; crates.io | eb-local (stackhands) on EESSI; `cargo install --locked` |
 | Upstream unit tests | `test_upstream` | pinned checkouts | site toolchain |
 | `bench/Cargo.lock`, bench harness | `bench_lock`, `build_bench` | `bench/` | site toolchain |
 | GPRidge `gprn`, `librgsaddle` | `build_gpridge` | pinned gpridge | site toolchain |
