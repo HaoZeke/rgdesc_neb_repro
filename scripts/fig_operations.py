@@ -43,6 +43,9 @@ NAT_COMP_SCI = JournalPreset(
     raster_dpi=600,
     fonts=("Helvetica", "Arial"),
     panel_label="{}",
+    sources=(
+        "https://www.nature.com/natcomputsci/submission-guidelines/preparing-your-submission",
+    ),
 )
 GREY = RUHI_COLORS["magenta"]
 SOAP = RUHI_COLORS["teal"]
