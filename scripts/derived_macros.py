@@ -372,6 +372,90 @@ def ocineb_macros(csv_dir: Path) -> list[str]:
     return out
 
 
+def gpridge_macros(csv_dir: Path) -> list[str]:
+    """Paired Baker-24 GPRidge statistics quoted in the prose (pairwise vs SOAP arms)."""
+    path = csv_dir / "gpridge_descriptors_all_uma.csv"
+    if not path.exists():
+        return []
+    arms = ("vanilla_pair", "rgdesc_soap_resid", "rgdesc_soap_matern52")
+    by = {}
+    for r in rows(path):
+        by.setdefault(r["label"], {})[r["arm"]] = r
+    both = sorted(
+        k
+        for k, v in by.items()
+        if all(a in v and truthy(v[a]["converged"]) for a in arms)
+    )
+
+    def calls(k: str, a: str) -> int:
+        return int(by[k][a]["oracle_calls"])
+
+    def wall(k: str, a: str) -> float:
+        return float(by[k][a]["wall_s"])
+
+    van = sum(calls(k, "vanilla_pair") for k in both)
+    m52 = sum(calls(k, "rgdesc_soap_matern52") for k in both)
+    diffs = [calls(k, "rgdesc_soap_matern52") - calls(k, "vanilla_pair") for k in both]
+    hard = [k for k in both if calls(k, "vanilla_pair") >= 30]
+    hvan = sum(calls(k, "vanilla_pair") for k in hard)
+    hm52 = sum(calls(k, "rgdesc_soap_matern52") for k in hard)
+    spread_all = max(
+        max(float(by[k][a]["barrier_eV"]) for a in arms)
+        - min(float(by[k][a]["barrier_eV"]) for a in arms)
+        for k in both
+    )
+    spread_pm = max(
+        abs(
+            float(by[k]["vanilla_pair"]["barrier_eV"])
+            - float(by[k]["rgdesc_soap_matern52"]["barrier_eV"])
+        )
+        for k in both
+    )
+    n = len(diffs)
+    mean = sum(diffs) / n
+    sd = (sum((d - mean) ** 2 for d in diffs) / (n - 1)) ** 0.5
+    srt = sorted(diffs)
+    med = srt[n // 2] if n % 2 else 0.5 * (srt[n // 2 - 1] + srt[n // 2])
+    vw = sum(wall(k, "vanilla_pair") for k in both)
+    mw = sum(wall(k, "rgdesc_soap_matern52") for k in both)
+    out = [
+        macro("GprDescTotCutPct", f"{100.0 * (van - m52) / van:.1f}"),
+        macro("GprDescHardCount", str(len(hard))),
+        macro("GprDescHardCutPct", f"{100.0 * (hvan - hm52) / hvan:.1f}"),
+        macro("GprDescWins", str(sum(d < 0 for d in diffs))),
+        macro("GprDescTies", str(sum(d == 0 for d in diffs))),
+        macro("GprDescLosses", str(sum(d > 0 for d in diffs))),
+        macro("GprDescDiffMedian", f"{med:g}"),
+        macro("GprDescDiffMean", f"{mean:.2f}"),
+        macro("GprDescDiffSd", f"{sd:.2f}"),
+        macro("GprDescBarrierSpreadMeV", f"{1000.0 * spread_all:.2f}"),
+        macro("GprDescBarrierPairMaternMeV", f"{1000.0 * spread_pm:.2f}"),
+        macro("GprDescWallRatioOne", f"{mw / vw:.1f}"),
+    ]
+    claisen = by.get("17_claisen", {})
+    for stem, arm in [
+        ("Van", "vanilla_pair"),
+        ("Se", "rgdesc_soap_resid"),
+        ("Matern", "rgdesc_soap_matern52"),
+    ]:
+        r = claisen.get(arm)
+        if r is None:
+            continue
+        out.append(macro(f"GprClaisen{stem}Calls", r["oracle_calls"]))
+        out.append(macro(f"GprClaisen{stem}WallS", f"{float(r['wall_s']):.1f}"))
+        out.append(
+            macro(
+                f"GprClaisen{stem}TimedOut", "Yes" if truthy(r["timed_out"]) else "No"
+            )
+        )
+        out.append(
+            macro(
+                f"GprClaisen{stem}Converged", "Yes" if truthy(r["converged"]) else "No"
+            )
+        )
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", type=Path, default=Path("results"))
@@ -388,6 +472,7 @@ def main() -> None:
     lines += xtb_macros(csv_dir)
     lines += multisaddle_macros(csv_dir)
     lines += ocineb_macros(csv_dir)
+    lines += gpridge_macros(csv_dir)
     existing_tex = args.results / "macros.tex"
     if existing_tex.exists():
         taken = set(
