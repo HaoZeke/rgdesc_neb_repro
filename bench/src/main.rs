@@ -3985,7 +3985,146 @@ fn run_multisaddle_minmode_benchmarks(results_dir: &Path) -> Result<(), Box<dyn 
     Ok(())
 }
 
+/// Seed of the single-seed LJ7 table quoted in the paper.
+const LJ7_SEED: u64 = 0x1234_5678_9abc_def0;
+
 fn run_multisaddle_lj7_akmc(results_dir: &Path) -> Result<(), Box<dyn Error>> {
+    lj7_multisaddle(
+        results_dir,
+        "multisaddle_lj7_akmc.csv",
+        &[LJ7_SEED],
+        &[
+            "cartesian_random",
+            "cartesian_deflated",
+            "riemannian_g_inv",
+            "riemannian_deflated",
+        ],
+        false,
+    )
+}
+
+/// The LJ7 ablation over 32 seeds (the paper's seed first) with a fifth policy,
+/// `cartesian_kabsch_deflated`, that deflates the Kabsch-aligned Cartesian
+/// displacement x_ts - x0 instead of a pulled-back SOAP direction.
+fn run_multisaddle_lj7_seeds(results_dir: &Path) -> Result<(), Box<dyn Error>> {
+    let mut gen = SplitMix64(0x5eed_1a7e_0000_0001);
+    let mut seeds = vec![LJ7_SEED];
+    while seeds.len() < 32 {
+        seeds.push(gen.next_u64());
+    }
+    lj7_multisaddle(
+        results_dir,
+        "multisaddle_lj7_seeds.csv",
+        &seeds,
+        &[
+            "cartesian_random",
+            "cartesian_deflated",
+            "cartesian_kabsch_deflated",
+            "riemannian_g_inv",
+            "riemannian_deflated",
+        ],
+        true,
+    )
+}
+
+/// Rotation-and-translation alignment of `x` onto `reference` (Horn's
+/// quaternion form of the Kabsch problem), returned in the reference frame.
+fn kabsch_align(x: ArrayView1<'_, f64>, reference: ArrayView1<'_, f64>) -> Array1<f64> {
+    let n = x.len() / 3;
+    let centroid = |v: ArrayView1<'_, f64>| {
+        let mut c = [0.0; 3];
+        for i in 0..n {
+            for k in 0..3 {
+                c[k] += v[3 * i + k] / n as f64;
+            }
+        }
+        c
+    };
+    let (cx, cr) = (centroid(x), centroid(reference));
+    // Cross-covariance S_ab = sum_i (x_i - cx)_a (r_i - cr)_b.
+    let mut sm = [[0.0_f64; 3]; 3];
+    for i in 0..n {
+        for a in 0..3 {
+            for b in 0..3 {
+                sm[a][b] += (x[3 * i + a] - cx[a]) * (reference[3 * i + b] - cr[b]);
+            }
+        }
+    }
+    let [[sxx, sxy, sxz], [syx, syy, syz], [szx, szy, szz]] = sm;
+    let mut q = [
+        [sxx + syy + szz, syz - szy, szx - sxz, sxy - syx],
+        [syz - szy, sxx - syy - szz, sxy + syx, szx + sxz],
+        [szx - sxz, sxy + syx, -sxx + syy - szz, syz + szy],
+        [sxy - syx, szx + sxz, syz + szy, -sxx - syy + szz],
+    ];
+    // Cyclic Jacobi for the symmetric 4x4; the eigenvector of the largest
+    // eigenvalue is the optimal unit quaternion.
+    let mut v = [[0.0_f64; 4]; 4];
+    for (i, row) in v.iter_mut().enumerate() {
+        row[i] = 1.0;
+    }
+    for _ in 0..64 {
+        let mut off = 0.0;
+        for i in 0..4 {
+            for j in (i + 1)..4 {
+                off += q[i][j] * q[i][j];
+            }
+        }
+        if off < 1e-30 {
+            break;
+        }
+        for p in 0..4 {
+            for r in (p + 1)..4 {
+                if q[p][r].abs() < 1e-300 {
+                    continue;
+                }
+                let theta = (q[r][r] - q[p][p]) / (2.0 * q[p][r]);
+                let t = theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt());
+                let t = if theta == 0.0 { 1.0 } else { t };
+                let c = 1.0 / (t * t + 1.0).sqrt();
+                let sn = t * c;
+                for k in 0..4 {
+                    let (qkp, qkr) = (q[k][p], q[k][r]);
+                    q[k][p] = c * qkp - sn * qkr;
+                    q[k][r] = sn * qkp + c * qkr;
+                }
+                for k in 0..4 {
+                    let (qpk, qrk) = (q[p][k], q[r][k]);
+                    q[p][k] = c * qpk - sn * qrk;
+                    q[r][k] = sn * qpk + c * qrk;
+                }
+                for row in v.iter_mut() {
+                    let (vkp, vkr) = (row[p], row[r]);
+                    row[p] = c * vkp - sn * vkr;
+                    row[r] = sn * vkp + c * vkr;
+                }
+            }
+        }
+    }
+    let imax = (0..4).max_by(|&a, &b| q[a][a].total_cmp(&q[b][b])).unwrap_or(0);
+    let (w, qx, qy, qz) = (v[0][imax], v[1][imax], v[2][imax], v[3][imax]);
+    let rot = [
+        [w * w + qx * qx - qy * qy - qz * qz, 2.0 * (qx * qy - w * qz), 2.0 * (qx * qz + w * qy)],
+        [2.0 * (qx * qy + w * qz), w * w - qx * qx + qy * qy - qz * qz, 2.0 * (qy * qz - w * qx)],
+        [2.0 * (qx * qz - w * qy), 2.0 * (qy * qz + w * qx), w * w - qx * qx - qy * qy + qz * qz],
+    ];
+    let mut out = Array1::<f64>::zeros(x.len());
+    for i in 0..n {
+        let d = [x[3 * i] - cx[0], x[3 * i + 1] - cx[1], x[3 * i + 2] - cx[2]];
+        for a in 0..3 {
+            out[3 * i + a] = cr[a] + rot[a][0] * d[0] + rot[a][1] * d[1] + rot[a][2] * d[2];
+        }
+    }
+    out
+}
+
+fn lj7_multisaddle(
+    results_dir: &Path,
+    file_name: &str,
+    seeds: &[u64],
+    policies: &[&str],
+    seed_column: bool,
+) -> Result<(), Box<dyn Error>> {
     let csv_dir = results_dir.join("csv");
     fs::create_dir_all(&csv_dir)?;
 
@@ -3995,7 +4134,10 @@ fn run_multisaddle_lj7_akmc(results_dir: &Path) -> Result<(), Box<dyn Error>> {
     //         {Cartesian, Riemannian G_lambda^{-1}} x {undeflated, SOAP-deflated}
     //         (36 launches x 4 policies)
     // ------------------------------------------------------------------------
-    let mut w_ms = File::create(csv_dir.join("multisaddle_lj7_akmc.csv"))?;
+    let mut w_ms = File::create(csv_dir.join(file_name))?;
+    if seed_column {
+        write!(w_ms, "seed,")?;
+    }
     writeln!(
         w_ms,
         "policy,launch_idx,converged,is_index1,n_neg,force_calls,cum_force_calls,barrier_dE,is_new_mechanism,cum_unique_mechanisms,wall_ms"
@@ -4078,18 +4220,17 @@ fn run_multisaddle_lj7_akmc(results_dir: &Path) -> Result<(), Box<dyn Error>> {
         .with_max_actions(40);
     let fixed_lj = vec![false; n_atoms];
 
-    for &policy in &[
-        "cartesian_random",
-        "cartesian_deflated",
-        "riemannian_g_inv",
-        "riemannian_deflated",
-    ] {
-        let mut rng = SplitMix64(0x1234_5678_9abc_def0);
+    for &seed in seeds {
+    for &policy in policies {
+        let mut rng = SplitMix64(seed);
         let mut cum_calls = 0usize;
         // Catalog of discovered mechanisms: (barrier_dE, soap_vector, pulled_back_escape_dir)
         let mut catalog: Vec<(f64, Array1<f64>, Array1<f64>)> = Vec::new();
         let use_metric = matches!(policy, "riemannian_g_inv" | "riemannian_deflated");
-        let use_deflation = matches!(policy, "cartesian_deflated" | "riemannian_deflated");
+        let use_deflation = matches!(
+            policy,
+            "cartesian_deflated" | "cartesian_kabsch_deflated" | "riemannian_deflated"
+        );
 
         for launch in 1..=n_launches {
             // Draw deterministic Gaussian-like vector in R^{21} via Box-Muller
@@ -4167,15 +4308,20 @@ fn run_multisaddle_lj7_akmc(results_dir: &Path) -> Result<(), Box<dyn Error>> {
                     is_new = true;
                     // Pull back per-atom SOAP escape vector dp = p_ts - p0 into tangent space at x0:
                     // Euclidean J_0^T dp for cartesian_deflated, G_lambda^{-1} J_0^T dp for riemannian_deflated.
+                    // cartesian_kabsch_deflated: the Kabsch-aligned displacement x_ts - x0.
+                    let mut esc = if policy == "cartesian_kabsch_deflated" {
+                        &kabsch_align(x_fin.view(), x0_d5h.view()) - &x0_d5h
+                    } else {
                     let (p_ts_pa, _) = eval_soap_peratom(x_fin.as_slice().unwrap())?;
                     let dp = &p_ts_pa - &p0;
                     let jt_dp = j0.t().dot(&dp);
-                    let mut esc = if use_metric {
+                    if use_metric {
                         precon_x0
                             .solve(jt_dp.view())
                             .ok_or("precon_x0 pcg solve failed")?
                     } else {
                         jt_dp
+                    }
                     };
                     if let Some(sl) = esc.as_slice_mut() {
                         rigid_ws.project(sl, &rigid_req);
@@ -4195,6 +4341,9 @@ fn run_multisaddle_lj7_akmc(results_dir: &Path) -> Result<(), Box<dyn Error>> {
                 }
             }
 
+            if seed_column {
+                write!(w_ms, "{seed:#018x},")?;
+            }
             writeln!(
                 w_ms,
                 "{policy},{launch},{conv},{is_idx1},{n_neg},{calls},{cum_calls},{barrier:.6},{is_new},{},{wall_ms:.2}",
@@ -4202,9 +4351,10 @@ fn run_multisaddle_lj7_akmc(results_dir: &Path) -> Result<(), Box<dyn Error>> {
             )?;
         }
         eprintln!(
-            "  [multisaddle {policy}] unique_index1={} total_calls={cum_calls}",
+            "  [multisaddle {policy} seed {seed:#018x}] unique_index1={} total_calls={cum_calls}",
             catalog.len()
         );
+    }
     }
 
     Ok(())
@@ -4615,6 +4765,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     if stage == "multisaddle" || stage == "modular_all" || stage == "all" {
         eprintln!("[multisaddle] Running Sylvester Morse-index verification & LJ7 multi-saddle aKMC/AMSEL discovery...");
         run_multisaddle_minmode_benchmarks(&results_dir)?;
+    }
+    if stage == "multisaddle_lj7_seeds" {
+        eprintln!("[multisaddle_lj7_seeds] LJ7 multi-saddle ablation over 32 seeds with a Kabsch displacement deflation control...");
+        run_multisaddle_lj7_seeds(&results_dir)?;
     }
     if stage == "multisaddle_lj7" {
         eprintln!("[multisaddle_lj7] Running LJ7 2x2 factorial multi-saddle aKMC/AMSEL discovery...");
