@@ -867,14 +867,18 @@ def _run_cutoff_study(paths_dir: Path, csv_dir: Path) -> pd.DataFrame:
         grads = np.array([f["grad"] for f in frames])
         energies = np.array([f["energy"] for f in frames])
         geom = PrecomputedChartGeometry(pos, True, True, pair_cutoff=cutoff)
-        # Share of each image's force in ker J(x0) (forces carry no rigid part,
-        # so this is the internal motion the chart cannot see).
-        j0 = geom.js[0]
-        _, sv, vt = np.linalg.svd(j0, full_matrices=True)
-        null = vt[int(np.sum(sv > sv[0] * 1e-10)) :]
-        ker_frac = float(
-            np.mean([np.linalg.norm(null @ g) / max(np.linalg.norm(g), EPS) for g in grads])
-        )
+        # Per image: rank of J(x_i), and the share of the force in ker J(x_i).
+        # Forces carry no net translation or torque, so this share is internal
+        # motion the chart cannot see; each image uses its own Jacobian because
+        # the rigid rotations depend on the geometry.
+        ranks, fracs = [], []
+        for j_i, g in zip(geom.js, grads):
+            _, sv, vt = np.linalg.svd(j_i, full_matrices=True)
+            r_i = int(np.sum(sv > sv[0] * 1e-10))
+            ranks.append(r_i)
+            fracs.append(float(np.linalg.norm(vt[r_i:] @ g) / max(np.linalg.norm(g), EPS)))
+        min_rank = min(ranks)
+        ker_frac = float(np.mean(fracs))
         fold_geom_cache: dict = {}
         fold_lam_cache: dict = {}
         fold_warm_cache: dict = {}
@@ -904,6 +908,7 @@ def _run_cutoff_study(paths_dir: Path, csv_dir: Path) -> pd.DataFrame:
                 "pair_cutoff": cutoff,
                 "chart_dim": geom.chart_dim,
                 "jac_rank": geom.jac_rank,
+                "min_jac_rank": min_rank,
                 "horizontal_dim": geom.dim - 6,
                 "force_ker_frac": ker_frac,
                 "nlml": fit["nlml"],
@@ -917,7 +922,7 @@ def _run_cutoff_study(paths_dir: Path, csv_dir: Path) -> pd.DataFrame:
             }
             rows.append(row)
             print(
-                f"[cutoff {sys_name} {vkey:22s}] rank={geom.jac_rank}/{geom.dim - 6} "
+                f"[cutoff {sys_name} {vkey:22s}] rank={geom.jac_rank} (min {min_rank})/{geom.dim - 6} "
                 f"ker_frac={ker_frac:.3f} NLML={fit['nlml']:8.1f} rsf2={fit['residual_sf2']:.2e} "
                 f"(floor {fit['residual_sf2_floor']:.2e}) LOO_E={loo['loo_e_mae_meV']:.1f} meV "
                 f"LOO_F={loo['loo_f_mae_eV_A']:.4f} eV/A",
