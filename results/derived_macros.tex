@@ -53,10 +53,23 @@
 \newcommand{\MetaDaCutRatioMax}{2.2}
 \newcommand{\MlipRiemCertified}{54}
 \newcommand{\MlipRiemAll}{54}
+\newcommand{\MlipUmaRiemCertified}{27}
+\newcommand{\MlipUmaRiemAll}{27}
 \newcommand{\UmaClaisenRiemLamLo}{-16.71}
 \newcommand{\UmaClaisenRiemLamHi}{-16.47}
 \newcommand{\MetaClaisenRiemLamLo}{-14.70}
 \newcommand{\MetaClaisenRiemLamHi}{-14.31}
+\newcommand{\MlipEdTableRows}{01 HCN ($0^\circ$) & 1377* & \textbf{102} & 117 & 132 & 1392* & \textbf{297} & 432 & 527 \\
+01 HCN ($30^\circ$) & 455 & \textbf{107} & 147 & 132 & 1402* & \textbf{362} & 497 & 717 \\
+03 $\mathrm{H_2CO}$ ($0^\circ$) & 1188 & \textbf{412} & 557 & 777 & 713 & \textbf{447} & \textbf{447} & 677 \\
+03 $\mathrm{H_2CO}$ ($30^\circ$) & 1367* & \textbf{452} & 512 & 772 & 883 & \textbf{467} & \textbf{467} & 677 \\
+14 Vinyl alc. ($0^\circ$) & 387 & \textbf{197} & 212 & 252 & 422 & \textbf{182} & 227 & 232 \\
+14 Vinyl alc. ($30^\circ$) & 467 & 212 & \textbf{207} & 242 & 362 & \textbf{212} & 237 & 242 \\
+19 HNCCS & 361 & \textbf{207} & 317 & 397 & 661 & \textbf{427} & 687 & 482 \\
+09 Diels--Alder (16 at.) & 544 & 212 & \textbf{192} & 232 & 439 & 237 & \textbf{197} & 262 \\
+17 Claisen (14 at.) & 1423$^\dagger$ & 892 & \textbf{717} & 802 & 1387* & \textbf{607} & 647 & \textbf{607} \\}
+\newcommand{\MetaClaisenSoapCtwoOfive}{1.94}
+\newcommand{\MetaClaisenSoapCzeroCfour}{2.36}
 \newcommand{\RotHcnCartConvCount}{6}
 \newcommand{\RotHcnCartAngles}{7}
 \newcommand{\RotHcnCartCallsLo}{405}
@@ -105,6 +118,13 @@
 \newcommand{\RotHtwoCoMorseCallsSpread}{1.2}
 \newcommand{\RotHtwoCoMorseBarriers}{3.515}
 \newcommand{\RotHtwoCoMorseFailedAngles}{120, 150, 180}
+\newcommand{\RotHtwoCoSoapMainBarrier}{3.515}
+\newcommand{\RotHtwoCoSoapMainCallsLo}{412}
+\newcommand{\RotHtwoCoSoapMainCallsHi}{582}
+\newcommand{\RotHtwoCoSoapMainAngleHi}{90}
+\newcommand{\RotHtwoCoSoapAltBarrier}{4.486}
+\newcommand{\RotHtwoCoSoapAltAngles}{180}
+\newcommand{\RotHtwoCoOasFailedMinE}{7}
 \newcommand{\ClaisenIrcOasMaxDr}{0.018}
 \newcommand{\ClaisenIrcOasMaxDp}{0.052}
 \newcommand{\ClaisenIrcOasConnectCount}{3}
@@ -119,6 +139,117 @@
 \newcommand{\ClaisenIrcCartTsMaxF}{0.050}
 \newcommand{\UmaClaisenReactantE}{-7360.36}
 \newcommand{\UmaClaisenProductE}{-7361.15}
+\newcommand{\MlipSiFullRows}{UMA & 01 HCN ($0^\circ$) & Cart. CI-NEB & --- & No & 1377 & 5.946 & --- & NA \\
+UMA & 01 HCN ($0^\circ$) & Riem. CI-NEB & SOAP & Yes & 102 & 2.034 & $-15.12$ & 1 \\
+UMA & 01 HCN ($0^\circ$) & Riem. CI-NEB & ACE & Yes & 117 & 2.034 & $-15.13$ & 1 \\
+UMA & 01 HCN ($0^\circ$) & Riem. CI-NEB & Morse & Yes & 132 & 2.034 & $-15.14$ & 1 \\
+UMA & 01 HCN ($30^\circ$) & Cart. CI-NEB & --- & Yes & 455 & 2.034 & $-15.10$ & 1 \\
+UMA & 01 HCN ($30^\circ$) & Cart. Kabsch & --- & No & 3000 & 2.034 & --- & NA \\
+UMA & 01 HCN ($30^\circ$) & Riem. CI-NEB & SOAP & Yes & 107 & 2.034 & $-15.12$ & 1 \\
+UMA & 01 HCN ($30^\circ$) & Riem. CI-NEB & ACE & Yes & 147 & 2.034 & $-15.11$ & 1 \\
+UMA & 01 HCN ($30^\circ$) & Riem. CI-NEB & Morse & Yes & 132 & 2.034 & $-15.10$ & 1 \\
+UMA & 03 $\mathrm{H_2CO}$ ($0^\circ$) & Cart. CI-NEB & --- & Yes & 1188 & 3.515 & $-31.52$ & 1 \\
+UMA & 03 $\mathrm{H_2CO}$ ($0^\circ$) & Riem. CI-NEB & SOAP & Yes & 412 & 3.515 & $-31.47$ & 1 \\
+UMA & 03 $\mathrm{H_2CO}$ ($0^\circ$) & Riem. CI-NEB & ACE & Yes & 557 & 3.515 & $-31.41$ & 1 \\
+UMA & 03 $\mathrm{H_2CO}$ ($0^\circ$) & Riem. CI-NEB & Morse & Yes & 777 & 3.515 & $-31.52$ & 1 \\
+UMA & 03 $\mathrm{H_2CO}$ ($30^\circ$) & Cart. CI-NEB & --- & No & 1367 & 4.241 & --- & NA \\
+UMA & 03 $\mathrm{H_2CO}$ ($30^\circ$) & Cart. Kabsch & --- & No & 3000 & 2.679 & --- & NA \\
+UMA & 03 $\mathrm{H_2CO}$ ($30^\circ$) & Riem. CI-NEB & SOAP & Yes & 452 & 3.515 & $-31.42$ & 1 \\
+UMA & 03 $\mathrm{H_2CO}$ ($30^\circ$) & Riem. CI-NEB & ACE & Yes & 512 & 3.515 & $-31.42$ & 1 \\
+UMA & 03 $\mathrm{H_2CO}$ ($30^\circ$) & Riem. CI-NEB & Morse & Yes & 772 & 3.515 & $-31.49$ & 1 \\
+UMA & 14 Vinyl alc. ($0^\circ$) & Cart. CI-NEB & --- & Yes & 387 & 2.963 & $-30.51$ & 1 \\
+UMA & 14 Vinyl alc. ($0^\circ$) & Riem. CI-NEB & SOAP & Yes & 197 & 2.963 & $-30.20$ & 1 \\
+UMA & 14 Vinyl alc. ($0^\circ$) & Riem. CI-NEB & ACE & Yes & 212 & 2.963 & $-30.51$ & 1 \\
+UMA & 14 Vinyl alc. ($0^\circ$) & Riem. CI-NEB & Morse & Yes & 252 & 2.963 & $-30.48$ & 1 \\
+UMA & 14 Vinyl alc. ($30^\circ$) & Cart. CI-NEB & --- & Yes & 467 & 2.963 & $-30.52$ & 1 \\
+UMA & 14 Vinyl alc. ($30^\circ$) & Cart. Kabsch & --- & No & 3435 & 2.971 & --- & NA \\
+UMA & 14 Vinyl alc. ($30^\circ$) & Riem. CI-NEB & SOAP & Yes & 212 & 2.963 & $-30.38$ & 1 \\
+UMA & 14 Vinyl alc. ($30^\circ$) & Riem. CI-NEB & ACE & Yes & 207 & 2.963 & $-30.48$ & 1 \\
+UMA & 14 Vinyl alc. ($30^\circ$) & Riem. CI-NEB & Morse & Yes & 242 & 2.963 & $-30.44$ & 1 \\
+UMA & 19 HNCCS & Cart. CI-NEB & --- & Yes & 361 & 0.724 & $-8.55$ & 1 \\
+UMA & 19 HNCCS & Riem. CI-NEB & SOAP & Yes & 207 & 0.724 & $-8.45$ & 1 \\
+UMA & 19 HNCCS & Riem. CI-NEB & ACE & Yes & 317 & 0.724 & $-8.60$ & 1 \\
+UMA & 19 HNCCS & Riem. CI-NEB & Morse & Yes & 397 & 0.724 & $-8.53$ & 1 \\
+UMA & 09 Diels--Alder & Cart. CI-NEB & --- & Yes & 544 & 0.872 & $-15.13$ & 1 \\
+UMA & 09 Diels--Alder & Riem. CI-NEB & SOAP & Yes & 212 & 0.871 & $-15.47$ & 1 \\
+UMA & 09 Diels--Alder & Riem. CI-NEB & ACE & Yes & 192 & 0.871 & $-15.28$ & 1 \\
+UMA & 09 Diels--Alder & Riem. CI-NEB & Morse & Yes & 232 & 0.872 & $-15.59$ & 1 \\
+UMA & 17 Claisen & Cart. CI-NEB & --- & Yes$^\dagger$ & 1423 & 2.264 & $-0.012$ & 1$^\dagger$ \\
+UMA & 17 Claisen & Riem. CI-NEB & SOAP & Yes & 892 & 1.342 & $-16.71$ & 1 \\
+UMA & 17 Claisen & Riem. CI-NEB & ACE & Yes & 717 & 1.343 & $-16.47$ & 1 \\
+UMA & 17 Claisen & Riem. CI-NEB & Morse & Yes & 802 & 1.342 & $-16.53$ & 1 \\
+\midrule
+PET-MAD & 01 HCN ($0^\circ$) & Cart. CI-NEB & --- & No & 1392 & 2.163 & --- & NA \\
+PET-MAD & 01 HCN ($0^\circ$) & Riem. CI-NEB & SOAP & Yes & 297 & 2.149 & $-17.54$ & 1 \\
+PET-MAD & 01 HCN ($0^\circ$) & Riem. CI-NEB & ACE & Yes & 432 & 2.148 & $-17.20$ & 1 \\
+PET-MAD & 01 HCN ($0^\circ$) & Riem. CI-NEB & Morse & Yes & 527 & 2.148 & $-17.44$ & 1 \\
+PET-MAD & 01 HCN ($30^\circ$) & Cart. CI-NEB & --- & No & 1402 & 2.160 & --- & NA \\
+PET-MAD & 01 HCN ($30^\circ$) & Cart. Kabsch & --- & No & 3000 & 1.853 & --- & NA \\
+PET-MAD & 01 HCN ($30^\circ$) & Riem. CI-NEB & SOAP & Yes & 362 & 2.147 & $-17.08$ & 1 \\
+PET-MAD & 01 HCN ($30^\circ$) & Riem. CI-NEB & ACE & Yes & 497 & 2.147 & $-17.11$ & 1 \\
+PET-MAD & 01 HCN ($30^\circ$) & Riem. CI-NEB & Morse & Yes & 717 & 2.147 & $-17.13$ & 1 \\
+PET-MAD & 03 $\mathrm{H_2CO}$ ($0^\circ$) & Cart. CI-NEB & --- & Yes & 713 & 3.100 & $-24.38$ & 1 \\
+PET-MAD & 03 $\mathrm{H_2CO}$ ($0^\circ$) & Riem. CI-NEB & SOAP & Yes & 447 & 3.099 & $-24.39$ & 1 \\
+PET-MAD & 03 $\mathrm{H_2CO}$ ($0^\circ$) & Riem. CI-NEB & ACE & Yes & 447 & 3.100 & $-24.39$ & 1 \\
+PET-MAD & 03 $\mathrm{H_2CO}$ ($0^\circ$) & Riem. CI-NEB & Morse & Yes & 677 & 3.099 & $-24.47$ & 1 \\
+PET-MAD & 03 $\mathrm{H_2CO}$ ($30^\circ$) & Cart. CI-NEB & --- & Yes & 883 & 3.103 & $-25.71$ & 1 \\
+PET-MAD & 03 $\mathrm{H_2CO}$ ($30^\circ$) & Cart. Kabsch & --- & No & 3000 & 2.677 & --- & NA \\
+PET-MAD & 03 $\mathrm{H_2CO}$ ($30^\circ$) & Riem. CI-NEB & SOAP & Yes & 467 & 3.105 & $-25.79$ & 1 \\
+PET-MAD & 03 $\mathrm{H_2CO}$ ($30^\circ$) & Riem. CI-NEB & ACE & Yes & 467 & 3.103 & $-25.61$ & 1 \\
+PET-MAD & 03 $\mathrm{H_2CO}$ ($30^\circ$) & Riem. CI-NEB & Morse & Yes & 677 & 3.103 & $-25.98$ & 1 \\
+PET-MAD & 14 Vinyl alc. ($0^\circ$) & Cart. CI-NEB & --- & Yes & 422 & 2.899 & $-34.08$ & 1 \\
+PET-MAD & 14 Vinyl alc. ($0^\circ$) & Riem. CI-NEB & SOAP & Yes & 182 & 2.900 & $-33.83$ & 1 \\
+PET-MAD & 14 Vinyl alc. ($0^\circ$) & Riem. CI-NEB & ACE & Yes & 227 & 2.899 & $-34.00$ & 1 \\
+PET-MAD & 14 Vinyl alc. ($0^\circ$) & Riem. CI-NEB & Morse & Yes & 232 & 2.899 & $-33.97$ & 1 \\
+PET-MAD & 14 Vinyl alc. ($30^\circ$) & Cart. CI-NEB & --- & Yes & 362 & 2.904 & $-34.43$ & 1 \\
+PET-MAD & 14 Vinyl alc. ($30^\circ$) & Cart. Kabsch & --- & No & 3000 & 2.610 & --- & NA \\
+PET-MAD & 14 Vinyl alc. ($30^\circ$) & Riem. CI-NEB & SOAP & Yes & 212 & 2.903 & $-34.06$ & 1 \\
+PET-MAD & 14 Vinyl alc. ($30^\circ$) & Riem. CI-NEB & ACE & Yes & 237 & 2.903 & $-34.26$ & 1 \\
+PET-MAD & 14 Vinyl alc. ($30^\circ$) & Riem. CI-NEB & Morse & Yes & 242 & 2.904 & $-34.23$ & 1 \\
+PET-MAD & 19 HNCCS & Cart. CI-NEB & --- & Yes & 661 & 0.364 & $-2.70$ & 1 \\
+PET-MAD & 19 HNCCS & Riem. CI-NEB & SOAP & Yes & 427 & 0.358 & $-2.43$ & 1 \\
+PET-MAD & 19 HNCCS & Riem. CI-NEB & ACE & Yes & 687 & 0.357 & $-2.45$ & 1 \\
+PET-MAD & 19 HNCCS & Riem. CI-NEB & Morse & Yes & 482 & 0.358 & $-2.41$ & 1 \\
+PET-MAD & 09 Diels--Alder & Cart. CI-NEB & --- & Yes & 439 & 0.879 & $-15.12$ & 1 \\
+PET-MAD & 09 Diels--Alder & Riem. CI-NEB & SOAP & Yes & 237 & 0.878 & $-15.24$ & 1 \\
+PET-MAD & 09 Diels--Alder & Riem. CI-NEB & ACE & Yes & 197 & 0.878 & $-15.18$ & 1 \\
+PET-MAD & 09 Diels--Alder & Riem. CI-NEB & Morse & Yes & 262 & 0.878 & $-15.10$ & 1 \\
+PET-MAD & 17 Claisen & Cart. CI-NEB & --- & No & 1387 & 1.564 & --- & NA \\
+PET-MAD & 17 Claisen & Riem. CI-NEB & SOAP & Yes & 607 & 1.326 & $-14.31$ & 1 \\
+PET-MAD & 17 Claisen & Riem. CI-NEB & ACE & Yes & 647 & 1.326 & $-14.70$ & 1 \\
+PET-MAD & 17 Claisen & Riem. CI-NEB & Morse & Yes & 607 & 1.326 & $-14.57$ & 1 \\}
+\newcommand{\RotHcnRefBarrier}{2.034}
+\newcommand{\RotHtwoCoRefBarrier}{3.515}
+\newcommand{\RotSiRows}{$0^\circ$ & 1377* & 3000* & \textbf{102} & 132 & 1188 & 3000* & \textbf{412} & 777 \\
+$30^\circ$ & 455 & 3000* & \textbf{107} & 132 & 1367* & 3000* & \textbf{452} & 772 \\
+$60^\circ$ & 680 & 3000* & \textbf{102} & 142 & 1387* & 3000* & \textbf{582} & 757 \\
+$90^\circ$ & 965 & 3000* & \textbf{97} & 147 & 1387* & 3000* & \textbf{447} & 922 \\
+$120^\circ$ & 791 & 3000* & \textbf{107} & 142 & 1387* & 3000* & 1262* & 1262* \\
+$150^\circ$ & 566 & 3000* & \textbf{107} & 132 & 1382* & 3000* & 1262* & 1262* \\
+$180^\circ$ & 405 & 3000* & \textbf{102} & 142 & 1382* & 3000* & 692$^\ddagger$ & 1262* \\}
+\newcommand{\RotSiConvRow}{Conv. & 6/7 & 0/7 & \textbf{7/7} & \textbf{7/7} & 1/7 & 0/7 & \textbf{5/7} & 4/7 \\}
+\newcommand{\RotHtwoCoSoapAltLam}{-44.99}
+\newcommand{\NebSiModelRows}{HCN model & Cart. (L-BFGS / arc) & --- & Yes & 891 & 1.494 & $-33.32$ & 1 \\
+HCN model & Riem. (L-BFGS / arc) & SOAP & Yes & 72 & 1.494 & $-33.32$ & 1 \\
+HCN model & Riem. (L-BFGS / arc) & Morse & Yes & 77 & 1.494 & $-33.32$ & 1 \\
+HCN model & Riem. (L-BFGS / arc) & ACE & Yes & 102 & 1.494 & $-33.32$ & 1 \\
+$\mathrm{LJ}_7$ ($0^\circ$) & Cart. (L-BFGS / IDPP) & --- & No & 9144 & --- & --- & NA \\
+$\mathrm{LJ}_7$ ($0^\circ$) & Riem. (L-BFGS / geo) & SOAP & Yes & 1388 & 3.957 & $-3.93$ & 1 \\
+$\mathrm{LJ}_7$ ($45^\circ$) & Cart. / Kabsch (L-BFGS) & --- & No / No & 9165 / 19200 & --- & --- & NA \\
+$\mathrm{LJ}_7$ ($45^\circ$) & Riem. (L-BFGS / lin.) & SOAP / Morse & Yes / Yes & 1878 / 2613 & 1.957 / 1.937 & $-1.37$ / $-1.60$ & 1 \\
+$\mathrm{LJ}_7$ ($45^\circ$) & Riem. (L-BFGS / lin.) & ACE & No & 8416 & --- & --- & NA \\
+$\mathrm{Cu}(100)$ slab & Cart. (L-BFGS / lin.) & --- & Yes & 153 & 0.447 & $-1.28$ & 1 \\
+$\mathrm{Cu}(100)$ slab & Riem. (L-BFGS / lin.) & SOAP / Morse & Yes / Yes & 77 / 77 & 0.445 & $-1.29$ & 1 \\
+xTB Vinyl ($0^\circ$) & Cart. (L-BFGS / IDPP) & --- & Yes & 402 & 2.672 & $-29.28$ & 1 \\
+xTB Vinyl ($0^\circ$) & Riem. (L-BFGS / IDPP) & SOAP & Yes & 237 & 2.671 & $-29.08$ & 1 \\}
+\newcommand{\ClaisenIrcSiRows}{SOAP OAS & 1.342 & $-16.71$ & 1.86 & 2.20 & $-7361.156$ & $-7360.363$ & 0.042 & 0.016 & \textbf{Yes} \\
+ACE OAS & 1.343 & $-16.47$ & 1.86 & 2.21 & $-7361.157$ & $-7360.363$ & 0.051 & 0.017 & \textbf{Yes} \\
+Morse OAS & 1.342 & $-16.53$ & 1.86 & 2.20 & $-7361.156$ & $-7360.363$ & 0.052 & 0.018 & \textbf{Yes} \\
+Cartesian CI-NEB & 2.264 & $-0.012$ & 2.74 & 4.05 & $-7358.105$ & $-7358.093$ & 0.867 & 0.511 & No \\}
+\newcommand{\ClaisenIrcOasCtwoOfive}{1.86}
+\newcommand{\ClaisenIrcOasCzeroCfour}{2.20--2.21}
+\newcommand{\UmaClaisenReactantEFull}{-7360.363}
+\newcommand{\UmaClaisenProductEFull}{-7361.151}
 \newcommand{\RgminMorseManifoldCutPct}{31}
 \newcommand{\RgminMorseManifoldExtraPct}{-31}
 \newcommand{\RgminMorseManifoldMedEvalsExact}{14.5}
@@ -211,6 +342,9 @@
 \newcommand{\NebCuSoapCertified}{Yes}
 \newcommand{\NebCuMorseCalls}{77}
 \newcommand{\NebCuMorseCertified}{Yes}
+\newcommand{\NebHcnBarrier}{1.4936}
+\newcommand{\NebHcnLam}{-33.32}
+\newcommand{\NebCuSoapBarrier}{0.445}
 \newcommand{\NebHcnSoapCutRatio}{12.4}
 \newcommand{\XtbRiemCertified}{11}
 \newcommand{\XtbRiemAll}{11}
@@ -220,6 +354,8 @@
 \newcommand{\XtbHcnRotBestDesc}{Morse-pair}
 \newcommand{\XtbHcnRotBestCutRatio}{4.7}
 \newcommand{\XtbVinylRotSoapCutRatio}{2.69}
+\newcommand{\XtbHcnMepBarrier}{3.18}
+\newcommand{\XtbVinylMepBarrier}{2.67}
 \newcommand{\MsCartHitPct}{39}
 \newcommand{\MsCartCallsPerUnique}{4,230}
 \newcommand{\MsRiemHitPct}{53}
