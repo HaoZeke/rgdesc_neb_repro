@@ -58,6 +58,11 @@ def toolchain():
     )
 
 
+def extra_toolchain(rule):
+    """Shell line a site runs after `toolchain` in one rule only."""
+    return config.get("extra_toolchain", {}).get(rule, ":")
+
+
 # Marker of the site toolchain: what the site config's eb_local list installs
 # on top of EESSI with eb-local (stackhands). Empty list, nothing to install.
 TOOLCHAIN = f"{WORK}/toolchain/.installed"

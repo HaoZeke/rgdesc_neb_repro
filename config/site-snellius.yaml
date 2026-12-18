@@ -33,12 +33,26 @@ toolchain: >-
   set -u
 
 # EESSI's zstd ships a non-PIC libzstd.a that GPRidge's Rust archives cannot
-# link; gpridge_toolchain installs a shared-only one (rule gpridge_toolchain)
-# and build_gpridge alone loads it, after `toolchain`, so it replaces EESSI's
-# zstd there and nowhere else.
+# link; rule gpridge_toolchain installs a shared-only one, and build_gpridge
+# alone loads it (extra_toolchain below), so it replaces EESSI's zstd there
+# and nowhere else.
 gpridge_eb_local:
   - config/easyconfigs/zstd-1.5.7-GCCcore-15.2.0-shared.eb
-gpridge_toolchain: >-
-  set +u;
-  eval "$("$HOME/.local/bin/eb-local" dev zstd/1.5.7-GCCcore-15.2.0-shared)";
-  set -u
+
+# Lines run after `toolchain` in one rule only.
+#   build_gpridge: LLVM for libclang, which bindgen in rgmin's highs-sys
+#     build script loads (LIBCLANG_PATH), then the shared-only zstd above,
+#     last, so LLVM's own zstd dependency does not replace it.
+#   test_upstream: SciPy-bundle, whose numpy and scipy rgmin's L-BFGS-B tests
+#     compare against.
+extra_toolchain:
+  build_gpridge: >-
+    set +u;
+    eval "$("$HOME/.local/bin/eb-local" dev LLVM/21.1.8-GCCcore-15.2.0 zstd/1.5.7-GCCcore-15.2.0-shared)";
+    export LIBCLANG_PATH="$EBROOTLLVM/lib";
+    set -u
+  test_upstream: >-
+    set +u;
+    eval "$("$HOME/.local/bin/eb-local" dev SciPy-bundle/2026.05-gfbf-2026.1 LLVM/21.1.8-GCCcore-15.2.0)";
+    export LIBCLANG_PATH="$EBROOTLLVM/lib";
+    set -u

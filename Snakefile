@@ -152,9 +152,11 @@ rule test_upstream:
     threads: 8
     params:
         toolchain=lambda wc: toolchain(),
+        extra=lambda wc: extra_toolchain("test_upstream"),
     shell:
         """
         {params.toolchain}
+        {params.extra}
         export CARGO_BUILD_JOBS={threads}
         (cd {UP}/rgmin && cargo test --release --features descriptor)
         (cd {UP}/rgsaddle && cargo test --release --features descriptor,readcon)
@@ -251,7 +253,7 @@ rule build_gpridge:
     threads: 8
     params:
         toolchain=lambda wc: toolchain(),
-        extra=lambda wc: config.get("gpridge_toolchain", ":"),
+        extra=lambda wc: extra_toolchain("build_gpridge"),
     shell:
         """
         {params.toolchain}
