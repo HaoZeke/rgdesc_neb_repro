@@ -16,3 +16,4 @@ results/paths/*.con.corpus/
 # Pinned upstream checkouts and build trees, created by the workflow
 upstream/
 work/
+results/stage_logs/

@@ -76,6 +76,16 @@ def evaluate(so: Path, cfg: bytes, pos: np.ndarray, z: np.ndarray):
     return e.value, f.reshape(n, 3), {"create_s": t1 - t0, "force_s": t2 - t1}
 
 
+
+def _rel(path) -> str:
+    """A path relative to the working directory when it lies under it, so
+    the committed report names no host directory."""
+    p = Path(path).resolve()
+    try:
+        return str(p.relative_to(Path.cwd().resolve()))
+    except ValueError:
+        return p.name
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--capnp", required=True)
@@ -110,10 +120,10 @@ def main() -> int:
             "checkConsistency = false, intraopThreads = 1, interopThreads = 1)",
         ),
     }
-    report = {"structure": str(args.structure), "natoms": int(len(z)), "engines": {}}
+    report = {"structure": _rel(args.structure), "natoms": int(len(z)), "engines": {}}
     ok = True
     for name, (so, struct, text) in cases.items():
-        row: dict = {"library": str(so)}
+        row: dict = {"library": _rel(so)}
         try:
             cfg = encode(args.capnp, args.schema, struct, text)
             energy, forces, timing = evaluate(so, cfg, pos, z)
