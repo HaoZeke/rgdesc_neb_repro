@@ -473,6 +473,12 @@ def main() -> None:
     lines += multisaddle_macros(csv_dir)
     lines += ocineb_macros(csv_dir)
     lines += gpridge_macros(csv_dir)
+    lines.append(macro("ArchiveCsvCount", str(len(list(csv_dir.glob("*.csv"))))))
+    lines.append(
+        macro(
+            "ArchiveTrajCount", str(len(list((args.results / "paths").glob("*.con"))))
+        )
+    )
     existing_tex = args.results / "macros.tex"
     if existing_tex.exists():
         taken = set(
