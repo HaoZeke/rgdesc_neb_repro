@@ -60,7 +60,7 @@ set-resources:
   test_upstream:
     mem_mb: attempt * 12000
   uma_package:
-    mem_mb: attempt * 4000
+    mem_mb: attempt * 5000
   mlip_smoke:
     mem_mb: attempt * 4000
   bench_mlip:

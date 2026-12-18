@@ -156,7 +156,7 @@ def run_one(
     out_con = paths_out / f"gpridge_{arm}_{label}.con"
 
     cmd = [
-        str(gprn_bin),
+        str(Path(gprn_bin).resolve()),
         "--reactant", str(reactant),
         "--product", str(product),
         "--potential", "uma",
@@ -200,7 +200,7 @@ def run_one(
         "--kernel-threads", "1",
         "--gp-report-level", "1",
         "--seed", "42",
-        "--write-con", str(out_con),
+        "--write-con", str(out_con.resolve()),
     ]
 
     if rgsaddle_so is not None and rgsaddle_so.is_file():

@@ -295,10 +295,10 @@ rule gpridge_shard:
     shell:
         """
         {params.env}
-        RG=$(ls -1 {UP}/gpridge/build/librgsaddle.so {UP}/gpridge/build/subprojects/rgsaddle*/librgsaddle.so 2>/dev/null | head -n 1 || true)
+        RG=$(ls -1 "$PWD"/{UP}/gpridge/build/librgsaddle.so "$PWD"/{UP}/gpridge/build/subprojects/rgsaddle*/librgsaddle.so 2>/dev/null | head -n 1 || true)
         [ -n "$RG" ] || {{ echo "no librgsaddle.so under {UP}/gpridge/build" >&2; exit 1; }}
         RX=$(python -c "import sys; sys.path.insert(0, 'scripts'); from bench_gpridge_descriptors import DEFAULT_REACTIONS as R; h = int('{wildcards.half}'); print(' '.join(R[12 * h:12 * (h + 1)]))")
-        /usr/bin/time -v python -u scripts/bench_gpridge_descriptors.py --gprn {input.gprn} --rgsaddle-so "$RG" \
+        /usr/bin/time -v python -u scripts/bench_gpridge_descriptors.py --gprn "$PWD/{input.gprn}" --rgsaddle-so "$RG" \
           --uma-so "$RGPOT_UMA_SO" --uma-dir "$UMA_BAKER_DIR" --baker-dir "$BAKER_ROOT" --nimages 7 --threads {threads} --timeout 240 \
           --reactions $RX --arms {wildcards.arm} \
           --out-csv {output} --paths-out results/paths --workdir {WORK}/gpr_b24_{wildcards.arm}_{wildcards.half} > {log} 2>&1
