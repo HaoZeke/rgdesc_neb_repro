@@ -542,7 +542,7 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
     systems = [
         (
             "uma_17_claisen",
-            r"Claisen (14 at., UMA): Grad-Matérn $(s, d)$",
+            "Claisen [3,3], UMA-S-1.1",
             [
                 ("soap", "uma_17_claisen_soap_lbfgs_idpp.con", TEAL, "Riem. SOAP (1.342 eV)"),
                 ("cart", "uma_17_claisen_cartesian_cineb_idpp.con", CORAL, "Cart. CI-NEB (spur. 2.264 eV)"),
@@ -557,7 +557,7 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
         ),
         (
             "uma_09_parentdielsalder",
-            r"Diels–Alder (16 at., UMA): Grad-Matérn $(s, d)$",
+            "Diels–Alder [4+2], UMA-S-1.1",
             [
                 ("soap", "uma_09_parentdielsalder_soap_lbfgs_idpp.con", TEAL, "Riem. SOAP (0.871 eV)"),
                 ("cart", "uma_09_parentdielsalder_cartesian_cineb_idpp.con", CORAL, "Cart. CI-NEB"),
@@ -651,6 +651,10 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
         for txt in list(ax.texts):
             txt.set_fontsize(5.0)
             txt.set_alpha(0.75)
+            # Contour labels placed outside the plotted window would print over the title.
+            txt.set_clip_on(True)
+            if hasattr(txt, "set_annotation_clip"):
+                txt.set_annotation_clip(True)
 
         # Tighten y-limits around observed valley so contours and paths dominate
         s_obs, d_obs = project_to_sd(rr_arr, rp_arr, basis)

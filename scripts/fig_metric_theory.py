@@ -239,13 +239,27 @@ def main() -> None:
     ee = np.array([[r["eig_euclid_1"], r["eig_euclid_2"]] for r in rows]).ravel()
     er = np.array([[r["eig_metric_1"], r["eig_metric_2"]] for r in rows]).ravel()
     kind = np.repeat([r["point"].startswith("min") for r in rows], 2)
-    ax.axhline(0, color=SLATE, lw=0.4)
-    ax.axvline(0, color=SLATE, lw=0.4)
+    # Signed decades, sign(v) log10|v|: every eigenvalue here exceeds 10^2 in
+    # magnitude, so the band around zero is empty and is drawn as a gap.
+    def sl(v):
+        return np.sign(v) * np.log10(np.abs(v))
+
+    ee, er = sl(ee), sl(er)
+    ax.axhspan(-1.6, 1.6, color="#f3f3f3", lw=0, zorder=0)
+    ax.axvspan(-1.6, 1.6, color="#f3f3f3", lw=0, zorder=0)
+    ax.fill_between([-4.6, -1.6], 1.6, 4.6, color="#fbe9ee", lw=0, zorder=0)
+    ax.fill_between([1.6, 4.6], -4.6, -1.6, color="#fbe9ee", lw=0, zorder=0)
+    ax.text(-3.1, 3.1, "sign\nflipped", ha="center", va="center", fontsize=5.5, color="#a0526b")
+    ax.text(3.1, -3.1, "sign\nflipped", ha="center", va="center", fontsize=5.5, color="#a0526b")
     ax.scatter(ee[kind], er[kind], s=12, facecolors="white", edgecolors="black", linewidths=0.6, zorder=3)
     ax.scatter(ee[~kind], er[~kind], s=16, marker="X", color=CORAL, edgecolors="black", linewidths=0.4, zorder=3)
-    ax.set_xscale("symlog", linthresh=50)
-    ax.set_yscale("symlog", linthresh=50)
-    ax.set_xlabel("Euclidean Hessian eigenvalue")
+    ticks = [-4, -3, -2, 2, 3, 4]
+    names = [r"$-10^{4}$", r"$-10^{3}$", r"$-10^{2}$", r"$10^{2}$", r"$10^{3}$", r"$10^{4}$"]
+    for setter, lim in ((ax.set_xticks, ax.set_xlim), (ax.set_yticks, ax.set_ylim)):
+        setter(ticks, names)
+        lim(-4.6, 4.6)
+    ax.tick_params(labelsize=5.5)
+    ax.set_xlabel(r"eigenvalue of $H$")
     ax.set_ylabel(r"eigenvalue of $G^{-1/2} H G^{-1/2}$")
     ax.set_title("Morse index kept", fontsize=7)
     for spine in ("top", "right"):

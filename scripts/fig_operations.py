@@ -98,17 +98,19 @@ def panel_relax(ax, df: pd.DataFrame) -> None:
     ax.set_xscale("log")
     plain_log(ax)
     ax.set_xlabel("energy and force evaluations")
-    ax.set_title("Relaxation to the nearest minimum", loc="left", fontweight="bold")
+    ax.set_title("Relaxation", loc="left", fontweight="bold")
     ax.legend(
         handles=[
             Line2D([], [], ls="", marker="o", ms=4, color=GREY, label="Euclidean L-BFGS"),
             Line2D([], [], ls="", marker="o", ms=4, color=MORSE, label="Riemannian, Morse-pair"),
             Line2D([], [], ls="", marker="o", ms=4, color=SOAP, label="Riemannian, SOAP"),
         ],
-        loc="lower right",
-        fontsize=5.8,
-        handletextpad=0.2,
-        borderaxespad=0.1,
+        loc="upper center",
+        bbox_to_anchor=(0.45, -0.2),
+        ncol=3,
+        fontsize=5.6,
+        handletextpad=0.1,
+        columnspacing=0.8,
     )
     ax.grid(axis="x", which="major", color="#ececec", lw=0.5)
     ax.set_axisbelow(True)
@@ -128,22 +130,19 @@ def panel_multisaddle(ax, df: pd.DataFrame) -> None:
         ax.step(x / 1e3, yv, where="post", color=col, lw=1.4, ls=ls, zorder=3 if key == "riemannian_deflated" else 2)
         first_full = sub[sub["cum_unique_mechanisms"] == sub["cum_unique_mechanisms"].max()].iloc[0]
         ax.plot(first_full["cum_force_calls"] / 1e3, first_full["cum_unique_mechanisms"], "o", ms=3.2, color=col, zorder=4)
-        ax.annotate(
-            label,
-            (x[-1] / 1e3, yv[-1]),
-            xytext=(3, {"cartesian_random": 5, "riemannian_g_inv": -6, "riemannian_deflated": -1}[key]),
-            textcoords="offset points",
-            fontsize=5.8,
-            color=INK,
-            va="center",
-            ha="left",
-        )
+        anchor, offset, ha = {
+            "cartesian_random": ((x[-1] / 1e3, yv[-1]), (-2, 6), "right"),
+            "riemannian_g_inv": ((x[-1] / 1e3, yv[-1]), (-2, -7), "right"),
+            "riemannian_deflated": ((first_full["cum_force_calls"] / 1e3, yv[-1]), (2, 6), "left"),
+        }[key]
+        ax.annotate(label, anchor, xytext=offset, textcoords="offset points", fontsize=5.8,
+                    color=INK, va="center", ha=ha)
     ax.set_xlim(0, xmax / 1e3 * 1.02)
-    ax.set_ylim(0, df["cum_unique_mechanisms"].max() + 0.6)
+    ax.set_ylim(0, df["cum_unique_mechanisms"].max() + 0.9)
     ax.set_yticks(range(0, int(df["cum_unique_mechanisms"].max()) + 1))
     ax.set_xlabel("cumulative force calls (thousands)")
     ax.set_ylabel("distinct index-1 mechanisms")
-    ax.set_title("Single-ended saddle search, LJ$_7$", loc="left", fontweight="bold")
+    ax.set_title("Single-ended search, LJ$_7$", loc="left", fontweight="bold")
     ax.grid(axis="y", color="#ececec", lw=0.5)
     ax.set_axisbelow(True)
 
@@ -173,7 +172,7 @@ def panel_neb_pairs(ax, df: pd.DataFrame) -> None:
     lo, hi = 50, 2200
     ax.fill_between([lo, hi], [lo, lo], [lo, hi], color="#eef5fd", zorder=0, lw=0)
     ax.plot([lo, hi], [lo, hi], color=MUTE, lw=0.6, ls=(0, (3, 2)), zorder=1)
-    ax.text(1500, 90, "metric needs\nfewer calls", fontsize=5.8, color="#4d7fb8", ha="right", va="bottom")
+    ax.text(900, 56, "metric needs\nfewer calls", fontsize=5.8, color="#4d7fb8", ha="right", va="bottom")
     for chart, (label, col) in CHART.items():
         sub = rows[rows["chart"] == chart]
         for pot, marker in (("uma", "o"), ("metatomic", "D")):
@@ -194,7 +193,7 @@ def panel_neb_pairs(ax, df: pd.DataFrame) -> None:
     ax.set_aspect("equal")
     ax.set_xlabel("Cartesian CI-NEB force calls")
     ax.set_ylabel("Riemannian CI-NEB force calls")
-    ax.set_title("Double-ended band, per task", loc="left", fontweight="bold")
+    ax.set_title("CI-NEB, per task", loc="left", fontweight="bold")
     handles = [Line2D([], [], ls="", marker="o", ms=3.8, color=col, label=label) for label, col in CHART.values()]
     handles += [
         Line2D([], [], ls="", marker="o", ms=3.8, color=MUTE, label="UMA-S-1.1"),
@@ -234,7 +233,7 @@ def panel_dolan_more(ax, df: pd.DataFrame) -> None:
     ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _p: f"{v:g}×"))
     ax.set_xlabel(r"force calls relative to the cheapest method, $\tau$")
     ax.set_ylabel("tasks certified within $\\tau$")
-    ax.set_title("Double-ended band, Dolan–Moré", loc="left", fontweight="bold")
+    ax.set_title("CI-NEB, Dolan–Moré", loc="left", fontweight="bold")
     ax.grid(axis="y", color="#ececec", lw=0.5)
     ax.set_axisbelow(True)
     direct_labels(ax, side="right")
