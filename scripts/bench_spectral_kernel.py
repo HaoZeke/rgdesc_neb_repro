@@ -310,6 +310,7 @@ def fit_nlml_hyperparameters(
     noise_e: float,
     noise_g: float,
     lam_max_ref: float | None = None,
+    warm_start: tuple[float, float] | None = None,
 ) -> dict:
     """
     Exact analytical-gradient L-BFGS-B minimization of joint [E; G] NLML
@@ -375,6 +376,18 @@ def fit_nlml_hyperparameters(
             np.array([log_var_y, log_ell0, np.log(sf2_res0), log_rell0], dtype=float),
             np.array([log_var_y, log_ell0 + np.log(2.0), res_sf2_floor + np.log(2.0), log_rell0], dtype=float),
         ]
+        if warm_start is not None:
+            # The residual model contains the unregularized pullback as its
+            # sigma_perp^2 -> 0 limit, so start it at that model's optimum with
+            # the residual on its floor: the fit can then never end at a worse
+            # NLML than the nested model (fixed starts alone reached a distant
+            # local optimum on one Diels-Alder fold).
+            starts.append(
+                np.array(
+                    [np.log(warm_start[0]), np.log(warm_start[1]), res_sf2_floor, log_rell0],
+                    dtype=float,
+                )
+            )
     else:
         bounds = [sf2_bounds, ell_bounds]
         starts = [
@@ -542,6 +555,7 @@ def eval_nested_loo(
     noise_g: float,
     fold_geom_cache: dict[tuple[bool, bool, int], PrecomputedChartGeometry],
     fold_lam_cache: dict[tuple[str, int], float],
+    fold_warm_cache: dict[tuple[str, int], tuple[float, float]],
 ) -> dict:
     """True nested leave-one-geometry-out GP prediction on joint [E; G] observations.
 
@@ -576,8 +590,10 @@ def eval_nested_loo(
             noise_e=noise_e,
             noise_g=noise_g,
             lam_max_ref=lam_ref,
+            warm_start=fold_warm_cache.get((kkind, hold)) if with_res else None,
         )
         if use_chart and scale_norm and not with_res and kkind in ("matern52", "matern72"):
+            fold_warm_cache[(kkind, hold)] = (fold_fit["sf2"], fold_fit["ell"])
             n_tr = len(train_pts)
             fold_lam_cache[(kkind, hold)] = float(
                 np.linalg.eigvalsh(fold_fit["K"][n_tr:, n_tr:])[-1]
@@ -639,6 +655,8 @@ def _run_benchmarks(paths_dir: Path, csv_dir: Path) -> tuple[pd.DataFrame, pd.Da
         geom_cache: dict[tuple[bool, bool], PrecomputedChartGeometry] = {}
         fold_geom_cache: dict[tuple[bool, bool, int], PrecomputedChartGeometry] = {}
         fold_lam_cache: dict[tuple[str, int], float] = {}
+        fold_warm_cache: dict[tuple[str, int], tuple[float, float]] = {}
+        full_warm_cache: dict[str, tuple[float, float]] = {}
         full_lam_cache: dict[str, float] = {}
 
         for vkey, vlabel, kkind, use_chart, scale_norm, with_res in variants:
@@ -657,12 +675,14 @@ def _run_benchmarks(paths_dir: Path, csv_dir: Path) -> tuple[pd.DataFrame, pd.Da
                 noise_e=noise_e,
                 noise_g=noise_g,
                 lam_max_ref=lam_ref,
+                warm_start=full_warm_cache.get(kkind) if with_res else None,
             )
             diag = eval_spectral_diagnostics(
                 fit["K"], energies, grads, noise_e=noise_e, noise_g=noise_g
             )
             if use_chart and scale_norm and not with_res and kkind in ("matern52", "matern72"):
                 full_lam_cache[kkind] = diag["lam_max_grad"]
+                full_warm_cache[kkind] = (fit["sf2"], fit["ell"])
             loo = eval_nested_loo(
                 geom,
                 pos,
@@ -676,6 +696,7 @@ def _run_benchmarks(paths_dir: Path, csv_dir: Path) -> tuple[pd.DataFrame, pd.Da
                 noise_g=noise_g,
                 fold_geom_cache=fold_geom_cache,
                 fold_lam_cache=fold_lam_cache,
+                fold_warm_cache=fold_warm_cache,
             )
             row = {
                 "system": sys_name,
