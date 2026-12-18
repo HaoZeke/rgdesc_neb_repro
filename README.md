@@ -3,7 +3,7 @@
 Reproducibility companion for Riemannian descriptor-space nudged elastic band
 (NEB), geometry relaxation, and Gaussian-process descriptor kernel benchmarks
 using `rgdesc`, `rgmin`, `rgsaddle`, `rgsafemath`, and `TheochemUI/gpridge`. It provides
-a Snakemake workflow, the 285-trajectory `readcon-db` corpus, 22 CSV benchmark
+a Snakemake workflow, the 286-trajectory `readcon-db` corpus, 22 CSV benchmark
 tables, SHA-256 verification inventories, and scripts that rebuild all 17
 publication figures and `results/macros.tex`.
 
@@ -150,9 +150,9 @@ have SHA-256 provenance sidecars (`*.pdf.provenance.json`) under
 
 ## Archived records summary
 
-- `results/paths/`: 285 canonical `readcon` `.con` trajectories.
+- `results/paths/`: 286 canonical `readcon` `.con` trajectories.
 - `results/corpus/readcon.db/data.mdb`: packed LMDB `readcon-db` corpus for all
-  285 trajectories (gitignored from this code repo to avoid large binary blobs;
+  286 trajectories (gitignored from this code repo to avoid large binary blobs;
   distributed in the Hugging Face dataset via `pixi run fetch` and in the
   Zenodo tarball, and rebuildable from `results/paths/` via
   `scripts/build_paper_figures_native.sh`).

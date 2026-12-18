@@ -19,15 +19,15 @@ dataset corresponds to a path under `results/` in the workflow repository.
 
 ## Contents
 
-### 285-trajectory `readcon-db` corpus
+### 286-trajectory `readcon-db` corpus
 
-- `paths/` (285 `.con` trajectory files): converged and reference reaction
+- `paths/` (286 `.con` trajectory files): converged and reference reaction
   paths spanning Morse/EMT model systems, GFN2-xTB reactions, Baker-24 and
   focal-6 MLIP sweeps (UMA-S-1.1 and Metatomic PET-MAD v1.5.0), OCI-NEB
   handoffs, and GPRidge descriptor kernel runs (vanilla pair, SOAP residual,
   Bochner-Matern-5/2 SOAP residual, and atomic environment variants).
 - `corpus/readcon.db/data.mdb`: packed LMDB `readcon-db` corpus indexing all
-  285 `.con` trajectories for zero-parse figure reconstruction via
+  286 `.con` trajectories for zero-parse figure reconstruction via
   `rgpycrumbs` and `chemparseplot`.
 
 ### CSV benchmark tables (`csv/`, 20 files)
