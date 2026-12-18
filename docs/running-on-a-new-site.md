@@ -149,7 +149,47 @@ memory.
 
 ## Cost per rule on Snellius
 
-MEASUREMENTS
+Measured on genoa (AMD EPYC 9654, zen4) from `results/benchmarks/*.tsv`
+(Snakemake's `benchmark:` record: wall time, peak resident set, CPU time)
+in December 2026, with rules running side by side in one 72-core slice.
+Peak memory is the rule's own process tree. Rules that ran before the
+benchmark records existed (`pixi_env`, `fetch_uma`, `petmad_model`) have no
+row; they are dominated by downloads (about 15 GB of pixi packages and the
+1.2 GB UMA checkpoint).
+
+| Rule | Threads | Wall time | Peak RSS | Notes |
+| --- | --- | --- | --- | --- |
+| `site_toolchain` | 8 | 1.8 min | 3.5 GB | Cap'n Proto from source with eb-local, plus `cargo install cbindgen`; once per CPU target |
+| `gpridge_toolchain` | 8 | 0.4 min | 2.2 GB | shared-only zstd with eb-local |
+| `test_upstream` | 8 | 50 min | 15.3 GB | release builds and test suites of rgmin and rgsaddle |
+| `build_gpridge` | 8 | 24 min | 12.6 GB | meson + cargo, `gprn` and GPRidge unit tests |
+| `build_mlip_engines` | 16 | 2.4 min | 1.6 GB | `libuma_engine.so`, `libmetatomic_engine.so` |
+| `build_bench`, `bench_lock` | 8 | seconds (incremental) | 0.1 GB | the cold build was not recorded |
+| `uma_package` (x24) | 1 | 4.3 to 11.4 min each, 3.3 h summed | 4.3 GB | AOTI trace and compile per Baker reaction |
+| `mlip_reference` | 1 | 13 min | 2.4 GB | eager UMA and PET-MAD on one endpoint |
+| `mlip_smoke` | 1 | 0.9 min | 0.5 GB | |
+| `bench_scaling` | 4 | 0.5 min | 0.1 GB | |
+| `bench_pullback` | 4 | 1 s | < 0.1 GB | |
+| `bench_neb` | 4 | 1.3 min | < 0.1 GB | |
+| `bench_gpridge` | 4 | 0.3 min | < 0.1 GB | sparse SOAP stage |
+| `bench_xtb` | 4 | 4.6 min | < 0.1 GB | |
+| `bench_mlip` | 4 | 26 min | 0.7 GB | focal-6, UMA and PET-MAD |
+| `bench_ocineb` | 4 | 21 min | 0.7 GB | |
+| `bench_rgmin` | 4 | 2.6 min | 0.7 GB | |
+| `bench_tangent_ablation` | 4 | 23 min | 0.7 GB | |
+| `bench_multisaddle` | 4 | 0.5 min | 0.5 GB | |
+| `bench_sota_audit` | 4 | 13 min | 0.5 GB | |
+| `gpridge_shard` (x6) | 2 | 5.4 to 14.6 min each | 0.7 GB | Baker-24 GPRidge arms, 12 reactions per shard |
+| `spectral` | 4 | 2.1 min | 0.2 GB | |
+| `dd64` | 1 | 0.6 min | 0.7 GB | |
+| `figures` | 4 | 0.6 min | 0.2 GB | figures, `macros.tex`, `derived_macros.tex` |
+
+The critical path is `test_upstream` (50 min) on one side, and
+`uma_package` followed by the slowest MLIP stage (about 40 min together) on
+the other. With everything already downloaded, `snakemake all` from an empty
+`results/` takes a little over an hour in the 72-core slice, about 75 to 90
+core-hours charged. Peak memory of the whole slice stayed below the 126 GB
+requested (52 GB measured while the 24 UMA traces ran together).
 
 ## Checks
 
