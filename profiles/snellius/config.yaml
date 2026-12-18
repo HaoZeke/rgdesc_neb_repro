@@ -30,6 +30,7 @@ default-resources:
 
 set-threads:
   site_toolchain: 8
+  gpridge_toolchain: 8
   build_bench: 8
   build_gpridge: 8
   build_mlip_engines: 16
@@ -48,6 +49,8 @@ set-threads:
 set-resources:
   site_toolchain:
     mem_mb: attempt * 16000
+  gpridge_toolchain:
+    mem_mb: attempt * 8000
   build_bench:
     mem_mb: attempt * 8000
   build_gpridge:

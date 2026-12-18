@@ -108,6 +108,36 @@ rule site_toolchain:
         """
 
 
+
+GPRIDGE_TOOLCHAIN = f"{WORK}/toolchain/.gpridge-installed"
+
+
+rule gpridge_toolchain:
+    """Install the modules only the GPRidge build loads (gpridge_eb_local)."""
+    input:
+        TOOLCHAIN,
+        [r for r in config.get("gpridge_eb_local", []) if "/" in r],
+    output:
+        touch(GPRIDGE_TOOLCHAIN),
+    log:
+        "results/stage_logs/gpridge_toolchain.log",
+    benchmark:
+        "results/benchmarks/gpridge_toolchain.tsv",
+    threads: 8
+    params:
+        recipes=lambda wc: " ".join(config.get("gpridge_eb_local", [])),
+        eb_local=lambda wc: os.path.expanduser(config.get("eb_local_bin", "eb-local")),
+        site_file=lambda wc: config.get("eb_local_config", ""),
+    shell:
+        """
+        [ -z "{params.site_file}" ] || export EB_LOCAL_CONFIG="$PWD/{params.site_file}"
+        : > {log}
+        for r in {params.recipes}; do
+          case "$r" in */*) r="$PWD/$r";; esac
+          {params.eb_local} "$r" --robot >> {log} 2>&1 || {{ tail -n 60 {log}; exit 1; }}
+        done
+        """
+
 def smoke_reference():
     """The stored reference; the freshly computed one until it is stored."""
     stored = "config/mlip_smoke_reference.json"

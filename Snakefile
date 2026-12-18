@@ -239,6 +239,7 @@ for _stage, _outs in STAGES.items():
 rule build_gpridge:
     input:
         TOOLCHAIN,
+        GPRIDGE_TOOLCHAIN,
         f"{UP}/gpridge/.pinned",
     output:
         gprn=f"{UP}/gpridge/build/gprn",
