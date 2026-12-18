@@ -74,6 +74,8 @@ rule site_toolchain:
         touch(TOOLCHAIN),
     log:
         "results/stage_logs/site_toolchain.log",
+    benchmark:
+        "results/benchmarks/site_toolchain.tsv",
     threads: 8
     params:
         recipes=lambda wc: " ".join(config.get("eb_local", [])),
@@ -168,6 +170,8 @@ rule pixi_env:
         f"{UP}/{{repo}}/.env-{{env}}.prefix",
     wildcard_constraints:
         repo="rgpot|gpridge",
+    benchmark:
+        "results/benchmarks/pixi_env_{repo}_{env}.tsv",
     params:
         pixi=lambda wc: pixi_bin(),
     shell:
@@ -206,6 +210,8 @@ rule build_mlip_engines:
         mta=MTA_SO,
     log:
         "results/stage_logs/build_mlip_engines.log",
+    benchmark:
+        "results/benchmarks/build_mlip_engines.tsv",
     threads: 16
     params:
         pixi=lambda wc: pixi_bin(),
@@ -237,6 +243,8 @@ rule fetch_uma:
         script="scripts/mlip/fetch_uma.py",
     output:
         f"{MLIP}/uma/checkpoint.json",
+    benchmark:
+        "results/benchmarks/fetch_uma.tsv",
     params:
         pixi=lambda wc: pixi_bin(),
         env=EXPORT_ENV,
@@ -266,6 +274,8 @@ rule uma_package:
         f"{MLIP}/uma/{{label}}.pt2",
     log:
         f"{MLIP}/uma/{{label}}.export.log",
+    benchmark:
+        f"results/benchmarks/uma_package_{{label}}.tsv",
     threads: 1
     params:
         pixi=lambda wc: pixi_bin(),
@@ -304,6 +314,8 @@ rule petmad_model:
     output:
         model=PETMAD_PT,
         sha=f"{PETMAD_PT}.sha256",
+    benchmark:
+        "results/benchmarks/petmad_model.tsv",
     params:
         pixi=lambda wc: pixi_bin(),
         env=PETMAD_ENV,
@@ -341,6 +353,8 @@ rule mlip_reference:
         script="scripts/mlip/reference.py",
     output:
         "results/checks/mlip_reference.json",
+    benchmark:
+        "results/benchmarks/mlip_reference.tsv",
     threads: 1
     params:
         pixi=lambda wc: pixi_bin(),
@@ -383,6 +397,8 @@ rule mlip_smoke:
         "results/checks/mlip_smoke.json",
     log:
         "results/stage_logs/mlip_smoke.log",
+    benchmark:
+        "results/benchmarks/mlip_smoke.tsv",
     threads: 1
     params:
         env=lambda wc, threads: mlip_env().format(threads=threads),

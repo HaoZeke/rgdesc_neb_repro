@@ -147,6 +147,8 @@ rule test_upstream:
         expand(f"{UP}/{{name}}/.pinned", name=["rgmin", "rgsaddle"]),
     output:
         touch("results/checks/unit_tests.ok"),
+    benchmark:
+        "results/benchmarks/test_upstream.tsv",
     threads: 8
     params:
         toolchain=lambda wc: toolchain(),
@@ -167,6 +169,8 @@ rule bench_lock:
         ancient(expand(f"{UP}/{{name}}/.pinned", name=["rgdesc", "rgmin", "rgsaddle"])),
     output:
         "bench/Cargo.lock",
+    benchmark:
+        "results/benchmarks/bench_lock.tsv",
     params:
         toolchain=lambda wc: toolchain(),
     shell:
@@ -186,6 +190,8 @@ rule build_bench:
     output:
         bin=BENCH_BIN,
         sources="results/checks/bench_sources.sha256",
+    benchmark:
+        "results/benchmarks/build_bench.tsv",
     threads: 4
     params:
         toolchain=lambda wc: toolchain(),
@@ -215,6 +221,8 @@ for _stage, _outs in STAGES.items():
             [f"results/{o}" for o in _outs],
         log:
             f"results/stage_logs/{_stage}.log",
+        benchmark:
+            f"results/benchmarks/{_stage}.tsv",
         threads: 1
         params:
             stage=_stage,
@@ -237,6 +245,8 @@ rule build_gpridge:
         tests=touch(f"{UP}/gpridge/build/.tests.ok"),
     log:
         "results/stage_logs/build_gpridge.log",
+    benchmark:
+        "results/benchmarks/build_gpridge.tsv",
     threads: 8
     params:
         toolchain=lambda wc: toolchain(),
@@ -272,6 +282,8 @@ rule gpridge_shard:
         f"{WORK}/gpr_shards/{{arm}}_{{half}}.csv",
     log:
         "results/stage_logs/gpridge_{arm}_{half}.log",
+    benchmark:
+        "results/benchmarks/gpridge_{arm}_{half}.tsv",
     threads: 2
     params:
         env=lambda wc, threads: mlip_env().format(threads=threads),
@@ -307,6 +319,8 @@ rule spectral:
     output:
         SPECTRAL_TABLES,
         manifest=f"{WORK}/dd64/manifest.tsv",
+    benchmark:
+        "results/benchmarks/spectral.tsv",
     threads: 4
     shell:
         """
@@ -325,6 +339,8 @@ rule dd64:
         src="bench/dd64/rgsafemath_dd64_cond.cpp",
     output:
         "results/csv/rgsafemath_conditioning.csv",
+    benchmark:
+        "results/benchmarks/dd64.tsv",
     params:
         toolchain=lambda wc: toolchain(),
     shell:
@@ -358,6 +374,8 @@ rule figures:
         expand("results/figures/{f}.pdf", f=FIGURES),
         "results/macros.tex",
         "results/derived_macros.tex",
+    benchmark:
+        "results/benchmarks/figures.tsv",
     threads: 4
     params:
         eng=env_prefix_file("rgpot", ENGINE_ENV),
