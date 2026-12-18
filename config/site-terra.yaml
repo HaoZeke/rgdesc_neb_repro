@@ -1,0 +1,10 @@
+# Site paths for rg.terra. The MLIP engines (UMA-S-1.1 AOTI and Metatomic
+# PET-MAD) are prebuilt C++ shared objects with their torch runtime; another
+# site points these at its own builds.
+mlip_prefix: ~/wt/gpr_optim-v12/prefix-uma
+torch_env: ~/wt/gpr_optim-v12/src-uma/.pixi/envs/scalapack
+xtb_bin: ~/.pixi/bin/xtb
+# gpridge build toolchain: a conda prefix with compilers, Eigen's deps and
+# libtorch-free BLAS, and a capnproto prefix for the rgpot bridge.
+gpridge_conda_prefix: ~/.micromamba/envs/cookbook-ml-mm
+capnproto_prefix: ~/.pixi/envs/capnproto
