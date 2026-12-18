@@ -1,77 +1,32 @@
-# Snakemake Slurm profile for Snellius (SURF).
+# Snakemake profile for Snellius (SURF): the whole DAG in one allocation.
 #
-# The coordinator runs as a one-core job on the staging partition
-# (profiles/snellius/coordinator.sbatch), where the network is open: the
-# localrules (pinned checkouts, the pixi environments, the UMA checkpoint, the
-# PET-MAD export, the Baker data, the eager smoke reference) run there. Every other rule is a Slurm job.
+# profiles/snellius/run.sbatch asks for one slice of a genoa node and runs
+# Snakemake inside it with the local executor, so every rule shares the
+# slice and none waits in the queue on its own. This is the packing Snellius
+# rewards: a genoa job is charged for at least 24 cores (a node is 192 cores
+# and 336 GiB, shared by up to eight jobs), and most rules here need one to
+# four. The Slurm executor's group jobs would also pack them, but its
+# snakemake-executor-plugin-slurm 2.8 runs a group job's members one after
+# another (`--jobs 1` inside the allocation), which leaves the slice idle.
 #
-# A genoa job is charged for at least 24 cores (a node is 192 cores and
-# 336 GiB, shared by up to eight jobs), so single-thread rules are packed
-# into group jobs instead of one job each:
-#   builds  the four compile jobs (engines, bench harness, gpridge, upstream
-#           unit tests) in one allocation;
-#   uma     the 24 UMA package traces, one core each;
-#   light   the stages that need no MLIP engine (scaling, pullback, NEB,
-#           sparse SOAP, xTB), spectral and dd64;
-#   mlip    the MLIP stages, the six GPRidge shards and the smoke test.
-# Snakemake submits a group job once every job in it has its inputs from
-# outside the group, so the groups follow the dependency levels: the light
-# stages start as soon as the bench harness is built, without waiting for
-# the UMA packages. A group job asks for the sum of the threads and memory of
-# the jobs it runs side by side and for the longest of their runtimes. No
-# default `tasks` resource: in a group it is summed like threads, and the
-# Slurm executor would multiply the summed tasks by the summed cpus.
-#
-# Everything that loads a UMA package runs on genoa: a package is compiled
-# for the CPU that traced it (AVX-512 on genoa; rome has none).
-executor: slurm
-jobs: 40
-latency-wait: 60
+# Inside the allocation the cores and the memory Snakemake may hand out are
+# the slice's (--cores and --resources mem_mb, set by run.sbatch); the
+# threads and mem_mb below decide how many rules run side by side. genoa
+# compute nodes reach the network, so the localrules (pinned checkouts, pixi
+# environments, UMA checkpoint, PET-MAD export, Baker data) run there too,
+# and the slice carries --constraint=scratch-node for eb-local's node-local
+# build space. Every UMA package is traced and loaded on the same CPU type
+# (zen4, AVX-512), which a package needs: it is compiled for the CPU that
+# traced it.
+latency-wait: 30
 restart-times: 1
 rerun-incomplete: true
 printshellcmds: true
 keep-going: true
-max-jobs-per-second: 1
-max-status-checks-per-second: 0.1
-slurm-init-seconds-before-status: 40
-slurm-jobname-prefix: rgdescneb
-slurm-logdir: results/slurm-logs
-slurm-keep-successful-logs: true
-local-cores: 1
 configfile: config/site-snellius.yaml
 
 default-resources:
-  slurm_partition: genoa
-  runtime: 60
-  mem_mb: attempt * 2000
-
-groups:
-  build_bench: builds
-  build_gpridge: builds
-  build_mlip_engines: builds
-  test_upstream: builds
-  uma_package: uma
-  bench_scaling: light
-  bench_pullback: light
-  bench_neb: light
-  bench_gpridge: light
-  bench_xtb: light
-  spectral: light
-  dd64: light
-  bench_mlip: mlip
-  bench_ocineb: mlip
-  bench_rgmin: mlip
-  bench_tangent_ablation: mlip
-  bench_multisaddle: mlip
-  bench_sota_audit: mlip
-  gpridge_shard: mlip
-  mlip_smoke: mlip
-
-group-components:
-  builds: 4
-  uma: 24
-  light: 7
-  mlip: 13
+  mem_mb: 2000
 
 set-threads:
   site_toolchain: 8
@@ -92,57 +47,36 @@ set-threads:
 
 set-resources:
   site_toolchain:
-    runtime: 120
     mem_mb: attempt * 16000
-    # eb-local builds on node-local NVMe only
-    constraint: scratch-node
   build_bench:
-    runtime: 60
     mem_mb: attempt * 8000
   build_gpridge:
-    runtime: 180
     mem_mb: attempt * 16000
   build_mlip_engines:
-    runtime: 120
     mem_mb: attempt * 24000
   test_upstream:
-    runtime: 120
     mem_mb: attempt * 12000
   uma_package:
-    runtime: 120
     mem_mb: attempt * 6000
   mlip_smoke:
-    runtime: 30
     mem_mb: attempt * 4000
   bench_mlip:
-    runtime: 360
     mem_mb: attempt * 4000
   bench_ocineb:
-    runtime: 360
     mem_mb: attempt * 4000
   bench_rgmin:
-    runtime: 240
     mem_mb: attempt * 4000
   bench_tangent_ablation:
-    runtime: 240
     mem_mb: attempt * 4000
   bench_multisaddle:
-    runtime: 240
     mem_mb: attempt * 4000
   bench_sota_audit:
-    runtime: 360
     mem_mb: attempt * 4000
-  bench_xtb:
-    runtime: 120
   gpridge_shard:
-    runtime: 240
     mem_mb: attempt * 4000
   spectral:
-    runtime: 120
     mem_mb: attempt * 4000
   dd64:
-    runtime: 60
     mem_mb: attempt * 4000
   figures:
-    runtime: 180
     mem_mb: attempt * 8000

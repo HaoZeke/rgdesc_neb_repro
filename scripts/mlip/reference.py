@@ -25,7 +25,15 @@ def uma(args) -> tuple[float, np.ndarray, dict]:
     sys.path.insert(0, str(args.rgpot.resolve() / "scripts"))
     import export_uma_aoti as exp  # noqa: E402
 
-    atoms = exp.load_atoms(args.structure)
+    from ase.io import read
+
+    # rgpot's .con loader needs readcon, which the umaexport environment does
+    # not carry; ASE's eon reader gives the same atoms, and _ensure_box puts
+    # them in the 25 A molecular box the packages are traced with.
+    atoms = read(str(args.structure), format="eon")
+    atoms.set_cell(None)
+    atoms.set_pbc(False)
+    atoms = exp._ensure_box(atoms)
     atoms.info["charge"] = args.charge
     atoms.info["spin"] = args.spin
     src = exp.resolve_checkpoint(None, args.model, environ={})

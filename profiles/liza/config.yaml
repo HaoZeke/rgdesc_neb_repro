@@ -4,8 +4,8 @@
 # UMA package is compiled for the CPU that traced it, so every job that
 # traces or loads one is pinned to the same feature (avx512, which the x86
 # CPU nodes share). Liza nodes are not charged per core the way Snellius
-# genoa is, but the many single-thread stage jobs are still grouped so the
-# scheduler sees a few allocations rather than dozens.
+# genoa is, so each rule is its own job (snakemake-executor-plugin-slurm 2.8
+# runs a group job's members one after another, which would serialise them).
 #
 # Run the coordinator on a login node or in a one-core tutti job; the CPU
 # nodes reach the network, so localrules run wherever the coordinator runs.
@@ -30,34 +30,6 @@ default-resources:
   constraint: avx512
   runtime: 60
   mem_mb: attempt * 2000
-
-groups:
-  build_bench: builds
-  build_gpridge: builds
-  build_mlip_engines: builds
-  test_upstream: builds
-  uma_package: uma
-  bench_scaling: light
-  bench_pullback: light
-  bench_neb: light
-  bench_gpridge: light
-  bench_xtb: light
-  spectral: light
-  dd64: light
-  bench_mlip: mlip
-  bench_ocineb: mlip
-  bench_rgmin: mlip
-  bench_tangent_ablation: mlip
-  bench_multisaddle: mlip
-  bench_sota_audit: mlip
-  gpridge_shard: mlip
-  mlip_smoke: mlip
-
-group-components:
-  builds: 4
-  uma: 24
-  light: 7
-  mlip: 13
 
 set-threads:
   site_toolchain: 8
