@@ -180,6 +180,9 @@ def rgmin_macros(csv_dir: Path) -> list[str]:
         out.append(
             macro(f"Rgmin{skey}CutPct", f"{100.0 * (eucl_tot - tot) / eucl_tot:.0f}")
         )
+        out.append(
+            macro(f"Rgmin{skey}ExtraPct", f"{100.0 * (tot - eucl_tot) / eucl_tot:.0f}")
+        )
         med = statistics.median(int(r["evals"]) for r in by[solver])
         out.append(macro(f"Rgmin{skey}MedEvalsExact", f"{med:g}"))
     out.append(macro("RgminEuclTotEvalsExact", str(eucl_tot)))
@@ -313,6 +316,29 @@ def xtb_macros(csv_dir: Path) -> list[str]:
     return out
 
 
+def multisaddle_macros(csv_dir: Path) -> list[str]:
+    """LJ7 single-ended Lanczos escape rates and cost per unique mechanism."""
+    data = rows(csv_dir / "multisaddle_lj7_akmc.csv")
+    stems = {
+        "cartesian_random": "Cart",
+        "riemannian_g_inv": "Riem",
+        "riemannian_deflated": "Defl",
+    }
+    out = []
+    totals = {}
+    for policy, stem in stems.items():
+        runs = [r for r in data if r["policy"] == policy]
+        hits = sum(truthy(r["is_index1"]) for r in runs)
+        calls = sum(int(r["force_calls"]) for r in runs)
+        unique = max(int(r["cum_unique_mechanisms"]) for r in runs)
+        totals[stem] = calls
+        out.append(macro(f"Ms{stem}HitPct", f"{100.0 * hits / len(runs):.0f}"))
+        out.append(macro(f"Ms{stem}CallsPerUnique", f"{calls / unique:,.0f}"))
+    cut = 100.0 * (totals["Cart"] - totals["Defl"]) / totals["Cart"]
+    out.append(macro("MsDeflCallsCutPct", f"{cut:.1f}"))
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", type=Path, default=Path("results"))
@@ -327,6 +353,7 @@ def main() -> None:
     lines += rgmin_macros(csv_dir)
     lines += neb_macros(csv_dir)
     lines += xtb_macros(csv_dir)
+    lines += multisaddle_macros(csv_dir)
     existing_tex = args.results / "macros.tex"
     if existing_tex.exists():
         taken = set(
