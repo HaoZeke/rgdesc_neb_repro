@@ -427,6 +427,29 @@ IRC_SI_ROWS = [
 ]
 
 
+def claisen_endpoint_energies(mlip_log: Path | None) -> tuple[float, float] | None:
+    """UMA Claisen reactant and product energies (eV).
+
+    Read from the mlip stage log when the workflow has just written it, and
+    otherwise from the first and last beads of the archived UMA Claisen band,
+    whose endpoints are the relaxed reactant and product of that stage.
+    """
+    if mlip_log is not None and mlip_log.exists():
+        m = re.search(
+            r"\[uma 17_claisen\].*?E_r=([-0-9.]+) eV E_p=([-0-9.]+) eV",
+            mlip_log.read_text(),
+        )
+        if m:
+            return float(m.group(1)), float(m.group(2))
+    if mlip_log is None:
+        return None
+    band = mlip_log.parent.parent / "paths" / "uma_17_claisen_soap_lbfgs_idpp.con"
+    if not band.exists():
+        return None
+    frames = con_frames(band)
+    return frames[0][0], frames[-1][0]
+
+
 def irc_si_table_macros(csv_dir: Path, mlip_log: Path | None) -> list[str]:
     """Supplementary Claisen IRC table body, the OAS saddle bond-length ranges
     quoted in the captions, and the Baker endpoint energies quoted in the prose."""
@@ -453,14 +476,10 @@ def irc_si_table_macros(csv_dir: Path, mlip_log: Path | None) -> list[str]:
     for stem, col in [("CtwoOfive", "c2_o5_ts"), ("CzeroCfour", "c0_c4_ts")]:
         vals = sorted({f"{float(r[col]):.2f}" for r in oas}, key=float)
         out.append(macro(f"ClaisenIrcOas{stem}", "--".join(vals)))
-    if mlip_log is not None and mlip_log.exists():
-        m = re.search(
-            r"\[uma 17_claisen\].*?E_r=([-0-9.]+) eV E_p=([-0-9.]+) eV",
-            mlip_log.read_text(),
-        )
-        if m:
-            out.append(macro("UmaClaisenReactantEFull", f"{float(m.group(1)):.3f}"))
-            out.append(macro("UmaClaisenProductEFull", f"{float(m.group(2)):.3f}"))
+    ends = claisen_endpoint_energies(mlip_log)
+    if ends is not None:
+        out.append(macro("UmaClaisenReactantEFull", f"{ends[0]:.3f}"))
+        out.append(macro("UmaClaisenProductEFull", f"{ends[1]:.3f}"))
     return out
 
 
@@ -624,14 +643,10 @@ def irc_macros(csv_dir: Path, mlip_log: Path | None) -> list[str]:
         )
         out.append(macro("ClaisenIrcCartCthreeOfive", f"{float(cart['c3_o5_ts']):.2f}"))
         out.append(macro("ClaisenIrcCartTsMaxF", f"{float(cart['ts_max_force']):.3f}"))
-    if mlip_log is not None and mlip_log.exists():
-        m = re.search(
-            r"\[uma 17_claisen\].*?E_r=([-0-9.]+) eV E_p=([-0-9.]+) eV",
-            mlip_log.read_text(),
-        )
-        if m:
-            out.append(macro("UmaClaisenReactantE", f"{float(m.group(1)):.2f}"))
-            out.append(macro("UmaClaisenProductE", f"{float(m.group(2)):.2f}"))
+    ends = claisen_endpoint_energies(mlip_log)
+    if ends is not None:
+        out.append(macro("UmaClaisenReactantE", f"{ends[0]:.2f}"))
+        out.append(macro("UmaClaisenProductE", f"{ends[1]:.2f}"))
     return out
 
 
