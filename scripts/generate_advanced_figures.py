@@ -1016,7 +1016,8 @@ def plot_rgmin_relax(rgmin_df: pd.DataFrame, out_path: Path) -> None:
     solvers_meta = [
         ("lbfgs_soap_precon", "L-BFGS + SOAP precon", TEAL, "-", 2.1, "o"),
         ("lbfgs_morse_precon", "L-BFGS + MorsePair precon", AMBER, "-", 1.75, "s"),
-        ("rlbfgs_soap_manifold", "RLBFGS (DescriptorManifold)", COPPER, "-.", 1.95, "^"),
+        ("rlbfgs_soap_manifold", "RLBFGS (SOAP Manifold)", COPPER, "-.", 1.95, "^"),
+        ("rlbfgs_morse_manifold", "RLBFGS (Morse Manifold)", CORAL, "-.", 1.95, "P"),
         ("lbfgs_lindh", "L-BFGS + Lindh Hessian", INDIGO, ":", 1.65, "D"),
         ("rlbfgs_rigid", "RLBFGS (RigidQuotient)", "#6A4C93", "-.", 1.55, "v"),
         ("lbfgs_euclidean", "L-BFGS (Euclidean)", SLATE, "--", 1.65, "X"),
@@ -1451,6 +1452,7 @@ def append_ocineb_gpridge_macros(
             ("lbfgs_morse_precon", "RgminMorsePrecon"),
             ("rlbfgs_rigid", "RgminRigidRlbfgs"),
             ("rlbfgs_soap_manifold", "RgminSoapManifold"),
+            ("rlbfgs_morse_manifold", "RgminMorseManifold"),
         ]:
             sub = rgmin_df[rgmin_df["solver"] == solver_key]
             if not sub.empty:
@@ -1458,7 +1460,11 @@ def append_ocineb_gpridge_macros(
                 extra.append(f"\\newcommand{{\\{prefix}Total}}{{{len(sub)}}}")
                 conv_sub = sub[sub["converged"] == True]  # noqa: E712
                 med = float(conv_sub["evals"].median()) if not conv_sub.empty else float(sub["evals"].median())
-                extra.append(f"\\newcommand{{\\{prefix}MedEvals}}{{{med:.0f}}}")
+                med_str = f"{med:.1f}" if abs(med - round(med)) > 1e-6 else f"{round(med)}"
+                extra.append(f"\\newcommand{{\\{prefix}MedEvals}}{{{med_str}}}")
+                extra.append(f"\\newcommand{{\\{prefix}TotEvals}}{{{int(sub['evals'].sum())}}}")
+                if "wall_ms" in sub.columns:
+                    extra.append(f"\\newcommand{{\\{prefix}MedMs}}{{{float(sub['wall_ms'].median()):.1f}}}")
 
     if ab_df is not None and not ab_df.empty:
         for vkey, prefix in [
@@ -1497,10 +1503,11 @@ def append_ocineb_gpridge_macros(
 
     if gpr_desc_df is not None and not gpr_desc_df.empty:
         extra.append("% --- Paired GPRidge vs GPRidge + rgdesc SOAP (Baker-24, UMA-S-1.1) ---")
-        piv = gpr_desc_df.pivot(index="reaction", columns="arm", values="converged").fillna(False)
+        rcol = "reaction" if "reaction" in gpr_desc_df.columns else "label"
+        piv = gpr_desc_df.pivot(index=rcol, columns="arm", values="converged").fillna(False)
         both3 = piv[piv["vanilla_pair"] & piv["rgdesc_soap_resid"] & piv["rgdesc_soap_matern52"]].index
-        sub3 = gpr_desc_df[gpr_desc_df["reaction"].isin(both3)]
-        c_piv = sub3.pivot(index="reaction", columns="arm", values="oracle_calls")
+        sub3 = gpr_desc_df[gpr_desc_df[rcol].isin(both3)]
+        c_piv = sub3.pivot(index=rcol, columns="arm", values="oracle_calls")
         extra.append(f"\\newcommand{{\\GprDescConvCount}}{{{len(both3)}}}")
         extra.append(f"\\newcommand{{\\GprDescVanillaSum}}{{{int(c_piv['vanilla_pair'].sum())}}}")
         extra.append(f"\\newcommand{{\\GprDescVanillaMean}}{{{c_piv['vanilla_pair'].mean():.1f}}}")
@@ -1511,7 +1518,7 @@ def append_ocineb_gpridge_macros(
         hard = c_piv[c_piv["vanilla_pair"] >= 30]
         extra.append(f"\\newcommand{{\\GprDescHardVanillaSum}}{{{int(hard['vanilla_pair'].sum())}}}")
         extra.append(f"\\newcommand{{\\GprDescHardMaternSum}}{{{int(hard['rgdesc_soap_matern52'].sum())}}}")
-        full_piv = gpr_desc_df.pivot(index="reaction", columns="arm", values="oracle_calls")
+        full_piv = gpr_desc_df.pivot(index=rcol, columns="arm", values="oracle_calls")
         for rxn, arm, macro in [
             ("03_h2co", "vanilla_pair", "GprDescHtwoCoVan"),
             ("03_h2co", "rgdesc_soap_resid", "GprDescHtwoCoSe"),
@@ -1530,11 +1537,99 @@ def append_ocineb_gpridge_macros(
             ("10_tetrazine", "vanilla_pair", "GprDescTetrazineVan"),
             ("10_tetrazine", "rgdesc_soap_matern52", "GprDescTetrazineMatern"),
             ("17_claisen", "vanilla_pair", "GprDescClaisenVan"),
+            ("17_claisen", "rgdesc_soap_resid", "GprDescClaisenSe"),
+            ("17_claisen", "rgdesc_soap_matern52", "GprDescClaisenMatern"),
         ]:
-            if rxn in full_piv.index and arm in full_piv.columns:
+            if rxn in full_piv.index and arm in full_piv.columns and pd.notna(full_piv.loc[rxn, arm]):
                 extra.append(f"\\newcommand{{\\{macro}}}{{{int(full_piv.loc[rxn, arm])}}}")
+        if "wall_s" in sub3.columns:
+            w_piv = sub3.pivot(index=rcol, columns="arm", values="wall_s")
+            v_wall = float(w_piv["vanilla_pair"].sum())
+            se_wall = float(w_piv["rgdesc_soap_resid"].sum())
+            m_wall = float(w_piv["rgdesc_soap_matern52"].sum())
+            extra.append(f"\\newcommand{{\\GprDescVanillaWallS}}{{{v_wall:.1f}}}")
+            extra.append(f"\\newcommand{{\\GprDescSeWallS}}{{{se_wall:.1f}}}")
+            extra.append(f"\\newcommand{{\\GprDescMaternWallS}}{{{m_wall:.1f}}}")
+            extra.append(f"\\newcommand{{\\GprDescWallRatio}}{{{m_wall / max(v_wall, 1e-9):.2f}}}")
         if paths_dir is not None and paths_dir.exists():
             extra.append(f"\\newcommand{{\\GprDescTotalTraj}}{{{len(list(paths_dir.glob('*.con')))}}}")
+
+    # Spectral Bochner-Matern pullback kernel macros
+    spec_p = macros_path.parent / "csv" / "spectral_kernel_bench.csv"
+    if spec_p.exists():
+        sdf = pd.read_csv(spec_p)
+        extra.append("% --- Spectral Bochner-Matern pullback kernel macros ---")
+        spec_map = [
+            ("uma_17_claisen", "cart_matern52", "SpecClaisenCart"),
+            ("uma_17_claisen", "se_pullback_raw", "SpecClaisenSe"),
+            ("uma_17_claisen", "matern52_pullback_raw", "SpecClaisenRawMFive"),
+            ("uma_17_claisen", "matern52_spectral", "SpecClaisenMFive"),
+            ("uma_17_claisen", "matern72_spectral", "SpecClaisenMSeven"),
+            ("uma_09_parentdielsalder", "cart_matern52", "SpecDaCart"),
+            ("uma_09_parentdielsalder", "se_pullback_raw", "SpecDaSe"),
+            ("uma_09_parentdielsalder", "matern52_pullback_raw", "SpecDaRawMFive"),
+            ("uma_09_parentdielsalder", "matern52_spectral", "SpecDaMFive"),
+            ("uma_09_parentdielsalder", "matern72_spectral", "SpecDaMSeven"),
+        ]
+        for sys_name, var, pref in spec_map:
+            hit = sdf[(sdf["system"] == sys_name) & (sdf["variant"] == var)]
+            if not hit.empty:
+                row = hit.iloc[0]
+                extra.append(f"\\newcommand{{\\{pref}E}}{{{float(row['loo_e_mae_meV']):.1f}}}")
+                extra.append(f"\\newcommand{{\\{pref}F}}{{{float(row['loo_f_mae_eV_A']):.4f}}}")
+                extra.append(f"\\newcommand{{\\{pref}Rank}}{{{int(row['rank_eff'])}}}")
+                extra.append(f"\\newcommand{{\\{pref}Dim}}{{{int(row['total_dim'])}}}")
+
+    # Rigid endpoint rotation sweep (0..180 deg) macros
+    rot_p = macros_path.parent / "csv" / "rotation_invariance_sweep.csv"
+    if rot_p.exists():
+        rdf = pd.read_csv(rot_p)
+        if not rdf.empty:
+            extra.append("% --- Rigid endpoint rotation sweep (0..180 deg) macros ---")
+            for mkey, pref in [
+                ("cartesian_cineb", "RotSweepCart"),
+                ("cartesian_kabsch", "RotSweepKabsch"),
+                ("soap_oas", "RotSweepSoap"),
+                ("morse_oas", "RotSweepMorse"),
+            ]:
+                sub = rdf[rdf["method"] == mkey]
+                if not sub.empty:
+                    conv = sub[sub["converged"] == True]  # noqa: E712
+                    extra.append(f"\\newcommand{{\\{pref}Conv}}{{{len(conv)}}}")
+                    extra.append(f"\\newcommand{{\\{pref}Total}}{{{len(sub)}}}")
+                    if not conv.empty:
+                        extra.append(f"\\newcommand{{\\{pref}MedCalls}}{{{float(conv['force_calls'].median()):.0f}}}")
+                for sys_k, spref in [("uma_01_hcn", "Hcn"), ("uma_03_h2co", "HtwoCo")]:
+                    ssub = sub[sub["system"] == sys_k]
+                    if not ssub.empty:
+                        sconv = ssub[ssub["converged"] == True]  # noqa: E712
+                        extra.append(f"\\newcommand{{\\{pref}{spref}Conv}}{{{len(sconv)}}}")
+                        extra.append(f"\\newcommand{{\\{pref}{spref}Total}}{{{len(ssub)}}}")
+                        if not sconv.empty:
+                            extra.append(f"\\newcommand{{\\{pref}{spref}MinCalls}}{{{int(sconv['force_calls'].min())}}}")
+                            extra.append(f"\\newcommand{{\\{pref}{spref}MaxCalls}}{{{int(sconv['force_calls'].max())}}}")
+
+    # Claisen IRC connectivity audit macros
+    irc_p = macros_path.parent / "csv" / "claisen_irc_verify.csv"
+    if irc_p.exists():
+        idf = pd.read_csv(irc_p)
+        if not idf.empty:
+            extra.append("% --- Claisen IRC connectivity verification macros ---")
+            for src_key, pref in [
+                ("soap_oas_saddle", "ClaisenIrcSoap"),
+                ("ace_oas_saddle", "ClaisenIrcAce"),
+                ("morse_oas_saddle", "ClaisenIrcMorse"),
+                ("cartesian_saddle", "ClaisenIrcCart"),
+            ]:
+                hit = idf[idf["saddle_source"] == src_key]
+                if not hit.empty:
+                    r = hit.iloc[0]
+                    extra.append(f"\\newcommand{{\\{pref}Barrier}}{{{float(r['barrier_eV']):.3f}}}")
+                    extra.append(f"\\newcommand{{\\{pref}Lam}}{{{float(r['lambda0']):.3f}}}")
+                    extra.append(f"\\newcommand{{\\{pref}Nneg}}{{{int(r['n_neg_eig'])}}}")
+                    extra.append(f"\\newcommand{{\\{pref}CtwoOfive}}{{{float(r['c2_o5_ts']):.2f}}}")
+                    extra.append(f"\\newcommand{{\\{pref}CzeroCfour}}{{{float(r['c0_c4_ts']):.2f}}}")
+                    extra.append(f"\\newcommand{{\\{pref}Connects}}{{{'Yes' if bool(r['connects_reactant_product']) else 'No'}}}")
 
     macros_path.write_text(existing + "\n".join(extra) + "\n")
 
@@ -1542,6 +1637,7 @@ def append_ocineb_gpridge_macros(
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--results", type=Path, default=Path("results"))
+    parser.add_argument("--macros-only", action="store_true")
     args = parser.parse_args()
 
     apply_style(NAT_COMP_SCI)
@@ -1567,20 +1663,21 @@ def main() -> None:
     gpr_desc_p = csv_dir / "gpridge_descriptors_all_uma.csv"
     gpr_desc_df = pd.read_csv(gpr_desc_p) if gpr_desc_p.exists() else None
 
-    plot_benchmark_profiles(mlip, ocineb, gpridge, fig_dir / "fig_benchmark_profiles.pdf")
-    plot_mlip_claisen_strip(paths_dir, fig_dir / "fig_mlip_claisen_strip.pdf")
-    plot_claisen_landscape(paths_dir, csv_dir, fig_dir / "fig_claisen_landscape.pdf")
-    plot_mlip_bonding_atlas(paths_dir, fig_dir / "fig_mlip_bonding_atlas.pdf")
-    if gpridge is not None:
-        plot_ocineb_gpridge_ladder(
-            mlip, ocineb, gpridge, gpr_sparse, fig_dir / "fig_ocineb_gpridge_ladder.pdf"
-        )
-    if rgmin_df is not None and not rgmin_df.empty:
-        plot_rgmin_relax(rgmin_df, fig_dir / "fig_rgmin_relax.pdf")
-    if ab_df is not None and not ab_df.empty:
-        plot_tangent_ablation(ab_df, fig_dir / "fig_tangent_ablation.pdf")
-    if (syl_df is not None and not syl_df.empty) or (ms_df is not None and not ms_df.empty):
-        plot_multisaddle_akmc(syl_df, ms_df, fig_dir / "fig_multisaddle_akmc.pdf")
+    if not args.macros_only:
+        plot_benchmark_profiles(mlip, ocineb, gpridge, fig_dir / "fig_benchmark_profiles.pdf")
+        plot_mlip_claisen_strip(paths_dir, fig_dir / "fig_mlip_claisen_strip.pdf")
+        plot_claisen_landscape(paths_dir, csv_dir, fig_dir / "fig_claisen_landscape.pdf")
+        plot_mlip_bonding_atlas(paths_dir, fig_dir / "fig_mlip_bonding_atlas.pdf")
+        if gpridge is not None:
+            plot_ocineb_gpridge_ladder(
+                mlip, ocineb, gpridge, gpr_sparse, fig_dir / "fig_ocineb_gpridge_ladder.pdf"
+            )
+        if rgmin_df is not None and not rgmin_df.empty:
+            plot_rgmin_relax(rgmin_df, fig_dir / "fig_rgmin_relax.pdf")
+        if ab_df is not None and not ab_df.empty:
+            plot_tangent_ablation(ab_df, fig_dir / "fig_tangent_ablation.pdf")
+        if (syl_df is not None and not syl_df.empty) or (ms_df is not None and not ms_df.empty):
+            plot_multisaddle_akmc(syl_df, ms_df, fig_dir / "fig_multisaddle_akmc.pdf")
     append_ocineb_gpridge_macros(
         ocineb,
         gpridge,
@@ -1592,7 +1689,7 @@ def main() -> None:
         gpr_desc_df=gpr_desc_df,
         paths_dir=paths_dir,
     )
-    print(f"Wrote advanced chemparseplot 1.16.0 figures + updated macros in {args.results}")
+    print(f"Wrote advanced figures/macros in {args.results}")
 
 
 if __name__ == "__main__":
