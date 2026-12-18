@@ -13,6 +13,9 @@ pixi: ~/.local/bin/pixi-0.86
 # librgsaddle, the bench harness and the dd64 driver record their library
 # paths and run in later jobs with no module loaded.
 eb_local_bin: ~/.local/bin/eb-local
+# eb-local builds only in a job's node-local mount; this site file names
+# Snellius's (/scratch-node, given to jobs with --constraint=scratch-node).
+eb_local_config: profiles/snellius/eb-local.toml
 eb_local:
   - CapnProto-1.4.0-GCCcore-15.2.0.eb
 #

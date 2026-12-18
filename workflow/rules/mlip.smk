@@ -74,8 +74,10 @@ rule site_toolchain:
     params:
         recipes=lambda wc: " ".join(config.get("eb_local", [])),
         eb_local=lambda wc: os.path.expanduser(config.get("eb_local_bin", "eb-local")),
+        site_file=lambda wc: config.get("eb_local_config", ""),
     shell:
         """
+        [ -z "{params.site_file}" ] || export EB_LOCAL_CONFIG="$PWD/{params.site_file}"
         for r in {params.recipes}; do
           {params.eb_local} "$r" --robot >> {log} 2>&1 || {{ tail -n 60 {log}; exit 1; }}
         done

@@ -1,0 +1,10 @@
+# eb-local site file for Snellius, read by the site_toolchain rule through
+# EB_LOCAL_CONFIG (config/site-snellius.yaml, eb_local_config). Written with
+#   eb-local site show slurm --set node_local_root=/scratch-node --set shared_scratch=/scratch-shared
+# A build runs in the job's node-local NVMe mount, which Snellius gives a job
+# that asks for --constraint=scratch-node (profiles/snellius/config.yaml).
+[storage]
+node_local_root = "/scratch-node"
+node_local_mount = "%u.%j"
+node_local_fstype = "xfs"
+shared_scratch = ["/scratch-shared", "/gpfs/scratch1/shared"]
