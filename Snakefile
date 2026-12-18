@@ -40,12 +40,9 @@ rule all:
         "results/checks/phase1_summary.json",
         "results/figures/fig_descriptor_scaling.pdf",
         "results/figures/fig_pullback_conditioning.pdf",
-        "results/figures/fig_neb_comparison.pdf",
         "results/figures/fig_gpridge_sparse_soap.pdf",
-        "results/figures/fig_xtb_reactions.pdf",
         "results/figures/fig_xtb_mep_structures.pdf",
         "results/figures/fig_xtb_wbo_atlas.pdf",
-        "results/figures/fig_mlip_baker.pdf",
         "results/figures/fig_mlip_bonding_atlas.pdf",
         "results/figures/fig_claisen_landscape.pdf",
         "results/figures/fig_benchmark_profiles.pdf",
@@ -55,6 +52,8 @@ rule all:
         "results/figures/fig_multisaddle_akmc.pdf",
         "results/figures/fig_spectral_kernel.pdf",
         "results/macros.tex",
+        expand("results/figures/{f}.pdf", f=STATS_FIGURES),
+        "results/stats_macros.tex",
 
 
 rule test_upstream:
@@ -233,12 +232,9 @@ rule figures:
     output:
         "results/figures/fig_descriptor_scaling.pdf",
         "results/figures/fig_pullback_conditioning.pdf",
-        "results/figures/fig_neb_comparison.pdf",
         "results/figures/fig_gpridge_sparse_soap.pdf",
-        "results/figures/fig_xtb_reactions.pdf",
         "results/figures/fig_xtb_mep_structures.pdf",
         "results/figures/fig_xtb_wbo_atlas.pdf",
-        "results/figures/fig_mlip_baker.pdf",
         "results/figures/fig_mlip_bonding_atlas.pdf",
         "results/figures/fig_claisen_landscape.pdf",
         "results/figures/fig_benchmark_profiles.pdf",
@@ -250,7 +246,7 @@ rule figures:
         "results/macros.tex",
     shell:
         """
-        python scripts/generate_figures.py --results results --paired --no-stats
+        python scripts/generate_figures.py --results results --no-stats
         python scripts/generate_advanced_figures.py --results results
         bash scripts/build_paper_figures_native.sh results/figures
         """
