@@ -74,9 +74,9 @@
     {
       "repository": "TheochemUI/gpridge",
       "tag": "v1.2.0",
-      "revision": "0b1d3552abc0c271a1273d0ecc872d312eb1f69a",
+      "revision": "626d5fc2f587c9b50f16a2fe257a6b5c5b91b945",
       "visibility": "public",
-      "purpose": "C++20 Gaussian-process potentials and descriptor kernels including RgdescEnvironmentDescriptor and SpectralMaternPullbackKernel (v1.2.0).",
+      "purpose": "C++20 Gaussian-process potentials and descriptor kernels including RgdescEnvironmentDescriptor and SpectralMaternPullbackKernel (develop commit after v1.2.0, subprojects pinned to the rgdesc, rgmin and rgsaddle revisions above).",
       "registries": []
     },
     {
@@ -93,13 +93,13 @@
     {
       "repository": "HaoZeke/rgpycrumbs",
       "tag": "v1.17.1",
-      "revision": "2b1898246ef52b94619cecbed1e903f9a4d986d8",
+      "revision": "47359e1c33d10f75865de442d624c23048253131",
       "registries": [
         "pypi:rgpycrumbs"
       ],
       "doi": "10.5281/zenodo.18529798",
       "visibility": "public",
-      "purpose": "Shared Python CLI and descriptor plotting utilities (released v1.17.0, DOI: 10.5281/zenodo.18529798)."
+      "purpose": "Shared Python CLI and descriptor plotting utilities (develop commit after v1.17.1, with the atomic xTB single-point cache used by the WBO atlas)."
     }
   ],
   "summary": {

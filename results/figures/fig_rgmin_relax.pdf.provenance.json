@@ -1,0 +1,16 @@
+{
+ "command": "rgpycrumbs descriptor plt-relax results/csv/rgmin_descriptor_relax.csv -o results/figures/fig_rgmin_relax.pdf",
+ "inputs": {
+  "rgmin_descriptor_relax.csv": "cb507d251316152a6592ec3e25adf0c50ad605126650acad9b49745939901e1d"
+ },
+ "output": {
+  "file": "fig_rgmin_relax.pdf",
+  "sha256": "4282fa0eaa9c72d885d0cba9b9d2b9695f0ec06e7f60263e456d2318a161ff3d"
+ },
+ "tools": {
+  "chemparseplot": "1.17.2",
+  "matplotlib": "3.11.2",
+  "numpy": "2.5.5",
+  "rgpycrumbs": "1.17.2.dev1+g47359e1c3"
+ }
+}

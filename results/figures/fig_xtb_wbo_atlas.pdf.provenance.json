@@ -1,0 +1,14 @@
+{
+ "command": "rgpycrumbs descriptor plt-atlas results/corpus/readcon.db -o results/figures/fig_xtb_wbo_atlas.pdf --band xtb_hcn_soap_lbfgs_arc:HCN \u2192 HNC (GFN2-xTB) --band xtb_vinyl_alcohol_soap_lbfgs_linear:Vinyl alcohol \u2192 acetaldehyde (GFN2-xTB)",
+ "inputs": {},
+ "output": {
+  "file": "fig_xtb_wbo_atlas.pdf",
+  "sha256": "0ad77c0a2f6ce13f0e2f7d25682401cb940cffb98bed93c7b436a7bb537a507b"
+ },
+ "tools": {
+  "chemparseplot": "1.17.2",
+  "matplotlib": "3.11.2",
+  "numpy": "2.5.5",
+  "rgpycrumbs": "1.17.2.dev1+g47359e1c3"
+ }
+}

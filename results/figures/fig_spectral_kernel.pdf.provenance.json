@@ -1,0 +1,18 @@
+{
+ "command": "rgpycrumbs descriptor plt-spectral results/csv/spectral_kernel_bench.csv results/csv/spectral_kernel_rff.csv --safemath results/csv/rgsafemath_conditioning.csv -o results/figures/fig_spectral_kernel.pdf",
+ "inputs": {
+  "rgsafemath_conditioning.csv": "d7ee5d7cb25eb164c5101d8b6f182ce73905594121bd41028276c7b54076e830",
+  "spectral_kernel_bench.csv": "e35d1bbfaadf0aed2773462111e30403724b529de26c8af1626eba550807bc9e",
+  "spectral_kernel_rff.csv": "cb1100b9dbeb91c749f7d01379aac0b46883ce024c4b11be9c72110274845e9a"
+ },
+ "output": {
+  "file": "fig_spectral_kernel.pdf",
+  "sha256": "803d7b707f4f9678b7d3d153101e71a3e7efbca06dd26f04cf3f6d22b9a21eff"
+ },
+ "tools": {
+  "chemparseplot": "1.17.2",
+  "matplotlib": "3.11.2",
+  "numpy": "2.5.5",
+  "rgpycrumbs": "1.17.2.dev1+g47359e1c3"
+ }
+}
