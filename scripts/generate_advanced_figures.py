@@ -547,10 +547,10 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
                 ("soap", "uma_17_claisen_soap_lbfgs_idpp.con", TEAL, "Riem. SOAP (1.342 eV)"),
                 ("cart", "uma_17_claisen_cartesian_cineb_idpp.con", CORAL, "Cart. CI-NEB (spur. 2.264 eV)"),
                 ("ace", "uma_17_claisen_ace_lbfgs_idpp.con", INDIGO, "Riem. ACE"),
-                ("soap_oci", "uma_17_claisen_riemannian_soap_ocineb_idpp.con", COPPER, "Riem. SOAP + OCI-NEB"),
             ],
             [
                 "uma_17_claisen_morse_pair_lbfgs_idpp.con",
+                "uma_17_claisen_riemannian_soap_ocineb_idpp.con",
                 "uma_17_claisen_cartesian_ocineb_idpp.con",
             ],
             "15x,20y,0z",
@@ -560,13 +560,13 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
             r"Diels–Alder (16 at., UMA): Grad-Matérn $(s, d)$",
             [
                 ("soap", "uma_09_parentdielsalder_soap_lbfgs_idpp.con", TEAL, "Riem. SOAP (0.871 eV)"),
-                ("cart", "uma_09_parentdielsalder_cartesian_cineb_idpp.con", SLATE, "Cartesian CI-NEB"),
-                ("soap_oci", "uma_09_parentdielsalder_riemannian_soap_ocineb_idpp.con", COPPER, "Riem. SOAP + OCI-NEB (204)"),
-                ("cart_oci", "uma_09_parentdielsalder_cartesian_ocineb_idpp.con", "#6A4C93", "Cart. OCI-NEB (160)"),
+                ("cart", "uma_09_parentdielsalder_cartesian_cineb_idpp.con", CORAL, "Cart. CI-NEB"),
             ],
             [
                 "uma_09_parentdielsalder_ace_lbfgs_idpp.con",
                 "uma_09_parentdielsalder_morse_pair_lbfgs_idpp.con",
+                "uma_09_parentdielsalder_riemannian_soap_ocineb_idpp.con",
+                "uma_09_parentdielsalder_cartesian_ocineb_idpp.con",
             ],
             "25x,-15y,0z",
         ),
