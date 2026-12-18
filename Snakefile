@@ -426,6 +426,7 @@ rule figures:
         "results/csv/gpridge_baker_ref.csv",
         "results/checks/phase1_summary.json",
         THEORY_TABLES,
+        "results/csv/spectral_kernel_cutoff.csv",
     output:
         # bench_spectral_kernel.py draws fig_spectral_kernel in rule spectral;
         # listing it here too made Snakemake delete it before this rule ran.

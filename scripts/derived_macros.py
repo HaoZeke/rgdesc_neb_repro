@@ -942,6 +942,91 @@ def multisaddle_macros(csv_dir: Path) -> list[str]:
     return out
 
 
+def multisaddle_seed_macros(csv_dir: Path) -> list[str]:
+    """LJ7 ablation over seeds: per-seed means, and paired differences against
+    Cartesian random launches (mean, standard error, seeds won and lost)."""
+    path = csv_dir / "multisaddle_lj7_seeds.csv"
+    if not path.exists():
+        return []
+    data = rows(path)
+    stems = {
+        "cartesian_random": "Cart",
+        "cartesian_deflated": "CartDefl",
+        "cartesian_kabsch_deflated": "Kabsch",
+        "riemannian_g_inv": "Riem",
+        "riemannian_deflated": "Defl",
+    }
+    per: dict[tuple[str, str], dict[str, float]] = {}
+    for r in data:
+        rec = per.setdefault(
+            (r["seed"], r["policy"]), {"hits": 0, "calls": 0, "unique": 0, "launches": 0}
+        )
+        rec["hits"] += truthy(r["is_index1"])
+        rec["calls"] = max(rec["calls"], int(r["cum_force_calls"]))
+        rec["unique"] = max(rec["unique"], int(r["cum_unique_mechanisms"]))
+        rec["launches"] += 1
+    seeds = sorted({k[0] for k in per})
+    n = len(seeds)
+    out = [
+        macro("MsSeedCount", str(n)),
+        macro("MsSeedLaunches", str(int(per[(seeds[0], "cartesian_random")]["launches"]))),
+    ]
+
+    def mean(xs: list[float]) -> float:
+        return sum(xs) / len(xs)
+
+    for policy, stem in stems.items():
+        recs = [per[(s, policy)] for s in seeds]
+        out.append(macro(f"MsSeed{stem}Hits", f"{mean([r['hits'] for r in recs]):.1f}"))
+        out.append(macro(f"MsSeed{stem}Unique", f"{mean([r['unique'] for r in recs]):.1f}"))
+        out.append(macro(f"MsSeed{stem}Calls", f"{mean([r['calls'] for r in recs]):,.0f}"))
+        if policy == "cartesian_random":
+            continue
+        for key, label in (("hits", "Hit"), ("unique", "Unique"), ("calls", "Calls")):
+            d = [per[(s, policy)][key] - per[(s, "cartesian_random")][key] for s in seeds]
+            m = mean(d)
+            se = (sum((x - m) ** 2 for x in d) / (n - 1)) ** 0.5 / n**0.5
+            if key == "calls":
+                out.append(macro(f"MsSeed{stem}CallsDiff", f"{m:+,.0f}"))
+                continue
+            out.append(macro(f"MsSeed{stem}{label}Diff", f"{m:+.1f}"))
+            out.append(macro(f"MsSeed{stem}{label}DiffSe", f"{se:.1f}"))
+            out.append(macro(f"MsSeed{stem}{label}Wins", str(sum(x > 0 for x in d))))
+            out.append(macro(f"MsSeed{stem}{label}Losses", str(sum(x < 0 for x in d))))
+    return out
+
+
+def spectral_cutoff_macros(csv_dir: Path) -> list[str]:
+    """Pullback and spectral kernels on the rank-deficient pair-cutoff chart."""
+    path = csv_dir / "spectral_kernel_cutoff.csv"
+    if not path.exists():
+        return []
+    data = rows(path)
+    sys_stem = {"uma_17_claisen": "Cl", "uma_09_parentdielsalder": "Da"}
+    var_stem = {
+        "matern52_pullback_raw": "FiveRaw",
+        "matern52_spectral": "FiveSpec",
+        "matern72_pullback_raw": "SevenRaw",
+        "matern72_spectral": "SevenSpec",
+    }
+    out = [macro("CutPairCutoff", f"{float(data[0]['pair_cutoff']):.1f}")]
+    seen = set()
+    for r in data:
+        ss, vs = sys_stem[r["system"]], var_stem[r["variant"]]
+        if ss not in seen:
+            seen.add(ss)
+            out.append(macro(f"Cut{ss}Rank", r["min_jac_rank"]))
+            out.append(macro(f"Cut{ss}Horiz", r["horizontal_dim"]))
+            out.append(macro(f"Cut{ss}KerPct", f"{100.0 * float(r['force_ker_frac']):.0f}"))
+        out.append(macro(f"Cut{ss}{vs}E", f"{float(r['loo_e_mae_meV']):.1f}"))
+        out.append(macro(f"Cut{ss}{vs}F", f"{float(r['loo_f_mae_eV_A']):.3f}"))
+        out.append(macro(f"Cut{ss}{vs}Nlml", f"{float(r['nlml']):,.1f}"))
+        if vs.endswith("Spec"):
+            ratio = float(r["residual_sf2"]) / float(r["residual_sf2_floor"])
+            out.append(macro(f"Cut{ss}{vs}FloorRatio", f"{ratio:.1f}"))
+    return out
+
+
 def ocineb_macros(csv_dir: Path) -> list[str]:
     """Per-chart UMA OCI-NEB certification and the Claisen outcome of each chart."""
     data = [
@@ -1495,6 +1580,8 @@ def main() -> None:
     lines += neb_macros(csv_dir)
     lines += xtb_macros(csv_dir)
     lines += multisaddle_macros(csv_dir)
+    lines += multisaddle_seed_macros(csv_dir)
+    lines += spectral_cutoff_macros(csv_dir)
     lines += ocineb_macros(csv_dir)
     lines += gpridge_macros(csv_dir)
     lines += gpridge_si_table_macros(csv_dir)
