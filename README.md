@@ -10,7 +10,7 @@ publication figures and `results/macros.tex`.
 - Workflow version: `1.1.0` (see `CITATION.cff` and `.zenodo.json`)
 - Licenses: `MIT` for workflow and code; `CC-BY-4.0` for archived benchmark
   data records under `results/`
-- Peer-review delivery: self-contained tarball `dist/rgdesc-neb-repro-v1.1.0.tar.gz` submitted as Supplementary Software; private pre-publication mirror at `rgoswami/rgdesc-neb-repro` on Hugging Face (public release + Zenodo DOI upon acceptance)
+- Archive: [10.5281/zenodo.25381439](https://doi.org/10.5281/zenodo.25381439) (`rgdesc-neb-repro-v1.1.0.tar.gz`); data mirror: [rgoswami/rgdesc-neb-repro](https://huggingface.co/datasets/rgoswami/rgdesc-neb-repro) on Hugging Face
 
 ## Quickstart
 
@@ -57,14 +57,15 @@ pixi run python scripts/fetch_data.py results
 `scripts/fetch_data.py` downloads each file at the pinned Hugging Face commit
 OID and verifies every SHA-256 digest against `data-manifest.json`.
 
-### 4. Publish benchmark records to private Hugging Face (`publish-hf`)
+### 4. Publish benchmark records to Hugging Face (`publish-hf`)
 
 ```console
 pixi run publish-hf
 ```
 
-`scripts/publish_data.py` strictly enforces `private=True` on
-`rgoswami/rgdesc-neb-repro` (aborting if the dataset is not private), stages
+`scripts/publish_data.py` uploads to `rgoswami/rgdesc-neb-repro` and refuses
+to upload to a public dataset unless `--public` is given; `--public` makes the
+dataset public after the upload. It stages
 the dataset card from `docs/HF_DATASET_CARD.md`, uploads the archived records
 under `results/`, and records the resulting commit OID in `data-manifest.json`.
 Run `python3 scripts/publish_data.py --dry-run` to inspect the staged inventory
@@ -190,6 +191,7 @@ Please cite `CITATION.cff` when using this workflow or its archived records:
   year         = {2026},
   month        = dec,
   affiliation  = {TurtleTech ehf., Reykjavik, Iceland; Science Institute, University of Iceland, VR-III, 107 Reykjavik, Iceland; SURF B.V., Amsterdam, The Netherlands},
+  doi          = {10.5281/zenodo.25381439},
   url          = {https://github.com/HaoZeke/rgdesc_neb_repro}
 }
 ```

@@ -13,7 +13,7 @@ tags:
 
 # Descriptor-space NEB reproducibility records (`rgoswami/rgdesc-neb-repro`)
 
-Private pre-publication benchmark archive for the Snakemake reproducibility
+Benchmark archive for the Snakemake reproducibility
 package in `HaoZeke/rgdesc_neb_repro` (version `1.1.0`). Every path in this
 dataset corresponds to a path under `results/` in the workflow repository.
 
@@ -131,4 +131,4 @@ Snakemake marker files (`unit_tests.ok`), and LMDB runtime lock files
 }
 ```
 
-The Zenodo DOI will be added to `CITATION.cff` once the archive is deposited.
+Archive DOI: [10.5281/zenodo.25381439](https://doi.org/10.5281/zenodo.25381439).
