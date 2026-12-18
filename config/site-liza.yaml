@@ -1,0 +1,23 @@
+# Site settings for Liza (SURF). Used with --profile profiles/liza.
+#
+# Liza mounts EESSI 2026.06 but ships neither pixi nor eb-local; both are
+# single static binaries a user puts on PATH from their releases (pixi 0.86
+# or newer; eb-local from stackhands). The paths below are where they are
+# expected.
+pixi: ~/.local/bin/pixi
+eb_local_bin: ~/.local/bin/eb-local
+
+# Cap'n Proto is not in EESSI: site_toolchain installs the upstream
+# easyconfig with eb-local into the EESSI-extend prefix, on the node type the
+# builds run on (the profile pins x86 AVX-512 nodes).
+eb_local:
+  - CapnProto-1.4.0-GCCcore-15.2.0.eb
+
+# Liza is Debian: the system CA bundle is at the path EESSI's curl expects.
+# EESSI's init must run before `set -u`, which Snakemake shells set.
+toolchain: >-
+  unset LD_PRELOAD;
+  set +u;
+  eval "$("$HOME/.local/bin/eb-local" dev Rust/1.95.0-GCCcore-15.2.0 CapnProto/1.4.0-GCCcore-15.2.0
+  Meson/1.10.2-GCCcore-15.2.0 Ninja/1.13.2-GCCcore-15.2.0 pkgconf/2.5.1-GCCcore-15.2.0)";
+  set -u

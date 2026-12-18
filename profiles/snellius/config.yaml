@@ -18,7 +18,9 @@
 # outside the group, so the groups follow the dependency levels: the light
 # stages start as soon as the bench harness is built, without waiting for
 # the UMA packages. A group job asks for the sum of the threads and memory of
-# the jobs it runs side by side and for the longest of their runtimes.
+# the jobs it runs side by side and for the longest of their runtimes. No
+# default `tasks` resource: in a group it is summed like threads, and the
+# Slurm executor would multiply the summed tasks by the summed cpus.
 #
 # Everything that loads a UMA package runs on genoa: a package is compiled
 # for the CPU that traced it (AVX-512 on genoa; rome has none).
@@ -42,7 +44,6 @@ default-resources:
   slurm_partition: genoa
   runtime: 60
   mem_mb: attempt * 2000
-  tasks: 1
 
 groups:
   build_bench: builds
@@ -109,7 +110,7 @@ set-resources:
     mem_mb: attempt * 12000
   uma_package:
     runtime: 120
-    mem_mb: attempt * 8000
+    mem_mb: attempt * 6000
   mlip_smoke:
     runtime: 30
     mem_mb: attempt * 4000

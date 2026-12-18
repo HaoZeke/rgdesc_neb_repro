@@ -1,0 +1,130 @@
+# Snakemake Slurm profile for Liza (SURF), partition tutti.
+#
+# tutti mixes node types (Skylake, Ice Lake, Granite Rapids, GH200, ...). A
+# UMA package is compiled for the CPU that traced it, so every job that
+# traces or loads one is pinned to the same feature (avx512, which the x86
+# CPU nodes share). Liza nodes are not charged per core the way Snellius
+# genoa is, but the many single-thread stage jobs are still grouped so the
+# scheduler sees a few allocations rather than dozens.
+#
+# Run the coordinator on a login node or in a one-core tutti job; the CPU
+# nodes reach the network, so localrules run wherever the coordinator runs.
+executor: slurm
+jobs: 40
+latency-wait: 60
+restart-times: 1
+rerun-incomplete: true
+printshellcmds: true
+keep-going: true
+max-jobs-per-second: 1
+max-status-checks-per-second: 0.1
+slurm-init-seconds-before-status: 40
+slurm-jobname-prefix: rgdescneb
+slurm-logdir: results/slurm-logs
+slurm-keep-successful-logs: true
+local-cores: 1
+configfile: config/site-liza.yaml
+
+default-resources:
+  slurm_partition: tutti
+  constraint: avx512
+  runtime: 60
+  mem_mb: attempt * 2000
+
+groups:
+  build_bench: builds
+  build_gpridge: builds
+  build_mlip_engines: builds
+  test_upstream: builds
+  uma_package: uma
+  bench_scaling: light
+  bench_pullback: light
+  bench_neb: light
+  bench_gpridge: light
+  bench_xtb: light
+  spectral: light
+  dd64: light
+  bench_mlip: mlip
+  bench_ocineb: mlip
+  bench_rgmin: mlip
+  bench_tangent_ablation: mlip
+  bench_multisaddle: mlip
+  bench_sota_audit: mlip
+  gpridge_shard: mlip
+  mlip_smoke: mlip
+
+group-components:
+  builds: 4
+  uma: 24
+  light: 7
+  mlip: 13
+
+set-threads:
+  site_toolchain: 8
+  build_bench: 8
+  build_gpridge: 8
+  build_mlip_engines: 16
+  test_upstream: 8
+  uma_package: 1
+  bench_mlip: 4
+  bench_ocineb: 4
+  bench_rgmin: 4
+  bench_tangent_ablation: 4
+  bench_multisaddle: 4
+  bench_sota_audit: 4
+  gpridge_shard: 2
+  spectral: 4
+  figures: 4
+
+set-resources:
+  site_toolchain:
+    runtime: 120
+    mem_mb: attempt * 16000
+  build_bench:
+    mem_mb: attempt * 8000
+  build_gpridge:
+    runtime: 180
+    mem_mb: attempt * 16000
+  build_mlip_engines:
+    runtime: 120
+    mem_mb: attempt * 24000
+  test_upstream:
+    runtime: 120
+    mem_mb: attempt * 12000
+  uma_package:
+    runtime: 120
+    mem_mb: attempt * 6000
+  mlip_smoke:
+    runtime: 30
+    mem_mb: attempt * 4000
+  bench_mlip:
+    runtime: 360
+    mem_mb: attempt * 4000
+  bench_ocineb:
+    runtime: 360
+    mem_mb: attempt * 4000
+  bench_rgmin:
+    runtime: 240
+    mem_mb: attempt * 4000
+  bench_tangent_ablation:
+    runtime: 240
+    mem_mb: attempt * 4000
+  bench_multisaddle:
+    runtime: 240
+    mem_mb: attempt * 4000
+  bench_sota_audit:
+    runtime: 360
+    mem_mb: attempt * 4000
+  bench_xtb:
+    runtime: 120
+  gpridge_shard:
+    runtime: 240
+    mem_mb: attempt * 4000
+  spectral:
+    runtime: 120
+    mem_mb: attempt * 4000
+  dd64:
+    mem_mb: attempt * 4000
+  figures:
+    runtime: 180
+    mem_mb: attempt * 8000
