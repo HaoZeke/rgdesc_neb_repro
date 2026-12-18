@@ -662,6 +662,14 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
         d_span = max(0.25, float(d_obs.max() - d_obs.min()))
         ax.set_xlim(float(s_obs.min()) - 0.08 * s_span, float(s_obs.max()) + 0.08 * s_span)
         ax.set_ylim(float(d_obs.min()) - 0.35 * d_span, float(d_obs.max()) + 0.72 * d_span)
+        # Drop contour labels whose text box leaves the plotted window; they
+        # would print over the panel title.
+        renderer = fig.canvas.get_renderer()
+        box = ax.get_window_extent(renderer)
+        for txt in list(ax.texts):
+            tb = txt.get_window_extent(renderer)
+            if tb.x0 < box.x0 or tb.x1 > box.x1 or tb.y0 < box.y0 or tb.y1 > box.y1:
+                txt.remove()
 
         # Also plot faint climbing-image optimization traces from live stage-ocineb CSV
         trace_csv = csv_dir / f"{sys_key}_landscape_trace.csv"
