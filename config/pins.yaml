@@ -17,6 +17,13 @@ upstream:
   rgsafemath:
     url: https://github.com/OmniPotentRPC/rgsafemath.git
     rev: v0.6.0
+  # The rgpot revision gpridge's subprojects/rgpot.wrap names at the gpridge
+  # pin above (develop at 236783a0, engine C ABI 1.11): the UMA and
+  # Metatomic engine plugins, the UMA exporter and the environments that
+  # build and trace them (workflow/rules/mlip.smk).
+  rgpot:
+    url: https://github.com/OmniPotentRPC/rgpot.git
+    rev: 236783a0a3d8487c9dd057b1ed60cc0ea2d63d1e
 
 # Baker-24 GPRidge paired benchmark: arms x reaction halves run as
 # independent jobs and are merged in the serial order.
