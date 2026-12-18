@@ -69,6 +69,7 @@ group-components:
   stages: 25
 
 set-threads:
+  site_toolchain: 8
   build_bench: 8
   build_gpridge: 8
   build_mlip_engines: 16
@@ -86,6 +87,11 @@ set-threads:
   figures: 4
 
 set-resources:
+  site_toolchain:
+    runtime: 120
+    mem_mb: attempt * 16000
+    # eb-local builds on node-local NVMe only
+    slurm_extra: "'--constraint=scratch-node'"
   build_bench:
     runtime: 60
     mem_mb: attempt * 8000

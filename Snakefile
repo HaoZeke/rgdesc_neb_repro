@@ -36,7 +36,7 @@ UP = "upstream"
 WORK = "work"
 BENCH_BIN = "bench/target/release/rgdesc-neb-bench"
 
-localrules: all, fetch, fetch_upstream, summarize, merge_gpridge, bench_lock, pixi_env, baker_data, fetch_uma, petmad_model
+localrules: all, fetch, fetch_upstream, summarize, merge_gpridge, pixi_env, baker_data, fetch_uma, petmad_model
 
 include: "workflow/rules/mlip.smk"
 
@@ -134,6 +134,8 @@ rule fetch_upstream:
         d={UP}/{wildcards.name}
         [ -d "$d/.git" ] || git clone -q {params.url} "$d"
         git -C "$d" fetch -q --tags origin
+        # A pin need not sit on a branch head: fetch the commit itself.
+        git -C "$d" cat-file -e "{params.rev}^{{commit}}" 2>/dev/null || git -C "$d" fetch -q origin {params.rev}
         git -C "$d" checkout -q --detach {params.rev}
         git -C "$d" log -1 --format='{wildcards.name} %H %s'
         """
@@ -141,6 +143,7 @@ rule fetch_upstream:
 
 rule test_upstream:
     input:
+        TOOLCHAIN,
         expand(f"{UP}/{{name}}/.pinned", name=["rgmin", "rgsaddle"]),
     output:
         touch("results/checks/unit_tests.ok"),
@@ -159,6 +162,7 @@ rule test_upstream:
 rule bench_lock:
     """Resolve bench/Cargo.lock once against the pinned checkouts (network)."""
     input:
+        TOOLCHAIN,
         ancient("bench/Cargo.toml"),
         ancient(expand(f"{UP}/{{name}}/.pinned", name=["rgdesc", "rgmin", "rgsaddle"])),
     output:
@@ -174,6 +178,7 @@ rule bench_lock:
 
 rule build_bench:
     input:
+        TOOLCHAIN,
         "bench/Cargo.toml",
         "bench/Cargo.lock",
         "bench/src/main.rs",
@@ -225,6 +230,7 @@ for _stage, _outs in STAGES.items():
 
 rule build_gpridge:
     input:
+        TOOLCHAIN,
         f"{UP}/gpridge/.pinned",
     output:
         gprn=f"{UP}/gpridge/build/gprn",
@@ -314,6 +320,7 @@ rule dd64:
     input:
         manifest=f"{WORK}/dd64/manifest.tsv",
         rgsafemath=f"{UP}/rgsafemath/.pinned",
+        TOOLCHAIN,
         gpridge=f"{UP}/gpridge/build/gprn",
         src="bench/dd64/rgsafemath_dd64_cond.cpp",
     output:

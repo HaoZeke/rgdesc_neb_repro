@@ -54,6 +54,35 @@ def toolchain():
     return config.get("toolchain", ":")
 
 
+# Marker of the site toolchain: what the site config's eb_local list installs
+# on top of EESSI with eb-local (stackhands). Empty list, nothing to install.
+TOOLCHAIN = f"{WORK}/toolchain/.installed"
+
+
+rule site_toolchain:
+    """Install the site's missing modules on top of EESSI with eb-local.
+
+    eb-local builds on a node-local disk and installs into the user's
+    EESSI-extend prefix, one tree per CPU target, so the profile runs this on
+    the node type that runs the builds.
+    """
+    output:
+        touch(TOOLCHAIN),
+    log:
+        "results/stage_logs/site_toolchain.log",
+    threads: 8
+    params:
+        recipes=lambda wc: " ".join(config.get("eb_local", [])),
+        eb_local=lambda wc: os.path.expanduser(config.get("eb_local_bin", "eb-local")),
+    shell:
+        """
+        for r in {params.recipes}; do
+          {params.eb_local} "$r" --robot >> {log} 2>&1 || {{ tail -n 60 {log}; exit 1; }}
+        done
+        [ -z "{params.recipes}" ] || {params.eb_local} list >> {log} 2>&1
+        """
+
+
 def smoke_reference():
     """The stored reference; the freshly computed one until it is stored."""
     stored = "config/mlip_smoke_reference.json"

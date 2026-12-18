@@ -4,12 +4,17 @@
 # lockfiles and this repository need 0.86, kept as a second binary.
 pixi: ~/.local/bin/pixi-0.86
 
-# Compilers, Rust, capnp, meson and ninja come from EESSI 2026.06, which
-# Snellius mounts; eb-local (stackhands) loads them with EasyBuild's RPATH
-# compiler wrappers in front, so gprn, librgsaddle, the bench harness and the
-# dd64 driver record their library paths and run in later jobs with no
-# module loaded. Nothing here is missing from EESSI on Snellius, so nothing
-# is installed with eb-local.
+# Compilers, Rust, meson and ninja come from EESSI 2026.06, which Snellius
+# mounts. Cap'n Proto is not in EESSI (Snellius has it only in its own 2026
+# site tree), so the site_toolchain rule installs the upstream easyconfig with
+# eb-local (stackhands) into the EESSI-extend prefix (~/eessi by default), on
+# a genoa node, the CPU target the builds run on. eb-local dev then loads all
+# of them with EasyBuild's RPATH compiler wrappers in front, so gprn,
+# librgsaddle, the bench harness and the dd64 driver record their library
+# paths and run in later jobs with no module loaded.
+eb_local_bin: ~/.local/bin/eb-local
+eb_local:
+  - CapnProto-1.4.0-GCCcore-15.2.0.eb
 #
 # The EESSI curl and cargo do not find the system CA bundle at the Debian
 # path; SSL_CERT_FILE and CARGO_HTTP_CAINFO name the RHEL one. XALT wraps the
@@ -20,6 +25,6 @@ toolchain: >-
   CARGO_HTTP_CAINFO=/etc/pki/tls/certs/ca-bundle.crt XALT_EXECUTABLE_TRACKING=no;
   unset LD_PRELOAD;
   set +u;
-  eval "$("$HOME/.local/bin/eb-local" dev Rust/1.99.1-GCCcore-15.2.0 CapnProto/1.4.0-GCCcore-15.2.0
+  eval "$("$HOME/.local/bin/eb-local" dev Rust/1.95.0-GCCcore-15.2.0 CapnProto/1.4.0-GCCcore-15.2.0
   Meson/1.10.2-GCCcore-15.2.0 Ninja/1.13.2-GCCcore-15.2.0 pkgconf/2.5.1-GCCcore-15.2.0)";
   set -u
