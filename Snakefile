@@ -323,6 +323,7 @@ rule spectral:
         "scripts/bench_spectral_kernel.py",
     output:
         SPECTRAL_TABLES,
+        "results/figures/fig_spectral_kernel.pdf",
         manifest=f"{WORK}/dd64/manifest.tsv",
     benchmark:
         "results/benchmarks/spectral.tsv",
@@ -376,7 +377,9 @@ rule figures:
         "results/csv/gpridge_baker_ref.csv",
         "results/checks/phase1_summary.json",
     output:
-        expand("results/figures/{f}.pdf", f=FIGURES),
+        # bench_spectral_kernel.py draws fig_spectral_kernel in rule spectral;
+        # listing it here too made Snakemake delete it before this rule ran.
+        expand("results/figures/{f}.pdf", f=[f for f in FIGURES if f != "fig_spectral_kernel"]),
         "results/macros.tex",
         "results/derived_macros.tex",
     benchmark:
