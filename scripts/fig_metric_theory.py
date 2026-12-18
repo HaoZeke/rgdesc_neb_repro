@@ -253,8 +253,8 @@ def main() -> None:
     ax.text(3.1, -3.1, "sign\nflipped", ha="center", va="center", fontsize=5.5, color="#a0526b")
     ax.scatter(ee[kind], er[kind], s=12, facecolors="white", edgecolors="black", linewidths=0.6, zorder=3)
     ax.scatter(ee[~kind], er[~kind], s=16, marker="X", color=CORAL, edgecolors="black", linewidths=0.4, zorder=3)
-    ticks = [-4, -3, -2, 2, 3, 4]
-    names = [r"$-10^{4}$", r"$-10^{3}$", r"$-10^{2}$", r"$10^{2}$", r"$10^{3}$", r"$10^{4}$"]
+    ticks = [-4, -2, 2, 4]
+    names = [r"$-10^{4}$", r"$-10^{2}$", r"$10^{2}$", r"$10^{4}$"]
     for setter, lim in ((ax.set_xticks, ax.set_xlim), (ax.set_yticks, ax.set_ylim)):
         setter(ticks, names)
         lim(-4.6, 4.6)

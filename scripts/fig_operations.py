@@ -131,8 +131,8 @@ def panel_multisaddle(ax, df: pd.DataFrame) -> None:
         first_full = sub[sub["cum_unique_mechanisms"] == sub["cum_unique_mechanisms"].max()].iloc[0]
         ax.plot(first_full["cum_force_calls"] / 1e3, first_full["cum_unique_mechanisms"], "o", ms=3.2, color=col, zorder=4)
         anchor, offset, ha = {
-            "cartesian_random": ((x[-1] / 1e3, yv[-1]), (-2, 6), "right"),
-            "riemannian_g_inv": ((x[-1] / 1e3, yv[-1]), (-2, -7), "right"),
+            "cartesian_random": ((x[-1] / 1e3, yv[-1]), (-2, -7), "right"),
+            "riemannian_g_inv": ((x[-1] / 1e3, yv[-1]), (-2, -14), "right"),
             "riemannian_deflated": ((first_full["cum_force_calls"] / 1e3, yv[-1]), (2, 6), "left"),
         }[key]
         ax.annotate(label, anchor, xytext=offset, textcoords="offset points", fontsize=5.8,
