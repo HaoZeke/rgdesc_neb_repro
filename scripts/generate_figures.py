@@ -5,12 +5,16 @@ through `chemparseplot.plot.journal` using a Nature Computational Science preset
 (single column 8.9 cm, double column 17.8 cm) and the WCAG-verified Ruhi palette:
   1. `fig_descriptor_scaling.pdf`  -- O(N) scaling & analytic Jacobian overhead (direct_labels)
   2. `fig_pullback_conditioning.pdf` -- raw vs scale-normalized Tikhonov conditioning
-  3. `fig_neb_comparison.pdf`      -- benchmark-style horizontal paired costs + visible failures
-  4. `fig_xtb_reactions.pdf`       -- GFN2-xTB paired cost & speedup chart (0 deg & 30 deg rot.)
+  3. `fig_neb_comparison.pdf`      -- per-run costs on the model surfaces (only with --paired)
+  4. `fig_xtb_reactions.pdf`       -- per-run GFN2-xTB costs (only with --paired)
   5. `fig_xtb_mep_structures.pdf`  -- force-informed Hermite NEB profiles via `plot_neb_profile`
   6. `fig_xtb_wbo_atlas.pdf`       -- vector GFN2-xTB Wiberg Bond Order atlas via `plot_bonding_atlas`
   7. `fig_gpridge_sparse_soap.pdf` -- gpridge sparse active-region SOAP scaling & sparsity
-  8. `fig_mlip_baker.pdf`          -- paired UMA-S-1.1 & Metatomic PET-MAD v1.5.0 Baker 6-reaction sweep
+  8. `fig_mlip_baker.pdf`          -- per-run UMA-S-1.1 & PET-MAD Baker costs (only with --paired)
+
+The chart comparisons behind 3, 4 and 8 are quantified by the hierarchical models in
+`scripts/stats/` (`fig_stats_small_neb.pdf`, `fig_stats_mlip_bands.pdf`). This script
+runs them at the end unless `--no-stats` is given or `Rscript` is not on PATH.
 """
 
 from __future__ import annotations
@@ -19,6 +23,8 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
+import subprocess
 from pathlib import Path
 
 import matplotlib
@@ -878,6 +884,16 @@ def main() -> None:
         default=os.environ.get("XTB_BIN", "xtb"),
         help="xtb executable (name on PATH or path) for Wiberg bond-order single points",
     )
+    parser.add_argument(
+        "--paired",
+        action="store_true",
+        help="also draw the per-run cost charts (fig_neb_comparison, fig_xtb_reactions, fig_mlip_baker)",
+    )
+    parser.add_argument(
+        "--no-stats",
+        action="store_true",
+        help="skip the hierarchical models in scripts/stats (fig_stats_*.pdf, stats_macros.tex)",
+    )
     args = parser.parse_args()
 
     apply_style(NAT_COMP_SCI)
@@ -899,15 +915,29 @@ def main() -> None:
 
     plot_descriptor_scaling(scaling, fig_dir / "fig_descriptor_scaling.pdf")
     plot_pullback_conditioning(pullback, fig_dir / "fig_pullback_conditioning.pdf")
-    plot_neb_comparison(neb, fig_dir / "fig_neb_comparison.pdf")
-    plot_xtb_reactions(xtb, fig_dir / "fig_xtb_reactions.pdf")
+    if args.paired:
+        plot_neb_comparison(neb, fig_dir / "fig_neb_comparison.pdf")
+        plot_xtb_reactions(xtb, fig_dir / "fig_xtb_reactions.pdf")
     plot_xtb_mep_profiles(paths_dir, fig_dir / "fig_xtb_mep_structures.pdf")
     plot_xtb_wbo_atlas(paths_dir, wbo_cache, args.xtb, fig_dir / "fig_xtb_wbo_atlas.pdf")
     plot_gpridge_sparse_soap(gpr, fig_dir / "fig_gpridge_sparse_soap.pdf")
-    if mlip is not None:
+    if mlip is not None and args.paired:
         plot_mlip_baker(mlip, fig_dir / "fig_mlip_baker.pdf")
     write_macros(summary, scaling, xtb, mlip, paths_dir, args.results / "macros.tex")
-    print(f"Wrote 8 chemparseplot 1.16.0 vector PDFs + WBO atlas and macros to {args.results}")
+    print(f"Wrote chemparseplot vector PDFs + WBO atlas and macros to {args.results}")
+    if not args.no_stats:
+        run_stats(args.results)
+
+
+def run_stats(results: Path) -> None:
+    """Fit the brms models and draw fig_stats_*.pdf; refits only when data or formulas change."""
+    rscript = shutil.which("Rscript")
+    if rscript is None:
+        print("Rscript not on PATH; skipping scripts/stats (fig_stats_*.pdf keep their committed state)")
+        return
+    root = results.resolve().parent
+    runner = Path(__file__).resolve().parent / "stats" / "run_all.R"
+    subprocess.run([rscript, str(runner), str(root), os.environ.get("STATS_PARALLEL", "4")], check=True)
 
 
 if __name__ == "__main__":

@@ -23,6 +23,11 @@ SI, slides, and A0 poster:
                                          Riemannian SOAP CI-NEB -> OCI-NEB -> GPRidge v1.1.1),
                                          OCI-NEB hand-off phase ledger, and `gpr_optim` sparse SOAP
                                          active-region Jacobian scaling.
+
+The per-reaction panels that used to sit beside the Dolan-More profiles in
+`fig_rgmin_relax.pdf` and `fig_tangent_ablation.pdf` are replaced by the
+hierarchical-model figures `fig_stats_rgmin.pdf` and `fig_stats_tangent.pdf`
+(`scripts/stats/`); the GPRidge arm comparison is in `fig_stats_gpridge.pdf`.
 """
 
 from __future__ import annotations
@@ -1012,7 +1017,7 @@ def plot_ocineb_gpridge_ladder(
 
 
 def plot_rgmin_relax(rgmin_df: pd.DataFrame, out_path: Path) -> None:
-    """Two-panel figure comparing rgmin PreconSpec::Descriptor & DescriptorManifold RLBFGS on UMA & PET-MAD."""
+    """Dolan-More profile of the rgmin solvers on UMA & PET-MAD; per-system effects are in fig_stats_rgmin."""
     solvers_meta = [
         ("lbfgs_soap_precon", "L-BFGS + SOAP precon", TEAL, "-", 2.1, "o"),
         ("lbfgs_morse_precon", "L-BFGS + MorsePair precon", AMBER, "-", 1.75, "s"),
@@ -1042,9 +1047,7 @@ def plot_rgmin_relax(rgmin_df: pd.DataFrame, out_path: Path) -> None:
     upper = max(3.5, max(finite, default=2.0) * 1.15)
     xs = np.array(sorted({1.0, upper, *finite}))
 
-    fig, (ax_l, ax_r) = journal_figure(
-        NAT_COMP_SCI, "double", nrows=1, ncols=2, height=cm(7.8)
-    )
+    fig, ax_l = journal_figure(NAT_COMP_SCI, "single", nrows=1, ncols=1, height=cm(7.8))
 
     legend_handles = {}
     for mkey, mlabel, mcol, mls, mlw, mmark in solvers_meta:
@@ -1074,68 +1077,6 @@ def plot_rgmin_relax(rgmin_df: pd.DataFrame, out_path: Path) -> None:
     ax_l.set_title("Local minimization: Dolan–Moré profile (rgmin)")
     ax_l.grid(True, alpha=0.22, linewidth=0.4)
 
-    # Panel b: Paired per-system evaluation counts on UMA-S-1.1 (solid) & PET-MAD (hollow)
-    systems_order = [
-        ("01_hcn", "01 HCN (3)"),
-        ("03_h2co", r"03 $\mathrm{H_2CO}$ (4)"),
-        ("19_hnccs", "19 HNCCS (5)"),
-        ("14_vinyl_alcohol", "14 Vinyl alc. (7)"),
-        ("17_claisen", "17 Claisen (14)"),
-        ("09_parentdielsalder", "09 Diels–Alder (16)"),
-    ]
-    y_base = np.arange(len(systems_order))[::-1].astype(float)
-    offsets = np.linspace(0.24, -0.24, len(present))
-
-    max_eval_seen = 20.0
-    for idx, (skey, sprett) in enumerate(systems_order):
-        yi = y_base[idx]
-        if idx % 2 == 1:
-            ax_r.axhspan(yi - 0.45, yi + 0.45, color="#F3F5F4", zorder=0)
-        for j, (mkey, _ml, mcol, _mls, _mlw, mmark) in enumerate(solvers_meta):
-            if mkey not in present:
-                continue
-            yo = yi + offsets[j]
-            u_hit = rgmin_df[(rgmin_df["backend"] == "uma") & (rgmin_df["system"] == skey) & (rgmin_df["solver"] == mkey)]
-            m_hit = rgmin_df[(rgmin_df["backend"] == "metatomic") & (rgmin_df["system"] == skey) & (rgmin_df["solver"] == mkey)]
-            if not u_hit.empty:
-                ev = float(u_hit.iloc[0]["evals"])
-                conv = bool(u_hit.iloc[0]["converged"])
-                max_eval_seen = max(max_eval_seen, ev)
-                ax_r.scatter(
-                    [ev],
-                    [yo],
-                    color=mcol if conv else CORAL,
-                    marker=mmark if conv else "x",
-                    s=28,
-                    edgecolor="white" if conv else None,
-                    linewidth=0.45 if conv else 1.1,
-                    zorder=5 if "soap" in mkey else 3,
-                )
-            if not m_hit.empty:
-                ev = float(m_hit.iloc[0]["evals"])
-                conv = bool(m_hit.iloc[0]["converged"])
-                max_eval_seen = max(max_eval_seen, ev)
-                ax_r.scatter(
-                    [ev],
-                    [yo],
-                    facecolors="none",
-                    edgecolors=mcol if conv else CORAL,
-                    marker=mmark if conv else "x",
-                    s=30,
-                    linewidth=1.0,
-                    zorder=4,
-                )
-
-    ax_r.set_xscale("log")
-    ax_r.set_xlim(5.0, max_eval_seen * 1.35)
-    _plain_log_ticks(ax_r.xaxis, 5.0, max_eval_seen * 1.35)
-    ax_r.set_yticks(y_base)
-    ax_r.set_yticklabels([p for _, p in systems_order])
-    ax_r.set_ylim(-0.6, len(systems_order) - 0.4)
-    ax_r.set_xlabel("MLIP force evaluations (solid: UMA, hollow: PET-MAD)")
-    ax_r.set_title("Baker-6 local relaxation (fmax ≤ 0.02 eV/Å)")
-    ax_r.grid(axis="x", alpha=0.22, linewidth=0.4)
-
     fig.legend(
         handles=[legend_handles[m] for m in present],
         loc="outside upper center",
@@ -1145,13 +1086,12 @@ def plot_rgmin_relax(rgmin_df: pd.DataFrame, out_path: Path) -> None:
         columnspacing=1.0,
         handletextpad=0.4,
     )
-    label_panels([ax_l, ax_r], journal=NAT_COMP_SCI, fontweight="bold")
     save_figure(fig, out_path)
     plt.close(fig)
 
 
 def plot_tangent_ablation(ab_df: pd.DataFrame, out_path: Path) -> None:
-    """Two-panel ablation of modular descriptor-space tangents, springs, and DNEB in rgsaddle."""
+    """Dolan-More profile of the SOAP tangent and spring variants; per-variant effects are in fig_stats_tangent."""
     variants_meta = [
         ("improved_ew_high", "Improved + EW (High)", TEAL, "-", 2.1, "o"),
         ("spline_ew_high", "Spline + EW (High)", COPPER, "-.", 1.9, "^"),
@@ -1184,9 +1124,7 @@ def plot_tangent_ablation(ab_df: pd.DataFrame, out_path: Path) -> None:
     upper = max(3.5, max(finite, default=2.0) * 1.15)
     xs = np.array(sorted({1.0, upper, *finite}))
 
-    fig, (ax_l, ax_r) = journal_figure(
-        NAT_COMP_SCI, "double", nrows=1, ncols=2, height=cm(8.0)
-    )
+    fig, ax_l = journal_figure(NAT_COMP_SCI, "single", nrows=1, ncols=1, height=cm(8.0))
 
     legend_handles = {}
     for mkey, mlabel, mcol, mls, mlw, _mm in variants_meta:
@@ -1216,67 +1154,6 @@ def plot_tangent_ablation(ab_df: pd.DataFrame, out_path: Path) -> None:
     ax_l.set_title("SOAP tangent/spring modularity: Dolan–Moré")
     ax_l.grid(True, alpha=0.22, linewidth=0.4)
 
-    # Panel b: per-reaction force calls across the 8 MLIP cases
-    pretty_map = {
-        "uma_03_h2co": r"UMA $\mathrm{H_2CO}$",
-        "uma_03_h2co_rot30": r"UMA $\mathrm{H_2CO}$ (rot30)",
-        "uma_14_vinyl_alcohol": "UMA Vinyl alc.",
-        "uma_09_parentdielsalder": "UMA Diels–Alder",
-        "uma_17_claisen": "UMA Claisen",
-        "metatomic_03_h2co": r"PET-MAD $\mathrm{H_2CO}$",
-        "metatomic_09_parentdielsalder": "PET-MAD Diels–Alder",
-        "metatomic_17_claisen": "PET-MAD Claisen",
-    }
-    sys_order = [s for s in pretty_map if s in set(ab_df["system"])]
-    y_base = np.arange(len(sys_order))[::-1].astype(float)
-    offsets = np.linspace(0.24, -0.24, len(present))
-    max_calls = 200.0
-    for idx, sname in enumerate(sys_order):
-        yi = y_base[idx]
-        if idx % 2 == 1:
-            ax_r.axhspan(yi - 0.45, yi + 0.45, color="#F3F5F4", zorder=0)
-        for j, (mkey, _ml, mcol, _mls, _mlw, mmark) in enumerate(variants_meta):
-            if mkey not in present:
-                continue
-            hit = ab_df[(ab_df["system"] == sname) & (ab_df["variant"] == mkey)]
-            if hit.empty:
-                continue
-            r = hit.iloc[0]
-            fc = float(r["force_calls"])
-            ok = _is_ok(r)
-            max_calls = max(max_calls, fc)
-            if ok:
-                ax_r.scatter(
-                    [fc],
-                    [yi + offsets[j]],
-                    color=mcol,
-                    marker=mmark,
-                    s=28,
-                    edgecolor="white",
-                    linewidth=0.4,
-                    zorder=4 if mkey in ("improved_ew_high", "spline_ew_high") else 3,
-                )
-            else:
-                ax_r.scatter(
-                    [fc],
-                    [yi + offsets[j]],
-                    color=CORAL,
-                    marker="x",
-                    s=28,
-                    linewidth=1.1,
-                    zorder=5,
-                )
-
-    ax_r.set_xscale("log")
-    ax_r.set_xlim(90.0, max_calls * 1.25)
-    _plain_log_ticks(ax_r.xaxis, 90.0, max_calls * 1.25)
-    ax_r.set_yticks(y_base)
-    ax_r.set_yticklabels([pretty_map[s] for s in sys_order])
-    ax_r.set_ylim(-0.6, len(sys_order) - 0.4)
-    ax_r.set_xlabel("MLIP force evaluations (× = non-converged / spurious)")
-    ax_r.set_title("Per-reaction cost across tangent & spring rules")
-    ax_r.grid(axis="x", alpha=0.22, linewidth=0.4)
-
     fig.legend(
         handles=[legend_handles[m] for m in present],
         loc="outside upper center",
@@ -1286,7 +1163,6 @@ def plot_tangent_ablation(ab_df: pd.DataFrame, out_path: Path) -> None:
         columnspacing=1.0,
         handletextpad=0.4,
     )
-    label_panels([ax_l, ax_r], journal=NAT_COMP_SCI, fontweight="bold")
     save_figure(fig, out_path)
     plt.close(fig)
 

@@ -250,7 +250,7 @@ rule figures:
         "results/macros.tex",
     shell:
         """
-        python scripts/generate_figures.py --results results
+        python scripts/generate_figures.py --results results --paired --no-stats
         python scripts/generate_advanced_figures.py --results results
         bash scripts/build_paper_figures_native.sh results/figures
         """
