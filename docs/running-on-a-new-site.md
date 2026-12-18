@@ -113,7 +113,7 @@ Two shapes, chosen by how the site charges:
 
 - **Per-core charging with a minimum per job** (Snellius genoa: at least 24
   cores per job). Run the whole DAG inside one allocation with the local
-  executor: `profiles/snellius/run.sbatch` asks for 64 cores and 112 GB of a
+  executor: `profiles/snellius/run.sbatch` asks for 72 cores and 126 GB (three 24-core charging units at 1.75 GB a core) of a
   genoa node with node-local scratch and runs
   `snakemake --profile profiles/snellius --cores $SLURM_CPUS_PER_TASK --resources mem_mb=...`.
   The profile's `set-threads` and `set-resources` decide how many rules run
@@ -140,8 +140,9 @@ From a checkout on `/scratch-shared`:
 ```
 
 The login shell's EESSI breaks `sbatch` (OpenSSL), hence the subshell. A run
-that stops (time limit, failure) resumes when resubmitted; after a cancelled
-run, unlock first with `sbatch -p staging -c 1 --mem=6G --constraint= -t 30 profiles/snellius/run.sbatch --unlock all`.
+that stops (time limit, failure, `scancel`) resumes when resubmitted; the
+script clears the lock a cancelled run leaves, so never start two runs on one
+checkout at once.
 Logs: `results/slurm-logs/run-<jobid>.out` for Snakemake, `results/stage_logs/`
 per rule, `results/benchmarks/<rule>.tsv` for each rule's wall time and peak
 memory.
