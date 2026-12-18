@@ -1,13 +1,13 @@
 {
  "command": "rgpycrumbs descriptor plt-spectral results/csv/spectral_kernel_bench.csv results/csv/spectral_kernel_rff.csv --safemath results/csv/rgsafemath_conditioning.csv -o results/figures_native/fig_spectral_kernel.pdf",
  "inputs": {
-  "rgsafemath_conditioning.csv": "c2df789735298fef6f5ac19d014cede1a07b687e4705c1b5ac2936b24c51e412",
-  "spectral_kernel_bench.csv": "5dedd98e7d52b553bfc854b45ef46924f551f97f4a467c8b90022a7667aec06f",
-  "spectral_kernel_rff.csv": "7d092eb3e358322954fa7522a56172d65638ce509f82a8e1f615a07badd48882"
+  "rgsafemath_conditioning.csv": "177502f35f7c2be277bf4c3c11f653984825f20a15602c65b73adae0c4e01dae",
+  "spectral_kernel_bench.csv": "b53c1ef9476809619817284ffcaca67dce366e38ade69df119699517a568f744",
+  "spectral_kernel_rff.csv": "1b233d6804ba784e736ea44af9dcd752d6c81e40a2950ca491d63413349bad96"
  },
  "output": {
   "file": "fig_spectral_kernel.pdf",
-  "sha256": "a8e7dc321de286a70cbfd91426e9fec1e22e6124b2e6c84b21ebfe3139345b74"
+  "sha256": "c941a535d532a9626226bd38f7ebfd076035754825804a06a8d477ae91007256"
  },
  "tools": {
   "chemparseplot": "1.16.0",

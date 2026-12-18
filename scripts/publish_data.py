@@ -120,7 +120,7 @@ def render_dataset_card(files: list[dict]) -> str:
             "license: cc-by-4.0\n"
             "---\n\n"
             "# Descriptor-space NEB reproducibility records\n\n"
-            "Private pre-publication archive for `HaoZeke/rgdesc_neb_repro` v1.0.0.\n"
+            "Benchmark archive for `HaoZeke/rgdesc_neb_repro`.\n"
         )
     return (
         f"{base}\n\n"
@@ -146,6 +146,11 @@ def main() -> None:
         help="Directory containing archived benchmark files",
     )
     parser.add_argument(
+        "--public",
+        action="store_true",
+        help="Release: upload, then make the dataset public (default keeps it private)",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Validate inventory and dataset card locally without contacting Hugging Face",
@@ -163,7 +168,7 @@ def main() -> None:
 
     if args.dry_run:
         print(
-            f"[dry-run] repo_id={args.repo_id} (private=True enforced), "
+            f"[dry-run] repo_id={args.repo_id} (public={args.public}), "
             f"files={summary['total_files']}, bytes={summary['total_bytes']}, "
             f"card_bytes={len(card_text.encode('utf-8'))}"
         )
@@ -188,20 +193,22 @@ def main() -> None:
     api = HfApi()
     api.create_repo(args.repo_id, repo_type="dataset", private=True, exist_ok=True)
     repo_info = api.repo_info(args.repo_id, repo_type="dataset")
-    if repo_info.private is not True:
+    if repo_info.private is not True and not args.public:
         raise RuntimeError(
-            f"Refusing upload: dataset {args.repo_id} MUST be private "
-            "(private=True) before pre-publication upload"
+            f"Refusing upload: dataset {args.repo_id} is public; pass --public "
+            "to upload a release to a public dataset"
         )
     revision = api.create_commit(
         repo_id=args.repo_id,
         repo_type="dataset",
         operations=operations,
-        commit_message="Archive rgdesc + rgsaddle benchmark results (v1.0.0)",
+        commit_message=f"Archive rgdesc NEB benchmark records (v{manifest['version']})",
     ).oid
 
     manifest["dataset"] = args.repo_id
-    manifest["dataset_visibility"] = "private"
+    if args.public:
+        api.update_repo_settings(args.repo_id, repo_type="dataset", private=False)
+    manifest["dataset_visibility"] = "public" if args.public else "private"
     manifest["dataset_revision"] = revision
     manifest["summary"] = summary
     manifest["files"] = files

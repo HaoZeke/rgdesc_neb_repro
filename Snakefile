@@ -1,236 +1,441 @@
 """Snakemake DAG for the rgdesc + rgsaddle reproducibility package.
 
-Everything — unit-test verification of patched `rgdesc`/`rgsaddle`, building
-the benchmark binary, executing scaling/pullback/NEB/gpridge/GFN2-xTB stages
-on Slurm compute nodes (`--profile profiles/elja` or `profiles/terra`),
-writing canonical `readcon` `.con` paths, generating `chemparseplot` /
-`rgpycrumbs` vector PDFs + LaTeX macros, and archiving to private Hugging Face
-— runs exclusively through Snakemake.
+One workflow produces every table, path, figure and macro the paper quotes:
+
+1. ``fetch_upstream`` checks out rgdesc, rgmin, rgsaddle, gpridge and
+   rgsafemath at the revisions in ``config/pins.yaml`` under ``upstream/``.
+2. ``build_bench`` builds the Rust benchmark harness against those checkouts
+   (``[patch.crates-io]`` in ``bench/Cargo.toml``) and records the hashes of
+   the descriptor sources it compiled.
+3. One ``bench_<stage>`` job per stage writes its CSV tables, ``.con`` paths
+   and round-trip checks.
+4. ``build_gpridge`` builds ``gprn`` and ``librgsaddle``; the paired Baker-24
+   GPRidge benchmark runs as arm x half shards that ``merge_gpridge`` joins
+   in the serial order.
+5. ``spectral`` and ``dd64`` run the spectral-kernel benchmark and the fp64
+   versus double-double Cholesky sweep.
+6. ``summarize`` and ``figures`` write the summary, the figures and both macro
+   files.
+
+The MLIP engines, the UMA packages, the PET-MAD model and the Baker-24 data
+are built and fetched by ``workflow/rules/mlip.smk`` from the pinned rgpot and
+gpridge revisions. A site config (``config/site-<host>.yaml``) names only what
+is site-specific: the pixi executable and the shell line that puts compilers,
+Rust and capnp on PATH. The Slurm resources and job packing per rule come from
+the profile, e.g. ``--profile profiles/snellius``.
 """
 
-localrules: all, fetch, figures, summarize
+import glob
+import os
+
+from snakemake.exceptions import WorkflowError
+
+configfile: "config/pins.yaml"
+configfile: "config/mlip.yaml"
+
+UP = "upstream"
+WORK = "work"
+BENCH_BIN = "bench/target/release/rgdesc-neb-bench"
+
+localrules: all, fetch, fetch_upstream, summarize, merge_gpridge, pixi_env, cxx_runtime, baker_data, fetch_uma, petmad_model, mlip_reference
+
+include: "workflow/rules/mlip.smk"
+
+# Stages that load the rgpot engines (UMA packages of the focal reactions and
+# PET-MAD); xtb needs only the xtb binary of the engine environment.
+MLIP_STAGES = {"mlip", "ocineb", "rgmin", "tangent_ablation", "multisaddle", "sota_audit"}
+
+# Outputs each benchmark stage writes (besides results/paths/*.con).
+STAGES = {
+    "scaling": ["csv/descriptor_scaling.csv", "checks/scaling_meta.json"],
+    "pullback": ["csv/pullback_conditioning.csv"],
+    "neb": ["csv/neb_comparison.csv", "checks/readcon_roundtrip.json"],
+    "gpridge": ["csv/gpridge_sparse_soap.csv"],
+    "xtb": ["csv/xtb_neb.csv"],
+    "mlip": ["csv/mlip_neb.csv", "checks/mlip_readcon_roundtrip.json"],
+    "ocineb": [
+        "csv/mlip_ocineb.csv",
+        "checks/ocineb_readcon_roundtrip.json",
+        "csv/uma_17_claisen_landscape_trace.csv",
+        "csv/uma_09_parentdielsalder_landscape_trace.csv",
+    ],
+    "rgmin": ["csv/rgmin_descriptor_relax.csv"],
+    "tangent_ablation": ["csv/descriptor_tangent_ablation.csv"],
+    "multisaddle": ["csv/sylvester_minmode_verify.csv", "csv/multisaddle_lj7_akmc.csv"],
+    "sota_audit": ["csv/rotation_invariance_sweep.csv", "csv/claisen_irc_verify.csv"],
+}
+GPR_TABLES = [
+    "results/csv/gpridge_descriptors_all_uma.csv",
+    "results/csv/gpridge_descriptors_uma.csv",
+    "results/csv/gpridge_descriptors_matern52_uma.csv",
+]
+SPECTRAL_TABLES = [
+    "results/csv/spectral_kernel_bench.csv",
+    "results/csv/spectral_kernel_rff.csv",
+]
+FIGURES = [
+    "fig_descriptor_scaling",
+    "fig_pullback_conditioning",
+    "fig_gpridge_sparse_soap",
+    "fig_xtb_mep_structures",
+    "fig_xtb_wbo_atlas",
+    "fig_mlip_bonding_atlas",
+    "fig_claisen_landscape",
+    "fig_benchmark_profiles",
+    "fig_tangent_ablation",
+    "fig_ocineb_gpridge_ladder",
+    "fig_rgmin_relax",
+    "fig_multisaddle_akmc",
+    "fig_spectral_kernel",
+]
+STAGE_OUTPUTS = [f"results/{o}" for outs in STAGES.values() for o in outs]
+
+
+def stage_env(stage, threads):
+    """Exports for one stage: the MLIP runtime where the stage loads it."""
+    if stage in MLIP_STAGES or stage == "xtb":
+        return mlip_env().format(threads=threads)
+    return f"export RAYON_NUM_THREADS=1 OMP_NUM_THREADS={threads} OPENBLAS_NUM_THREADS={threads}"
+
+
+def stage_inputs(stage):
+    if stage in MLIP_STAGES:
+        return MLIP_RUNTIME + uma_packages(FOCAL)
+    if stage == "xtb":
+        return [env_prefix_file("rgpot", ENGINE_ENV)]
+    return []
+
+STATS_FIGURES = [
+    "fig_stats_mlip_bands",
+    "fig_stats_small_neb",
+    "fig_stats_rgmin",
+    "fig_stats_tangent",
+    "fig_stats_gpridge",
+    "fig_stats_rotation",
+    "fig_stats_ppc",
+    "fig_stats_trace",
+]
+STATS_TABLES = [
+    "results/csv/neb_comparison.csv",
+    "results/csv/xtb_neb.csv",
+    "results/csv/mlip_neb.csv",
+    "results/csv/mlip_ocineb.csv",
+    "results/csv/rgmin_descriptor_relax.csv",
+    "results/csv/descriptor_tangent_ablation.csv",
+    "results/csv/gpridge_descriptors_all_uma.csv",
+    "results/csv/rotation_invariance_sweep.csv",
+]
 
 
 rule all:
     input:
-        "results/checks/unit_tests.ok",
+        STAGE_OUTPUTS,
+        GPR_TABLES,
+        SPECTRAL_TABLES,
+        "results/csv/rgsafemath_conditioning.csv",
+        "results/checks/bench_sources.sha256",
         "results/checks/phase1_summary.json",
-        "results/figures/fig_descriptor_scaling.pdf",
-        "results/figures/fig_pullback_conditioning.pdf",
-        "results/figures/fig_neb_comparison.pdf",
-        "results/figures/fig_gpridge_sparse_soap.pdf",
-        "results/figures/fig_xtb_reactions.pdf",
-        "results/figures/fig_xtb_mep_structures.pdf",
-        "results/figures/fig_xtb_wbo_atlas.pdf",
-        "results/figures/fig_mlip_baker.pdf",
-        "results/figures/fig_mlip_bonding_atlas.pdf",
-        "results/figures/fig_claisen_landscape.pdf",
-        "results/figures/fig_benchmark_profiles.pdf",
-        "results/figures/fig_tangent_ablation.pdf",
-        "results/figures/fig_ocineb_gpridge_ladder.pdf",
-        "results/figures/fig_rgmin_relax.pdf",
-        "results/figures/fig_multisaddle_akmc.pdf",
-        "results/figures/fig_spectral_kernel.pdf",
+        expand("results/figures/{f}.pdf", f=FIGURES),
         "results/macros.tex",
+        expand("results/figures/{f}.pdf", f=STATS_FIGURES),
+        "results/stats_macros.tex",
+        "results/derived_macros.tex",
+        "results/checks/mlip_smoke.json",
+        "results/checks/unit_tests.ok",
+
+
+rule fetch_upstream:
+    output:
+        touch(f"{UP}/{{name}}/.pinned"),
+    params:
+        url=lambda wc: config["upstream"][wc.name]["url"],
+        rev=lambda wc: config["upstream"][wc.name]["rev"],
+    shell:
+        """
+        d={UP}/{wildcards.name}
+        [ -d "$d/.git" ] || git clone -q {params.url} "$d"
+        git -C "$d" fetch -q --tags origin
+        # A pin need not sit on a branch head: fetch the commit itself.
+        git -C "$d" cat-file -e "{params.rev}^{{commit}}" 2>/dev/null || git -C "$d" fetch -q origin {params.rev}
+        git -C "$d" checkout -q --detach {params.rev}
+        git -C "$d" log -1 --format='{wildcards.name} %H %s'
+        """
 
 
 rule test_upstream:
     input:
-        "vendor/rgdesc/crates/rgdesc-core/src/analysis.rs",
-        "vendor/rgsaddle/src/descriptor_band.rs",
+        TOOLCHAIN,
+        expand(f"{UP}/{{name}}/.pinned", name=["rgmin", "rgsaddle"]),
     output:
         touch("results/checks/unit_tests.ok"),
+    benchmark:
+        "results/benchmarks/test_upstream.tsv",
     threads: 8
-    resources:
-        runtime=20,
-        mem_mb=12000,
+    params:
+        toolchain=lambda wc: toolchain(),
+        extra=lambda wc: extra_toolchain("test_upstream"),
     shell:
         """
-        export PATH="$HOME/.cargo/bin:$PATH"
-        export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="${{CC:-cc}}"
-        cd vendor/rgdesc && cargo test -p rgdesc-core --lib analysis
-        cd ../rgsaddle && cargo test --features descriptor,readcon --lib descriptor_band && cargo test --features descriptor,readcon --test descriptor_band_test
+        {params.toolchain}
+        {params.extra}
+        export CARGO_BUILD_JOBS={threads}
+        (cd {UP}/rgmin && cargo test --release --features descriptor)
+        (cd {UP}/rgsaddle && cargo test --release --features descriptor,readcon)
+        """
+
+
+rule bench_lock:
+    """Resolve bench/Cargo.lock once against the pinned checkouts (network)."""
+    input:
+        TOOLCHAIN,
+        ancient("bench/Cargo.toml"),
+        ancient(expand(f"{UP}/{{name}}/.pinned", name=["rgdesc", "rgmin", "rgsaddle"])),
+    output:
+        "bench/Cargo.lock",
+    benchmark:
+        "results/benchmarks/bench_lock.tsv",
+    params:
+        toolchain=lambda wc: toolchain(),
+    shell:
+        """
+        {params.toolchain}
+        cd bench && cargo generate-lockfile && cargo fetch --locked
         """
 
 
 rule build_bench:
     input:
+        TOOLCHAIN,
         "bench/Cargo.toml",
+        "bench/Cargo.lock",
         "bench/src/main.rs",
-        "vendor/rgdesc/crates/rgdesc-core/src/analysis.rs",
-        "vendor/rgsaddle/src/descriptor_band.rs",
+        expand(f"{UP}/{{name}}/.pinned", name=["rgdesc", "rgmin", "rgsaddle"]),
     output:
-        "bench/target/release/rgdesc-neb-bench",
+        bin=BENCH_BIN,
+        sources="results/checks/bench_sources.sha256",
+    benchmark:
+        "results/benchmarks/build_bench.tsv",
+    threads: 4
+    params:
+        toolchain=lambda wc: toolchain(),
+    shell:
+        """
+        {params.toolchain}
+        cd bench && CARGO_BUILD_JOBS={threads} cargo build --release --locked --bin rgdesc-neb-bench
+        cargo tree -i rgmin --depth 0; cargo tree -i rgsaddle --depth 0; cargo tree -i rgdesc-core --depth 0
+        cd ..
+        : > {output.sources}
+        for f in rgsaddle:src/descriptor_band.rs rgmin:src/precon/descriptor.rs rgmin:src/manifold/descriptor.rs; do
+            repo=${{f%%:*}} path=${{f#*:}}
+            printf '%s  OmniPotentRPC/%s@%s:%s\\n' "$(sha256sum {UP}/$repo/$path | cut -d' ' -f1)" "$repo" "$(git -C {UP}/$repo rev-parse HEAD)" "$path" >> {output.sources}
+        done
+        """
+
+
+for _stage, _outs in STAGES.items():
+
+    rule:
+        name:
+            f"bench_{_stage}"
+        input:
+            stage_inputs(_stage),
+            bin=BENCH_BIN,
+        output:
+            [f"results/{o}" for o in _outs],
+        log:
+            f"results/stage_logs/{_stage}.log",
+        benchmark:
+            f"results/benchmarks/{_stage}.tsv",
+        threads: 1
+        params:
+            stage=_stage,
+            env=lambda wc, threads, _s=_stage: stage_env(_s, threads),
+        shell:
+            """
+            {params.env}
+            export TMPDIR="{WORK}/tmp_{params.stage}"; mkdir -p "$TMPDIR"
+            /usr/bin/time -v {input.bin} --stage {params.stage} --out results > {log} 2>&1
+            grep -E 'Maximum resident|Elapsed' {log}
+            """
+
+
+rule build_gpridge:
+    input:
+        TOOLCHAIN,
+        GPRIDGE_TOOLCHAIN,
+        f"{UP}/gpridge/.pinned",
+    output:
+        gprn=f"{UP}/gpridge/build/gprn",
+        tests=touch(f"{UP}/gpridge/build/.tests.ok"),
+    log:
+        "results/stage_logs/build_gpridge.log",
+    benchmark:
+        "results/benchmarks/build_gpridge.tsv",
     threads: 8
-    resources:
-        runtime=20,
-        mem_mb=12000,
+    params:
+        toolchain=lambda wc: toolchain(),
+        extra=lambda wc: extra_toolchain("build_gpridge"),
     shell:
         """
-        export PATH="$HOME/.cargo/bin:$PATH"
-        export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="${{CC:-cc}}"
-        cd bench && cargo build --release
+        {params.toolchain}
+        {params.extra}
+        export CARGO_BUILD_JOBS={threads}
+        cd {UP}/gpridge
+        exec > ../../{log} 2>&1
+        meson setup --wipe build -Dbuildtype=release -Dwith_drivers=enabled -Dwith_tests=true \
+          -Duse_rgmin=enabled -Duse_rgdesc=enabled -Duse_capnp=true -Duse_hdf5=false -Duse_mpi=false \
+          -Duse_openblas=false -Dlinalg_backend=eigen \
+          "-Dcpp_link_args=-Wl,--allow-multiple-definition"
+        for p in rgmin rgsaddle rgdesc rgpot; do echo "$p $(git -C subprojects/$p rev-parse HEAD)"; done
+        ninja -C build -j {threads} gprn tests/test_spectral_matern_pullback_kernel tests/test_rgdesc_environment tests/test_atomic_environment_model
+        export LD_LIBRARY_PATH="$PWD/build${{LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}"
+        for d in build/subprojects/* build/subprojects/rgpot/CppCore; do [ -d "$d" ] && LD_LIBRARY_PATH="$PWD/$d:$LD_LIBRARY_PATH"; done
+        build/tests/test_spectral_matern_pullback_kernel
+        build/tests/test_rgdesc_environment
+        GPR_ENVIRONMENT_MATERN52=0 build/tests/test_atomic_environment_model
+        GPR_ENVIRONMENT_MATERN52=1 build/tests/test_atomic_environment_model
         """
 
 
-rule bench_scaling:
+rule gpridge_shard:
     input:
-        bin="bench/target/release/rgdesc-neb-bench",
+        MLIP_RUNTIME,
+        lambda wc: uma_packages(BAKER_LABELS[12 * int(wc.half):12 * (int(wc.half) + 1)]),
+        gprn=f"{UP}/gpridge/build/gprn",
+        tests=f"{UP}/gpridge/build/.tests.ok",
+        script="scripts/bench_gpridge_descriptors.py",
     output:
-        csv="results/csv/descriptor_scaling.csv",
-        meta="results/checks/scaling_meta.json",
-    threads: 1
-    resources:
-        runtime=20,
-        mem_mb=4000,
+        f"{WORK}/gpr_shards/{{arm}}_{{half}}.csv",
+    log:
+        "results/stage_logs/gpridge_{arm}_{half}.log",
+    benchmark:
+        "results/benchmarks/gpridge_{arm}_{half}.tsv",
+    threads: 2
+    params:
+        env=lambda wc, threads: mlip_env().format(threads=threads),
     shell:
         """
-        export RAYON_NUM_THREADS=1 OMP_NUM_THREADS=1
-        {input.bin} --stage scaling --out results
+        {params.env}
+        RG=$(ls -1 "$PWD"/{UP}/gpridge/build/librgsaddle.so "$PWD"/{UP}/gpridge/build/subprojects/rgsaddle*/librgsaddle.so 2>/dev/null | head -n 1 || true)
+        [ -n "$RG" ] || {{ echo "no librgsaddle.so under {UP}/gpridge/build" >&2; exit 1; }}
+        RX=$(python -c "import sys; sys.path.insert(0, 'scripts'); from bench_gpridge_descriptors import DEFAULT_REACTIONS as R; h = int('{wildcards.half}'); print(' '.join(R[12 * h:12 * (h + 1)]))")
+        /usr/bin/time -v python -u scripts/bench_gpridge_descriptors.py --gprn "$PWD/{input.gprn}" --rgsaddle-so "$RG" \
+          --uma-so "$RGPOT_UMA_SO" --uma-dir "$UMA_BAKER_DIR" --baker-dir "$BAKER_ROOT" --nimages 7 --threads {threads} --timeout 240 \
+          --reactions $RX --arms {wildcards.arm} \
+          --out-csv {output} --paths-out results/paths --workdir {WORK}/gpr_b24_{wildcards.arm}_{wildcards.half} > {log} 2>&1
         """
 
 
-rule bench_pullback:
+rule merge_gpridge:
     input:
-        bin="bench/target/release/rgdesc-neb-bench",
+        expand(
+            f"{WORK}/gpr_shards/{{arm}}_{{half}}.csv",
+            arm=config["gpridge_arms"],
+            half=config["gpridge_halves"],
+        ),
     output:
-        csv="results/csv/pullback_conditioning.csv",
-    threads: 1
-    resources:
-        runtime=15,
-        mem_mb=4000,
+        GPR_TABLES,
     shell:
-        """
-        export RAYON_NUM_THREADS=1 OMP_NUM_THREADS=1
-        {input.bin} --stage pullback --out results
-        """
+        "cd scripts && python merge_gpridge_shards.py ../{WORK}/gpr_shards --csv-dir ../results/csv"
 
 
-rule bench_neb:
+rule spectral:
     input:
-        bin="bench/target/release/rgdesc-neb-bench",
+        "scripts/bench_spectral_kernel.py",
     output:
-        csv="results/csv/neb_comparison.csv",
-        con_check="results/checks/readcon_roundtrip.json",
-    threads: 1
-    resources:
-        runtime=30,
-        mem_mb=4000,
+        SPECTRAL_TABLES,
+        "results/figures/fig_spectral_kernel.pdf",
+        manifest=f"{WORK}/dd64/manifest.tsv",
+    benchmark:
+        "results/benchmarks/spectral.tsv",
+    threads: 4
     shell:
         """
-        export RAYON_NUM_THREADS=1 OMP_NUM_THREADS=1
-        {input.bin} --stage neb --out results
+        export OMP_NUM_THREADS={threads}
+        rm -rf {WORK}/dd64 && mkdir -p {WORK}/dd64
+        cd scripts && python bench_spectral_kernel.py --results ../results --dump-dd64-dir ../{WORK}/dd64
         """
 
 
-rule bench_gpridge:
+rule dd64:
     input:
-        bin="bench/target/release/rgdesc-neb-bench",
+        TOOLCHAIN,
+        manifest=f"{WORK}/dd64/manifest.tsv",
+        rgsafemath=f"{UP}/rgsafemath/.pinned",
+        gpridge=f"{UP}/gpridge/build/gprn",
+        src="bench/dd64/rgsafemath_dd64_cond.cpp",
     output:
-        csv="results/csv/gpridge_sparse_soap.csv",
-    threads: 1
-    resources:
-        runtime=20,
-        mem_mb=4000,
+        "results/csv/rgsafemath_conditioning.csv",
+    benchmark:
+        "results/benchmarks/dd64.tsv",
+    params:
+        toolchain=lambda wc: toolchain(),
     shell:
         """
-        export RAYON_NUM_THREADS=1 OMP_NUM_THREADS=1
-        {input.bin} --stage gpridge --out results
-        """
-
-
-rule bench_xtb:
-    input:
-        bin="bench/target/release/rgdesc-neb-bench",
-    output:
-        csv="results/csv/xtb_neb.csv",
-    threads: 1
-    resources:
-        runtime=30,
-        mem_mb=4000,
-    shell:
-        """
-        export RAYON_NUM_THREADS=1 OMP_NUM_THREADS=1
-        export XTB_BIN="/hpchome/rog32/opt/orca-6.1.0/otool_xtb"
-        {input.bin} --stage xtb --out results
-        """
-
-
-rule bench_mlip:
-    input:
-        bin="bench/target/release/rgdesc-neb-bench",
-    output:
-        csv="results/csv/mlip_neb.csv",
-        con_check="results/checks/mlip_readcon_roundtrip.json",
-    threads: 8
-    resources:
-        runtime=30,
-        mem_mb=16000,
-    shell:
-        """
-        export RAYON_NUM_THREADS=1 OMP_NUM_THREADS=8
-        {input.bin} --stage mlip --out results
+        {params.toolchain}
+        EIGEN=$(ls -d {UP}/gpridge/subprojects/eigen-3.4.0)
+        ${{CXX:-g++}} -O3 -std=c++20 -ffp-contract=off -I{UP}/rgsafemath/include -I"$EIGEN" {input.src} -o {WORK}/dd64/rgsafemath_dd64_cond
+        (cd {WORK}/dd64 && ./rgsafemath_dd64_cond manifest.tsv ../../{output})
         """
 
 
 rule summarize:
     input:
-        scaling="results/csv/descriptor_scaling.csv",
-        meta="results/checks/scaling_meta.json",
-        pullback="results/csv/pullback_conditioning.csv",
-        neb="results/csv/neb_comparison.csv",
-        con_check="results/checks/readcon_roundtrip.json",
-        gpridge="results/csv/gpridge_sparse_soap.csv",
-        xtb="results/csv/xtb_neb.csv",
+        STAGE_OUTPUTS,
+        GPR_TABLES,
     output:
-        summary="results/checks/phase1_summary.json",
+        "results/checks/phase1_summary.json",
     shell:
         "python scripts/summarize_phase1.py --results results"
 
 
 rule figures:
     input:
-        "results/csv/descriptor_scaling.csv",
-        "results/csv/pullback_conditioning.csv",
-        "results/csv/neb_comparison.csv",
-        "results/csv/gpridge_sparse_soap.csv",
-        "results/csv/xtb_neb.csv",
-        "results/csv/mlip_neb.csv",
-        "results/csv/mlip_ocineb.csv",
-        "results/csv/gpridge_baker_ref.csv",
-        "results/csv/gpridge_descriptors_all_uma.csv",
-        "results/csv/rgmin_descriptor_relax.csv",
-        "results/csv/descriptor_tangent_ablation.csv",
-        "results/csv/multisaddle_lj7_akmc.csv",
-        "results/csv/sylvester_minmode_verify.csv",
-        "results/csv/spectral_kernel_bench.csv",
-        "results/csv/spectral_kernel_rff.csv",
+        STAGE_OUTPUTS,
+        GPR_TABLES,
+        SPECTRAL_TABLES,
         "results/csv/rgsafemath_conditioning.csv",
+        "results/csv/gpridge_baker_ref.csv",
         "results/checks/phase1_summary.json",
     output:
-        "results/figures/fig_descriptor_scaling.pdf",
-        "results/figures/fig_pullback_conditioning.pdf",
-        "results/figures/fig_neb_comparison.pdf",
-        "results/figures/fig_gpridge_sparse_soap.pdf",
-        "results/figures/fig_xtb_reactions.pdf",
-        "results/figures/fig_xtb_mep_structures.pdf",
-        "results/figures/fig_xtb_wbo_atlas.pdf",
-        "results/figures/fig_mlip_baker.pdf",
-        "results/figures/fig_mlip_bonding_atlas.pdf",
-        "results/figures/fig_claisen_landscape.pdf",
-        "results/figures/fig_benchmark_profiles.pdf",
-        "results/figures/fig_tangent_ablation.pdf",
-        "results/figures/fig_ocineb_gpridge_ladder.pdf",
-        "results/figures/fig_rgmin_relax.pdf",
-        "results/figures/fig_multisaddle_akmc.pdf",
-        "results/figures/fig_spectral_kernel.pdf",
+        # bench_spectral_kernel.py draws fig_spectral_kernel in rule spectral;
+        # listing it here too made Snakemake delete it before this rule ran.
+        expand("results/figures/{f}.pdf", f=[f for f in FIGURES if f != "fig_spectral_kernel"]),
         "results/macros.tex",
+        "results/derived_macros.tex",
+    benchmark:
+        "results/benchmarks/figures.tsv",
+    threads: 4
+    params:
+        eng=env_prefix_file("rgpot", ENGINE_ENV),
     shell:
         """
-        python scripts/generate_figures.py --results results
+        xtb="$(cat {params.eng})/bin/xtb"
+        export MPLBACKEND=Agg RGPYCRUMBS_NO_CITE=1 CHEMPARSEPLOT_NO_CITE=1
+        rm -rf results/corpus/readcon.db
+        python scripts/generate_figures.py --results results --xtb "$xtb" --no-stats
         python scripts/generate_advanced_figures.py --results results
-        bash scripts/build_paper_figures_native.sh results/figures
+        python scripts/derived_macros.py --results results
         """
+
+
+
+# Bayesian hierarchical models (brms/rstan): effect sizes, success odds and
+# diagnostics that replace the paired per-system comparison panels.
+rule stats:
+    input:
+        STATS_TABLES,
+        "results/macros.tex",
+        scripts=glob.glob("scripts/stats/*.R"),
+    output:
+        expand("results/figures/{f}.pdf", f=STATS_FIGURES),
+        "results/stats/effects.csv",
+        "results/stats/diagnostics.csv",
+        "results/stats/loo.csv",
+        "results/stats_macros.tex",
+    threads: 24
+    shell:
+        "Rscript scripts/stats/run_all.R . $(( {threads} / 4 > 0 ? {threads} / 4 : 1 ))"
 
 
 rule fetch:

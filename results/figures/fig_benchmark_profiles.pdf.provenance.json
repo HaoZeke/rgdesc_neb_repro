@@ -1,0 +1,19 @@
+{
+ "command": "rgpycrumbs descriptor plt-profiles results/csv/neb_comparison.csv results/csv/xtb_neb.csv results/csv/mlip_neb.csv results/csv/mlip_ocineb.csv -o results/figures/fig_benchmark_profiles.pdf",
+ "inputs": {
+  "mlip_neb.csv": "062cdfb9f1b1561f4ce5bfb496891cf7f3226f99cc823bc81ade9c05adde105a",
+  "mlip_ocineb.csv": "cdef5a0667dac23dec46b97751297f14c96ddc126952053c3879c684cb623033",
+  "neb_comparison.csv": "f22fa41a32f1d12e6a8cd78456f22e5113d8ef11666f8b7db0773fab95592b94",
+  "xtb_neb.csv": "b32711f27f8bb0d4f232c7b5f067540f3349ed9e0555defbc016f811bc4e19fe"
+ },
+ "output": {
+  "file": "fig_benchmark_profiles.pdf",
+  "sha256": "3f5f166c5e840c9ae3d6329d384a227c316c5451cfe0d1bfb10b813c5bf4e3eb"
+ },
+ "tools": {
+  "chemparseplot": "1.17.2",
+  "matplotlib": "3.11.2",
+  "numpy": "2.5.5",
+  "rgpycrumbs": "1.17.2.dev1+g47359e1c3"
+ }
+}

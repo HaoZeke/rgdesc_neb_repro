@@ -1,0 +1,31 @@
+{
+  "structure": "work/mlip/baker/endpoints-irc/01_hcn/reactant.con",
+  "natoms": 3,
+  "engines": {
+    "uma": {
+      "library": "upstream/rgpot/build-engines/CppCore/rgpot/UmaPot/libuma_engine.so",
+      "energy_eV": -2542.433983853756,
+      "ref_energy_eV": -2542.4339832176256,
+      "abs_dE_eV": 6.361306077451445e-07,
+      "max_abs_dF_eV_A": 3.637570258607781e-05,
+      "passed": true,
+      "create_s": 0.0025868130032904446,
+      "force_s": 13.98928189498838
+    },
+    "metatomic": {
+      "library": "upstream/rgpot/build-engines/CppCore/rgpot/MetatomicPot/libmetatomic_engine.so",
+      "energy_eV": -20.89495277404785,
+      "ref_energy_eV": -20.894954681396484,
+      "abs_dE_eV": 1.9073486328125e-06,
+      "max_abs_dF_eV_A": 0.0,
+      "passed": true,
+      "create_s": 1.0129873150144704,
+      "force_s": 0.5035144379944541
+    }
+  },
+  "tolerances": {
+    "energy_eV": 0.001,
+    "force_eV_A": 0.005
+  },
+  "passed": true
+}

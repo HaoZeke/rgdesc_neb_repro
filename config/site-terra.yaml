@@ -1,0 +1,11 @@
+# Site settings for rg.terra. The MLIP engines, models and their torch
+# environment are built by the workflow (workflow/rules/mlip.smk); a site only
+# says how to reach pixi and its compiler, Rust and capnp toolchain.
+pixi: ~/.pixi/bin/pixi
+# gpridge, the bench harness and the dd64 driver build with the conda
+# toolchain of cookbook-ml-mm and the capnproto pixi prefix; meson reads
+# LDFLAGS for the run paths the old build rule passed by hand.
+toolchain: >-
+  export PATH="$HOME/.pixi/envs/capnproto/bin:$HOME/.micromamba/envs/cookbook-ml-mm/bin:$PATH"
+  PKG_CONFIG_PATH="$HOME/.pixi/envs/capnproto/lib/pkgconfig:$HOME/.pixi/envs/capnproto/share/pkgconfig:$HOME/.micromamba/envs/cookbook-ml-mm/lib/pkgconfig"
+  LDFLAGS="-L$HOME/.micromamba/envs/cookbook-ml-mm/lib -Wl,-rpath,$HOME/.micromamba/envs/cookbook-ml-mm/lib -L$HOME/.pixi/envs/capnproto/lib -Wl,-rpath,$HOME/.pixi/envs/capnproto/lib"

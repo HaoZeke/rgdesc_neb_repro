@@ -1,0 +1,17 @@
+{
+ "command": "rgpycrumbs descriptor plt-multisaddle results/csv/multisaddle_lj7_akmc.csv results/csv/sylvester_minmode_verify.csv -o results/figures/fig_multisaddle_akmc.pdf",
+ "inputs": {
+  "multisaddle_lj7_akmc.csv": "a4b5ad25a09dff53f47e1285ec0cbf09b8facfaa66d1826b97ed50265a34d374",
+  "sylvester_minmode_verify.csv": "0b69430cda2bd998d0c12a0bf3dbefb5053a3feae10fe54879263db97ff79aa0"
+ },
+ "output": {
+  "file": "fig_multisaddle_akmc.pdf",
+  "sha256": "f7011fcfad28f65a38e4929cc2cf9ad8a48cfc278b6d1fe08371c26d1694f449"
+ },
+ "tools": {
+  "chemparseplot": "1.17.2",
+  "matplotlib": "3.11.2",
+  "numpy": "2.5.5",
+  "rgpycrumbs": "1.17.2.dev1+g47359e1c3"
+ }
+}

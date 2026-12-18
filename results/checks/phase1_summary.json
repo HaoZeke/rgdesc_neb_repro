@@ -9,7 +9,7 @@
   "scaling_rows": 40,
   "pullback_rows": 96,
   "neb_total_runs": 34,
-  "neb_converged_runs": 24,
+  "neb_converged_runs": 26,
   "neb_errors": 0,
   "gpridge_rows": 20,
   "gpridge_min_sparsity_ratio": 0.2075,

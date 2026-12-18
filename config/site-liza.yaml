@@ -1,0 +1,48 @@
+# Site settings for Liza (SURF). Used with --profile profiles/liza.
+#
+# Liza mounts EESSI 2026.06 but ships neither pixi nor eb-local; both are
+# single static binaries a user puts on PATH from their releases (pixi 0.86
+# or newer; eb-local from stackhands). The paths below are where they are
+# expected.
+pixi: ~/.local/bin/pixi
+eb_local_bin: ~/.local/bin/eb-local
+
+# Cap'n Proto is not in EESSI: site_toolchain installs the repository's
+# easyconfig with eb-local into the EESSI-extend prefix, on the node type the
+# builds run on (the profile pins x86 AVX-512 nodes).
+eb_local:
+  - config/easyconfigs/CapnProto-1.4.0-GCCcore-15.2.0.eb
+
+# Liza is Debian: the system CA bundle is at the path EESSI's curl expects.
+# EESSI's init must run before `set -u`, which Snakemake shells set.
+toolchain: >-
+  unset LD_PRELOAD;
+  set +u;
+  eval "$("$HOME/.local/bin/eb-local" dev Rust/1.95.0-GCCcore-15.2.0 CapnProto/1.4.0-GCCcore-15.2.0
+  Meson/1.10.2-GCCcore-15.2.0 Ninja/1.13.2-GCCcore-15.2.0 pkgconf/2.5.1-GCCcore-15.2.0)";
+  set -u
+
+# EESSI's zstd ships a non-PIC libzstd.a that GPRidge's Rust archives cannot
+# link; rule gpridge_toolchain installs a shared-only one, and build_gpridge
+# alone loads it (extra_toolchain below), so it replaces EESSI's zstd there
+# and nowhere else.
+gpridge_eb_local:
+  - config/easyconfigs/zstd-1.5.7-GCCcore-15.2.0-shared.eb
+
+# Lines run after `toolchain` in one rule only.
+#   build_gpridge: LLVM for libclang, which bindgen in rgmin's highs-sys
+#     build script loads (LIBCLANG_PATH), then the shared-only zstd above,
+#     last, so LLVM's own zstd dependency does not replace it.
+#   test_upstream: SciPy-bundle, whose numpy and scipy rgmin's L-BFGS-B tests
+#     compare against.
+extra_toolchain:
+  build_gpridge: >-
+    set +u;
+    eval "$("$HOME/.local/bin/eb-local" dev LLVM/21.1.8-GCCcore-15.2.0 zstd/1.5.7-GCCcore-15.2.0-shared)";
+    export LIBCLANG_PATH="$EBROOTLLVM/lib";
+    set -u
+  test_upstream: >-
+    set +u;
+    eval "$("$HOME/.local/bin/eb-local" dev SciPy-bundle/2026.05-gfbf-2026.1 LLVM/21.1.8-GCCcore-15.2.0)";
+    export LIBCLANG_PATH="$EBROOTLLVM/lib";
+    set -u

@@ -5,12 +5,16 @@ through `chemparseplot.plot.journal` using a Nature Computational Science preset
 (single column 8.9 cm, double column 17.8 cm) and the WCAG-verified Ruhi palette:
   1. `fig_descriptor_scaling.pdf`  -- O(N) scaling & analytic Jacobian overhead (direct_labels)
   2. `fig_pullback_conditioning.pdf` -- raw vs scale-normalized Tikhonov conditioning
-  3. `fig_neb_comparison.pdf`      -- benchmark-style horizontal paired costs + visible failures
-  4. `fig_xtb_reactions.pdf`       -- GFN2-xTB paired cost & speedup chart (0 deg & 30 deg rot.)
+  3. `fig_neb_comparison.pdf`      -- per-run costs on the model surfaces (only with --paired)
+  4. `fig_xtb_reactions.pdf`       -- per-run GFN2-xTB costs (only with --paired)
   5. `fig_xtb_mep_structures.pdf`  -- force-informed Hermite NEB profiles via `plot_neb_profile`
   6. `fig_xtb_wbo_atlas.pdf`       -- vector GFN2-xTB Wiberg Bond Order atlas via `plot_bonding_atlas`
   7. `fig_gpridge_sparse_soap.pdf` -- gpridge sparse active-region SOAP scaling & sparsity
-  8. `fig_mlip_baker.pdf`          -- paired UMA-S-1.1 & Metatomic PET-MAD v1.5.0 Baker 6-reaction sweep
+  8. `fig_mlip_baker.pdf`          -- per-run UMA-S-1.1 & PET-MAD Baker costs (only with --paired)
+
+The chart comparisons behind 3, 4 and 8 are quantified by the hierarchical models in
+`scripts/stats/` (`fig_stats_small_neb.pdf`, `fig_stats_mlip_bands.pdf`). This script
+runs them at the end unless `--no-stats` is given or `Rscript` is not on PATH.
 """
 
 from __future__ import annotations
@@ -19,6 +23,8 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
+import subprocess
 from pathlib import Path
 
 import matplotlib
@@ -705,7 +711,7 @@ def write_macros(
         f"\\newcommand{{\\NebErrors}}{{{summary['neb_errors']}}}",
         f"\\newcommand{{\\XtbTotalRuns}}{{{summary['xtb_total_runs']}}}",
         f"\\newcommand{{\\XtbConvergedRuns}}{{{summary['xtb_converged_runs']}}}",
-        f"\\newcommand{{\\GpridgeMinSparsityPct}}{{{100.0 * summary['gpridge_min_sparsity_ratio']:.1f}}}",
+        f"\\newcommand{{\\GpridgeMinSparsityPct}}{{{int(1000.0 * summary['gpridge_min_sparsity_ratio']) / 10:.1f}}}",
     ]
     soap320 = scaling[
         (scaling["descriptor"] == "soap")
@@ -771,57 +777,97 @@ def write_macros(
         mlip_map = [
             ("UmaHcnCartCalls", "uma_01_hcn", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
             ("UmaHcnSoapCalls", "uma_01_hcn", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("UmaHcnAceCalls", "uma_01_hcn", "descriptor_cineb", "ace", "force_calls", "{:.0f}"),
+            ("UmaHcnMorseCalls", "uma_01_hcn", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
             ("UmaHcnRotCartCalls", "uma_01_hcn_rot30", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
             ("UmaHcnRotSoapCalls", "uma_01_hcn_rot30", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("UmaHcnRotAceCalls", "uma_01_hcn_rot30", "descriptor_cineb", "ace", "force_calls", "{:.0f}"),
+            ("UmaHcnRotMorseCalls", "uma_01_hcn_rot30", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
             ("UmaHcnBarrier", "uma_01_hcn", "descriptor_cineb", "soap", "barrier", "{:.3f}"),
             ("UmaHtwoCoCartCalls", "uma_03_h2co", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
+            ("UmaHtwoCoSoapCalls", "uma_03_h2co", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("UmaHtwoCoAceCalls", "uma_03_h2co", "descriptor_cineb", "ace", "force_calls", "{:.0f}"),
             ("UmaHtwoCoMorseCalls", "uma_03_h2co", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
             ("UmaHtwoCoRotCartCalls", "uma_03_h2co_rot30", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
-            ("UmaHtwoCoRotMorseCalls", "uma_03_h2co_rot30", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
             ("UmaHtwoCoRotSoapCalls", "uma_03_h2co_rot30", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
-            ("UmaHtwoCoBarrier", "uma_03_h2co", "descriptor_cineb", "morse_pair", "barrier", "{:.3f}"),
+            ("UmaHtwoCoRotAceCalls", "uma_03_h2co_rot30", "descriptor_cineb", "ace", "force_calls", "{:.0f}"),
+            ("UmaHtwoCoRotMorseCalls", "uma_03_h2co_rot30", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
+            ("UmaHtwoCoBarrier", "uma_03_h2co", "descriptor_cineb", "soap", "barrier", "{:.3f}"),
             ("UmaVinylCartCalls", "uma_14_vinyl_alcohol", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
             ("UmaVinylSoapCalls", "uma_14_vinyl_alcohol", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("UmaVinylAceCalls", "uma_14_vinyl_alcohol", "descriptor_cineb", "ace", "force_calls", "{:.0f}"),
+            ("UmaVinylMorseCalls", "uma_14_vinyl_alcohol", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
             ("UmaVinylRotCartCalls", "uma_14_vinyl_alcohol_rot30", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
             ("UmaVinylRotSoapCalls", "uma_14_vinyl_alcohol_rot30", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("UmaVinylRotAceCalls", "uma_14_vinyl_alcohol_rot30", "descriptor_cineb", "ace", "force_calls", "{:.0f}"),
+            ("UmaVinylRotMorseCalls", "uma_14_vinyl_alcohol_rot30", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
             ("UmaVinylBarrier", "uma_14_vinyl_alcohol", "descriptor_cineb", "soap", "barrier", "{:.3f}"),
             ("UmaHnccsCartCalls", "uma_19_hnccs", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
             ("UmaHnccsSoapCalls", "uma_19_hnccs", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("UmaHnccsAceCalls", "uma_19_hnccs", "descriptor_cineb", "ace", "force_calls", "{:.0f}"),
+            ("UmaHnccsMorseCalls", "uma_19_hnccs", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
             ("UmaHnccsBarrier", "uma_19_hnccs", "descriptor_cineb", "soap", "barrier", "{:.3f}"),
             ("UmaDaCartCalls", "uma_09_parentdielsalder", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
-            ("UmaDaAceCalls", "uma_09_parentdielsalder", "descriptor_cineb", "ace", "force_calls", "{:.0f}"),
             ("UmaDaSoapCalls", "uma_09_parentdielsalder", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("UmaDaAceCalls", "uma_09_parentdielsalder", "descriptor_cineb", "ace", "force_calls", "{:.0f}"),
+            ("UmaDaMorseCalls", "uma_09_parentdielsalder", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
             ("UmaDaBarrier", "uma_09_parentdielsalder", "descriptor_cineb", "soap", "barrier", "{:.3f}"),
             ("UmaClaisenCartCalls", "uma_17_claisen", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
             ("UmaClaisenCartBarrier", "uma_17_claisen", "cartesian_cineb", "none", "barrier", "{:.3f}"),
             ("UmaClaisenSoapCalls", "uma_17_claisen", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("UmaClaisenAceCalls", "uma_17_claisen", "descriptor_cineb", "ace", "force_calls", "{:.0f}"),
+            ("UmaClaisenMorseCalls", "uma_17_claisen", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
             ("UmaClaisenSoapBarrier", "uma_17_claisen", "descriptor_cineb", "soap", "barrier", "{:.3f}"),
             ("MetaHcnCartCalls", "metatomic_01_hcn", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
             ("MetaHcnSoapCalls", "metatomic_01_hcn", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("MetaHcnAceCalls", "metatomic_01_hcn", "descriptor_cineb", "ace", "force_calls", "{:.0f}"),
+            ("MetaHcnMorseCalls", "metatomic_01_hcn", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
             ("MetaHcnRotCartCalls", "metatomic_01_hcn_rot30", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
+            ("MetaHcnRotSoapCalls", "metatomic_01_hcn_rot30", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
             ("MetaHcnRotAceCalls", "metatomic_01_hcn_rot30", "descriptor_cineb", "ace", "force_calls", "{:.0f}"),
+            ("MetaHcnRotMorseCalls", "metatomic_01_hcn_rot30", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
             ("MetaHcnBarrier", "metatomic_01_hcn", "descriptor_cineb", "morse_pair", "barrier", "{:.3f}"),
             ("MetaHtwoCoCartCalls", "metatomic_03_h2co", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
+            ("MetaHtwoCoSoapCalls", "metatomic_03_h2co", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("MetaHtwoCoAceCalls", "metatomic_03_h2co", "descriptor_cineb", "ace", "force_calls", "{:.0f}"),
             ("MetaHtwoCoMorseCalls", "metatomic_03_h2co", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
             ("MetaHtwoCoRotCartCalls", "metatomic_03_h2co_rot30", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
+            ("MetaHtwoCoRotSoapCalls", "metatomic_03_h2co_rot30", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("MetaHtwoCoRotAceCalls", "metatomic_03_h2co_rot30", "descriptor_cineb", "ace", "force_calls", "{:.0f}"),
             ("MetaHtwoCoRotMorseCalls", "metatomic_03_h2co_rot30", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
             ("MetaHtwoCoBarrier", "metatomic_03_h2co", "descriptor_cineb", "morse_pair", "barrier", "{:.3f}"),
             ("MetaVinylCartCalls", "metatomic_14_vinyl_alcohol", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
             ("MetaVinylSoapCalls", "metatomic_14_vinyl_alcohol", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("MetaVinylAceCalls", "metatomic_14_vinyl_alcohol", "descriptor_cineb", "ace", "force_calls", "{:.0f}"),
+            ("MetaVinylMorseCalls", "metatomic_14_vinyl_alcohol", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
             ("MetaVinylRotCartCalls", "metatomic_14_vinyl_alcohol_rot30", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
             ("MetaVinylRotSoapCalls", "metatomic_14_vinyl_alcohol_rot30", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("MetaVinylRotAceCalls", "metatomic_14_vinyl_alcohol_rot30", "descriptor_cineb", "ace", "force_calls", "{:.0f}"),
+            ("MetaVinylRotMorseCalls", "metatomic_14_vinyl_alcohol_rot30", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
             ("MetaVinylBarrier", "metatomic_14_vinyl_alcohol", "descriptor_cineb", "soap", "barrier", "{:.3f}"),
             ("MetaHnccsCartCalls", "metatomic_19_hnccs", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
+            ("MetaHnccsSoapCalls", "metatomic_19_hnccs", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("MetaHnccsAceCalls", "metatomic_19_hnccs", "descriptor_cineb", "ace", "force_calls", "{:.0f}"),
             ("MetaHnccsMorseCalls", "metatomic_19_hnccs", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
             ("MetaHnccsBarrier", "metatomic_19_hnccs", "descriptor_cineb", "morse_pair", "barrier", "{:.3f}"),
             ("MetaDaCartCalls", "metatomic_09_parentdielsalder", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
             ("MetaDaSoapCalls", "metatomic_09_parentdielsalder", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("MetaDaAceCalls", "metatomic_09_parentdielsalder", "descriptor_cineb", "ace", "force_calls", "{:.0f}"),
+            ("MetaDaMorseCalls", "metatomic_09_parentdielsalder", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
             ("MetaDaBarrier", "metatomic_09_parentdielsalder", "descriptor_cineb", "soap", "barrier", "{:.3f}"),
             ("MetaClaisenCartCalls", "metatomic_17_claisen", "cartesian_cineb", "none", "force_calls", "{:.0f}"),
-            ("MetaClaisenMorseCalls", "metatomic_17_claisen", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
             ("MetaClaisenSoapCalls", "metatomic_17_claisen", "descriptor_cineb", "soap", "force_calls", "{:.0f}"),
+            ("MetaClaisenAceCalls", "metatomic_17_claisen", "descriptor_cineb", "ace", "force_calls", "{:.0f}"),
+            ("MetaClaisenMorseCalls", "metatomic_17_claisen", "descriptor_cineb", "morse_pair", "force_calls", "{:.0f}"),
             ("MetaClaisenBarrier", "metatomic_17_claisen", "descriptor_cineb", "soap", "barrier", "{:.3f}"),
         ]
+        for desc_k, dpref in [("soap", "MlipSoap"), ("ace", "MlipAce"), ("morse_pair", "MlipMorse")]:
+            dsub = riem_sub[riem_sub["descriptor"] == desc_k]
+            if not dsub.empty:
+                lines.append(f"\\newcommand{{\\{dpref}MedCalls}}{{{float(dsub['force_calls'].median()):.0f}}}")
+                lines.append(f"\\newcommand{{\\{dpref}TotCalls}}{{{int(dsub['force_calls'].sum())}}}")
+        lines.append(f"\\newcommand{{\\MlipCartMedCalls}}{{{float(cart_sub['force_calls'].median()):.0f}}}")
+        lines.append(f"\\newcommand{{\\MlipCartTotCalls}}{{{int(cart_sub['force_calls'].sum())}}}")
         for macro, sname, method, desc, col, fmt in mlip_map:
             v = _mlip_val(sname, method, desc, col)
             if v is not None:
@@ -835,8 +881,18 @@ def main() -> None:
     parser.add_argument("--results", type=Path, default=Path("results"))
     parser.add_argument(
         "--xtb",
-        default=os.environ.get("XTB_BIN", "/hpchome/rog32/opt/orca-6.1.0/otool_xtb"),
-        help="Path to xtb executable for Wiberg bond-order single points",
+        default=os.environ.get("XTB_BIN", "xtb"),
+        help="xtb executable (name on PATH or path) for Wiberg bond-order single points",
+    )
+    parser.add_argument(
+        "--paired",
+        action="store_true",
+        help="also draw the per-run cost charts (fig_neb_comparison, fig_xtb_reactions, fig_mlip_baker)",
+    )
+    parser.add_argument(
+        "--no-stats",
+        action="store_true",
+        help="skip the hierarchical models in scripts/stats (fig_stats_*.pdf, stats_macros.tex)",
     )
     args = parser.parse_args()
 
@@ -859,15 +915,29 @@ def main() -> None:
 
     plot_descriptor_scaling(scaling, fig_dir / "fig_descriptor_scaling.pdf")
     plot_pullback_conditioning(pullback, fig_dir / "fig_pullback_conditioning.pdf")
-    plot_neb_comparison(neb, fig_dir / "fig_neb_comparison.pdf")
-    plot_xtb_reactions(xtb, fig_dir / "fig_xtb_reactions.pdf")
+    if args.paired:
+        plot_neb_comparison(neb, fig_dir / "fig_neb_comparison.pdf")
+        plot_xtb_reactions(xtb, fig_dir / "fig_xtb_reactions.pdf")
     plot_xtb_mep_profiles(paths_dir, fig_dir / "fig_xtb_mep_structures.pdf")
     plot_xtb_wbo_atlas(paths_dir, wbo_cache, args.xtb, fig_dir / "fig_xtb_wbo_atlas.pdf")
     plot_gpridge_sparse_soap(gpr, fig_dir / "fig_gpridge_sparse_soap.pdf")
-    if mlip is not None:
+    if mlip is not None and args.paired:
         plot_mlip_baker(mlip, fig_dir / "fig_mlip_baker.pdf")
     write_macros(summary, scaling, xtb, mlip, paths_dir, args.results / "macros.tex")
-    print(f"Wrote 8 chemparseplot 1.16.0 vector PDFs + WBO atlas and macros to {args.results}")
+    print(f"Wrote chemparseplot vector PDFs + WBO atlas and macros to {args.results}")
+    if not args.no_stats:
+        run_stats(args.results)
+
+
+def run_stats(results: Path) -> None:
+    """Fit the brms models and draw fig_stats_*.pdf; refits only when data or formulas change."""
+    rscript = shutil.which("Rscript")
+    if rscript is None:
+        print("Rscript not on PATH; skipping scripts/stats (fig_stats_*.pdf keep their committed state)")
+        return
+    root = results.resolve().parent
+    runner = Path(__file__).resolve().parent / "stats" / "run_all.R"
+    subprocess.run([rscript, str(runner), str(root), os.environ.get("STATS_PARALLEL", "4")], check=True)
 
 
 if __name__ == "__main__":

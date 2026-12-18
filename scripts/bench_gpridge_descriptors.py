@@ -156,7 +156,7 @@ def run_one(
     out_con = paths_out / f"gpridge_{arm}_{label}.con"
 
     cmd = [
-        str(gprn_bin),
+        str(Path(gprn_bin).resolve()),
         "--reactant", str(reactant),
         "--product", str(product),
         "--potential", "uma",
@@ -200,7 +200,7 @@ def run_one(
         "--kernel-threads", "1",
         "--gp-report-level", "1",
         "--seed", "42",
-        "--write-con", str(out_con),
+        "--write-con", str(out_con.resolve()),
     ]
 
     if rgsaddle_so is not None and rgsaddle_so.is_file():
@@ -258,28 +258,31 @@ def run_one(
     home = Path.home()
     torch_lib = home / "Git/Github/OmniPotentRPC/rgpot/.pixi/envs/umaenginebld/lib/python3.14/site-packages/torch/lib"
     torch_lib_alt = home / ".micromamba/envs/cookbook-metatomic-plumed/lib/python3.12/site-packages/torch/lib"
-    extra_ld = [str(gprn_bin.parent)]
+    build_ld = [str(gprn_bin.parent)]
+    if (gprn_bin.parent / "schema").is_dir():
+        build_ld.append(str(gprn_bin.parent / "schema"))
     subproj_dir = gprn_bin.parent / "subprojects"
     readcon_core_so = None
     if subproj_dir.is_dir():
         for d in sorted(subproj_dir.iterdir()):
             if d.is_dir():
-                extra_ld.append(str(d))
+                build_ld.append(str(d))
                 if d.name.startswith("readcon-core") and (d / "libreadcon_core.so").is_file():
                     readcon_core_so = d / "libreadcon_core.so"
                 if (d / "CppCore").is_dir():
-                    extra_ld.append(str(d / "CppCore"))
-    extra_ld += [
+                    build_ld.append(str(d / "CppCore"))
+    fallback_ld = [
         str(home / ".pixi/envs/capnproto/lib"),
         str(home / ".micromamba/envs/cookbook-ml-mm/lib"),
     ]
-    if readcon_core_so is not None:
+    if readcon_core_so is not None and not env.get("LD_PRELOAD"):
         env["LD_PRELOAD"] = str(readcon_core_so)
     if torch_lib.is_dir():
-        extra_ld.append(str(torch_lib))
+        fallback_ld.append(str(torch_lib))
     if torch_lib_alt.is_dir():
-        extra_ld.append(str(torch_lib_alt))
-    env["LD_LIBRARY_PATH"] = ":".join(extra_ld + ([env["LD_LIBRARY_PATH"]] if env.get("LD_LIBRARY_PATH") else []))
+        fallback_ld.append(str(torch_lib_alt))
+    caller_ld = [env["LD_LIBRARY_PATH"]] if env.get("LD_LIBRARY_PATH") else []
+    env["LD_LIBRARY_PATH"] = ":".join(build_ld + caller_ld + fallback_ld)
     env["OMP_NUM_THREADS"] = str(threads)
     env["OPENBLAS_NUM_THREADS"] = "1"
     env["MKL_NUM_THREADS"] = "1"

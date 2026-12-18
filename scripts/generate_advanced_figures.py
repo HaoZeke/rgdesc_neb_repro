@@ -23,6 +23,11 @@ SI, slides, and A0 poster:
                                          Riemannian SOAP CI-NEB -> OCI-NEB -> GPRidge v1.1.1),
                                          OCI-NEB hand-off phase ledger, and `gpr_optim` sparse SOAP
                                          active-region Jacobian scaling.
+
+The per-reaction panels that used to sit beside the Dolan-More profiles in
+`fig_rgmin_relax.pdf` and `fig_tangent_ablation.pdf` are replaced by the
+hierarchical-model figures `fig_stats_rgmin.pdf` and `fig_stats_tangent.pdf`
+(`scripts/stats/`); the GPRidge arm comparison is in `fig_stats_gpridge.pdf`.
 """
 
 from __future__ import annotations
@@ -1012,11 +1017,12 @@ def plot_ocineb_gpridge_ladder(
 
 
 def plot_rgmin_relax(rgmin_df: pd.DataFrame, out_path: Path) -> None:
-    """Two-panel figure comparing rgmin PreconSpec::Descriptor & DescriptorManifold RLBFGS on UMA & PET-MAD."""
+    """Dolan-More profile of the rgmin solvers on UMA & PET-MAD; per-system effects are in fig_stats_rgmin."""
     solvers_meta = [
         ("lbfgs_soap_precon", "L-BFGS + SOAP precon", TEAL, "-", 2.1, "o"),
         ("lbfgs_morse_precon", "L-BFGS + MorsePair precon", AMBER, "-", 1.75, "s"),
-        ("rlbfgs_soap_manifold", "RLBFGS (DescriptorManifold)", COPPER, "-.", 1.95, "^"),
+        ("rlbfgs_soap_manifold", "RLBFGS (SOAP Manifold)", COPPER, "-.", 1.95, "^"),
+        ("rlbfgs_morse_manifold", "RLBFGS (Morse Manifold)", CORAL, "-.", 1.95, "P"),
         ("lbfgs_lindh", "L-BFGS + Lindh Hessian", INDIGO, ":", 1.65, "D"),
         ("rlbfgs_rigid", "RLBFGS (RigidQuotient)", "#6A4C93", "-.", 1.55, "v"),
         ("lbfgs_euclidean", "L-BFGS (Euclidean)", SLATE, "--", 1.65, "X"),
@@ -1041,9 +1047,7 @@ def plot_rgmin_relax(rgmin_df: pd.DataFrame, out_path: Path) -> None:
     upper = max(3.5, max(finite, default=2.0) * 1.15)
     xs = np.array(sorted({1.0, upper, *finite}))
 
-    fig, (ax_l, ax_r) = journal_figure(
-        NAT_COMP_SCI, "double", nrows=1, ncols=2, height=cm(7.8)
-    )
+    fig, ax_l = journal_figure(NAT_COMP_SCI, "single", nrows=1, ncols=1, height=cm(7.8))
 
     legend_handles = {}
     for mkey, mlabel, mcol, mls, mlw, mmark in solvers_meta:
@@ -1073,68 +1077,6 @@ def plot_rgmin_relax(rgmin_df: pd.DataFrame, out_path: Path) -> None:
     ax_l.set_title("Local minimization: Dolan–Moré profile (rgmin)")
     ax_l.grid(True, alpha=0.22, linewidth=0.4)
 
-    # Panel b: Paired per-system evaluation counts on UMA-S-1.1 (solid) & PET-MAD (hollow)
-    systems_order = [
-        ("01_hcn", "01 HCN (3)"),
-        ("03_h2co", r"03 $\mathrm{H_2CO}$ (4)"),
-        ("19_hnccs", "19 HNCCS (5)"),
-        ("14_vinyl_alcohol", "14 Vinyl alc. (7)"),
-        ("17_claisen", "17 Claisen (14)"),
-        ("09_parentdielsalder", "09 Diels–Alder (16)"),
-    ]
-    y_base = np.arange(len(systems_order))[::-1].astype(float)
-    offsets = np.linspace(0.24, -0.24, len(present))
-
-    max_eval_seen = 20.0
-    for idx, (skey, sprett) in enumerate(systems_order):
-        yi = y_base[idx]
-        if idx % 2 == 1:
-            ax_r.axhspan(yi - 0.45, yi + 0.45, color="#F3F5F4", zorder=0)
-        for j, (mkey, _ml, mcol, _mls, _mlw, mmark) in enumerate(solvers_meta):
-            if mkey not in present:
-                continue
-            yo = yi + offsets[j]
-            u_hit = rgmin_df[(rgmin_df["backend"] == "uma") & (rgmin_df["system"] == skey) & (rgmin_df["solver"] == mkey)]
-            m_hit = rgmin_df[(rgmin_df["backend"] == "metatomic") & (rgmin_df["system"] == skey) & (rgmin_df["solver"] == mkey)]
-            if not u_hit.empty:
-                ev = float(u_hit.iloc[0]["evals"])
-                conv = bool(u_hit.iloc[0]["converged"])
-                max_eval_seen = max(max_eval_seen, ev)
-                ax_r.scatter(
-                    [ev],
-                    [yo],
-                    color=mcol if conv else CORAL,
-                    marker=mmark if conv else "x",
-                    s=28,
-                    edgecolor="white" if conv else None,
-                    linewidth=0.45 if conv else 1.1,
-                    zorder=5 if "soap" in mkey else 3,
-                )
-            if not m_hit.empty:
-                ev = float(m_hit.iloc[0]["evals"])
-                conv = bool(m_hit.iloc[0]["converged"])
-                max_eval_seen = max(max_eval_seen, ev)
-                ax_r.scatter(
-                    [ev],
-                    [yo],
-                    facecolors="none",
-                    edgecolors=mcol if conv else CORAL,
-                    marker=mmark if conv else "x",
-                    s=30,
-                    linewidth=1.0,
-                    zorder=4,
-                )
-
-    ax_r.set_xscale("log")
-    ax_r.set_xlim(5.0, max_eval_seen * 1.35)
-    _plain_log_ticks(ax_r.xaxis, 5.0, max_eval_seen * 1.35)
-    ax_r.set_yticks(y_base)
-    ax_r.set_yticklabels([p for _, p in systems_order])
-    ax_r.set_ylim(-0.6, len(systems_order) - 0.4)
-    ax_r.set_xlabel("MLIP force evaluations (solid: UMA, hollow: PET-MAD)")
-    ax_r.set_title("Baker-6 local relaxation (fmax ≤ 0.02 eV/Å)")
-    ax_r.grid(axis="x", alpha=0.22, linewidth=0.4)
-
     fig.legend(
         handles=[legend_handles[m] for m in present],
         loc="outside upper center",
@@ -1144,13 +1086,12 @@ def plot_rgmin_relax(rgmin_df: pd.DataFrame, out_path: Path) -> None:
         columnspacing=1.0,
         handletextpad=0.4,
     )
-    label_panels([ax_l, ax_r], journal=NAT_COMP_SCI, fontweight="bold")
     save_figure(fig, out_path)
     plt.close(fig)
 
 
 def plot_tangent_ablation(ab_df: pd.DataFrame, out_path: Path) -> None:
-    """Two-panel ablation of modular descriptor-space tangents, springs, and DNEB in rgsaddle."""
+    """Dolan-More profile of the SOAP tangent and spring variants; per-variant effects are in fig_stats_tangent."""
     variants_meta = [
         ("improved_ew_high", "Improved + EW (High)", TEAL, "-", 2.1, "o"),
         ("spline_ew_high", "Spline + EW (High)", COPPER, "-.", 1.9, "^"),
@@ -1183,9 +1124,7 @@ def plot_tangent_ablation(ab_df: pd.DataFrame, out_path: Path) -> None:
     upper = max(3.5, max(finite, default=2.0) * 1.15)
     xs = np.array(sorted({1.0, upper, *finite}))
 
-    fig, (ax_l, ax_r) = journal_figure(
-        NAT_COMP_SCI, "double", nrows=1, ncols=2, height=cm(8.0)
-    )
+    fig, ax_l = journal_figure(NAT_COMP_SCI, "single", nrows=1, ncols=1, height=cm(8.0))
 
     legend_handles = {}
     for mkey, mlabel, mcol, mls, mlw, _mm in variants_meta:
@@ -1215,67 +1154,6 @@ def plot_tangent_ablation(ab_df: pd.DataFrame, out_path: Path) -> None:
     ax_l.set_title("SOAP tangent/spring modularity: Dolan–Moré")
     ax_l.grid(True, alpha=0.22, linewidth=0.4)
 
-    # Panel b: per-reaction force calls across the 8 MLIP cases
-    pretty_map = {
-        "uma_03_h2co": r"UMA $\mathrm{H_2CO}$",
-        "uma_03_h2co_rot30": r"UMA $\mathrm{H_2CO}$ (rot30)",
-        "uma_14_vinyl_alcohol": "UMA Vinyl alc.",
-        "uma_09_parentdielsalder": "UMA Diels–Alder",
-        "uma_17_claisen": "UMA Claisen",
-        "metatomic_03_h2co": r"PET-MAD $\mathrm{H_2CO}$",
-        "metatomic_09_parentdielsalder": "PET-MAD Diels–Alder",
-        "metatomic_17_claisen": "PET-MAD Claisen",
-    }
-    sys_order = [s for s in pretty_map if s in set(ab_df["system"])]
-    y_base = np.arange(len(sys_order))[::-1].astype(float)
-    offsets = np.linspace(0.24, -0.24, len(present))
-    max_calls = 200.0
-    for idx, sname in enumerate(sys_order):
-        yi = y_base[idx]
-        if idx % 2 == 1:
-            ax_r.axhspan(yi - 0.45, yi + 0.45, color="#F3F5F4", zorder=0)
-        for j, (mkey, _ml, mcol, _mls, _mlw, mmark) in enumerate(variants_meta):
-            if mkey not in present:
-                continue
-            hit = ab_df[(ab_df["system"] == sname) & (ab_df["variant"] == mkey)]
-            if hit.empty:
-                continue
-            r = hit.iloc[0]
-            fc = float(r["force_calls"])
-            ok = _is_ok(r)
-            max_calls = max(max_calls, fc)
-            if ok:
-                ax_r.scatter(
-                    [fc],
-                    [yi + offsets[j]],
-                    color=mcol,
-                    marker=mmark,
-                    s=28,
-                    edgecolor="white",
-                    linewidth=0.4,
-                    zorder=4 if mkey in ("improved_ew_high", "spline_ew_high") else 3,
-                )
-            else:
-                ax_r.scatter(
-                    [fc],
-                    [yi + offsets[j]],
-                    color=CORAL,
-                    marker="x",
-                    s=28,
-                    linewidth=1.1,
-                    zorder=5,
-                )
-
-    ax_r.set_xscale("log")
-    ax_r.set_xlim(90.0, max_calls * 1.25)
-    _plain_log_ticks(ax_r.xaxis, 90.0, max_calls * 1.25)
-    ax_r.set_yticks(y_base)
-    ax_r.set_yticklabels([pretty_map[s] for s in sys_order])
-    ax_r.set_ylim(-0.6, len(sys_order) - 0.4)
-    ax_r.set_xlabel("MLIP force evaluations (× = non-converged / spurious)")
-    ax_r.set_title("Per-reaction cost across tangent & spring rules")
-    ax_r.grid(axis="x", alpha=0.22, linewidth=0.4)
-
     fig.legend(
         handles=[legend_handles[m] for m in present],
         loc="outside upper center",
@@ -1285,7 +1163,6 @@ def plot_tangent_ablation(ab_df: pd.DataFrame, out_path: Path) -> None:
         columnspacing=1.0,
         handletextpad=0.4,
     )
-    label_panels([ax_l, ax_r], journal=NAT_COMP_SCI, fontweight="bold")
     save_figure(fig, out_path)
     plt.close(fig)
 
@@ -1451,6 +1328,7 @@ def append_ocineb_gpridge_macros(
             ("lbfgs_morse_precon", "RgminMorsePrecon"),
             ("rlbfgs_rigid", "RgminRigidRlbfgs"),
             ("rlbfgs_soap_manifold", "RgminSoapManifold"),
+            ("rlbfgs_morse_manifold", "RgminMorseManifold"),
         ]:
             sub = rgmin_df[rgmin_df["solver"] == solver_key]
             if not sub.empty:
@@ -1458,7 +1336,11 @@ def append_ocineb_gpridge_macros(
                 extra.append(f"\\newcommand{{\\{prefix}Total}}{{{len(sub)}}}")
                 conv_sub = sub[sub["converged"] == True]  # noqa: E712
                 med = float(conv_sub["evals"].median()) if not conv_sub.empty else float(sub["evals"].median())
-                extra.append(f"\\newcommand{{\\{prefix}MedEvals}}{{{med:.0f}}}")
+                med_str = f"{med:.1f}" if abs(med - round(med)) > 1e-6 else f"{round(med)}"
+                extra.append(f"\\newcommand{{\\{prefix}MedEvals}}{{{med_str}}}")
+                extra.append(f"\\newcommand{{\\{prefix}TotEvals}}{{{int(sub['evals'].sum())}}}")
+                if "wall_ms" in sub.columns:
+                    extra.append(f"\\newcommand{{\\{prefix}MedMs}}{{{float(sub['wall_ms'].median()):.1f}}}")
 
     if ab_df is not None and not ab_df.empty:
         for vkey, prefix in [
@@ -1497,10 +1379,11 @@ def append_ocineb_gpridge_macros(
 
     if gpr_desc_df is not None and not gpr_desc_df.empty:
         extra.append("% --- Paired GPRidge vs GPRidge + rgdesc SOAP (Baker-24, UMA-S-1.1) ---")
-        piv = gpr_desc_df.pivot(index="reaction", columns="arm", values="converged").fillna(False)
+        rcol = "reaction" if "reaction" in gpr_desc_df.columns else "label"
+        piv = gpr_desc_df.pivot(index=rcol, columns="arm", values="converged").fillna(False)
         both3 = piv[piv["vanilla_pair"] & piv["rgdesc_soap_resid"] & piv["rgdesc_soap_matern52"]].index
-        sub3 = gpr_desc_df[gpr_desc_df["reaction"].isin(both3)]
-        c_piv = sub3.pivot(index="reaction", columns="arm", values="oracle_calls")
+        sub3 = gpr_desc_df[gpr_desc_df[rcol].isin(both3)]
+        c_piv = sub3.pivot(index=rcol, columns="arm", values="oracle_calls")
         extra.append(f"\\newcommand{{\\GprDescConvCount}}{{{len(both3)}}}")
         extra.append(f"\\newcommand{{\\GprDescVanillaSum}}{{{int(c_piv['vanilla_pair'].sum())}}}")
         extra.append(f"\\newcommand{{\\GprDescVanillaMean}}{{{c_piv['vanilla_pair'].mean():.1f}}}")
@@ -1511,7 +1394,7 @@ def append_ocineb_gpridge_macros(
         hard = c_piv[c_piv["vanilla_pair"] >= 30]
         extra.append(f"\\newcommand{{\\GprDescHardVanillaSum}}{{{int(hard['vanilla_pair'].sum())}}}")
         extra.append(f"\\newcommand{{\\GprDescHardMaternSum}}{{{int(hard['rgdesc_soap_matern52'].sum())}}}")
-        full_piv = gpr_desc_df.pivot(index="reaction", columns="arm", values="oracle_calls")
+        full_piv = gpr_desc_df.pivot(index=rcol, columns="arm", values="oracle_calls")
         for rxn, arm, macro in [
             ("03_h2co", "vanilla_pair", "GprDescHtwoCoVan"),
             ("03_h2co", "rgdesc_soap_resid", "GprDescHtwoCoSe"),
@@ -1530,11 +1413,99 @@ def append_ocineb_gpridge_macros(
             ("10_tetrazine", "vanilla_pair", "GprDescTetrazineVan"),
             ("10_tetrazine", "rgdesc_soap_matern52", "GprDescTetrazineMatern"),
             ("17_claisen", "vanilla_pair", "GprDescClaisenVan"),
+            ("17_claisen", "rgdesc_soap_resid", "GprDescClaisenSe"),
+            ("17_claisen", "rgdesc_soap_matern52", "GprDescClaisenMatern"),
         ]:
-            if rxn in full_piv.index and arm in full_piv.columns:
+            if rxn in full_piv.index and arm in full_piv.columns and pd.notna(full_piv.loc[rxn, arm]):
                 extra.append(f"\\newcommand{{\\{macro}}}{{{int(full_piv.loc[rxn, arm])}}}")
+        if "wall_s" in sub3.columns:
+            w_piv = sub3.pivot(index=rcol, columns="arm", values="wall_s")
+            v_wall = float(w_piv["vanilla_pair"].sum())
+            se_wall = float(w_piv["rgdesc_soap_resid"].sum())
+            m_wall = float(w_piv["rgdesc_soap_matern52"].sum())
+            extra.append(f"\\newcommand{{\\GprDescVanillaWallS}}{{{v_wall:.1f}}}")
+            extra.append(f"\\newcommand{{\\GprDescSeWallS}}{{{se_wall:.1f}}}")
+            extra.append(f"\\newcommand{{\\GprDescMaternWallS}}{{{m_wall:.1f}}}")
+            extra.append(f"\\newcommand{{\\GprDescWallRatio}}{{{m_wall / max(v_wall, 1e-9):.2f}}}")
         if paths_dir is not None and paths_dir.exists():
             extra.append(f"\\newcommand{{\\GprDescTotalTraj}}{{{len(list(paths_dir.glob('*.con')))}}}")
+
+    # Spectral Bochner-Matern pullback kernel macros
+    spec_p = macros_path.parent / "csv" / "spectral_kernel_bench.csv"
+    if spec_p.exists():
+        sdf = pd.read_csv(spec_p)
+        extra.append("% --- Spectral Bochner-Matern pullback kernel macros ---")
+        spec_map = [
+            ("uma_17_claisen", "cart_matern52", "SpecClaisenCart"),
+            ("uma_17_claisen", "se_pullback_raw", "SpecClaisenSe"),
+            ("uma_17_claisen", "matern52_pullback_raw", "SpecClaisenRawMFive"),
+            ("uma_17_claisen", "matern52_spectral", "SpecClaisenMFive"),
+            ("uma_17_claisen", "matern72_spectral", "SpecClaisenMSeven"),
+            ("uma_09_parentdielsalder", "cart_matern52", "SpecDaCart"),
+            ("uma_09_parentdielsalder", "se_pullback_raw", "SpecDaSe"),
+            ("uma_09_parentdielsalder", "matern52_pullback_raw", "SpecDaRawMFive"),
+            ("uma_09_parentdielsalder", "matern52_spectral", "SpecDaMFive"),
+            ("uma_09_parentdielsalder", "matern72_spectral", "SpecDaMSeven"),
+        ]
+        for sys_name, var, pref in spec_map:
+            hit = sdf[(sdf["system"] == sys_name) & (sdf["variant"] == var)]
+            if not hit.empty:
+                row = hit.iloc[0]
+                extra.append(f"\\newcommand{{\\{pref}E}}{{{float(row['loo_e_mae_meV']):.1f}}}")
+                extra.append(f"\\newcommand{{\\{pref}F}}{{{float(row['loo_f_mae_eV_A']):.4f}}}")
+                extra.append(f"\\newcommand{{\\{pref}Rank}}{{{int(row['rank_eff'])}}}")
+                extra.append(f"\\newcommand{{\\{pref}Dim}}{{{int(row['total_dim'])}}}")
+
+    # Rigid endpoint rotation sweep (0..180 deg) macros
+    rot_p = macros_path.parent / "csv" / "rotation_invariance_sweep.csv"
+    if rot_p.exists():
+        rdf = pd.read_csv(rot_p)
+        if not rdf.empty:
+            extra.append("% --- Rigid endpoint rotation sweep (0..180 deg) macros ---")
+            for mkey, pref in [
+                ("cartesian_cineb", "RotSweepCart"),
+                ("cartesian_kabsch", "RotSweepKabsch"),
+                ("soap_oas", "RotSweepSoap"),
+                ("morse_oas", "RotSweepMorse"),
+            ]:
+                sub = rdf[rdf["method"] == mkey]
+                if not sub.empty:
+                    conv = sub[sub["converged"] == True]  # noqa: E712
+                    extra.append(f"\\newcommand{{\\{pref}Conv}}{{{len(conv)}}}")
+                    extra.append(f"\\newcommand{{\\{pref}Total}}{{{len(sub)}}}")
+                    if not conv.empty:
+                        extra.append(f"\\newcommand{{\\{pref}MedCalls}}{{{float(conv['force_calls'].median()):.0f}}}")
+                for sys_k, spref in [("uma_01_hcn", "Hcn"), ("uma_03_h2co", "HtwoCo")]:
+                    ssub = sub[sub["system"] == sys_k]
+                    if not ssub.empty:
+                        sconv = ssub[ssub["converged"] == True]  # noqa: E712
+                        extra.append(f"\\newcommand{{\\{pref}{spref}Conv}}{{{len(sconv)}}}")
+                        extra.append(f"\\newcommand{{\\{pref}{spref}Total}}{{{len(ssub)}}}")
+                        if not sconv.empty:
+                            extra.append(f"\\newcommand{{\\{pref}{spref}MinCalls}}{{{int(sconv['force_calls'].min())}}}")
+                            extra.append(f"\\newcommand{{\\{pref}{spref}MaxCalls}}{{{int(sconv['force_calls'].max())}}}")
+
+    # Claisen IRC connectivity audit macros
+    irc_p = macros_path.parent / "csv" / "claisen_irc_verify.csv"
+    if irc_p.exists():
+        idf = pd.read_csv(irc_p)
+        if not idf.empty:
+            extra.append("% --- Claisen IRC connectivity verification macros ---")
+            for src_key, pref in [
+                ("soap_oas_saddle", "ClaisenIrcSoap"),
+                ("ace_oas_saddle", "ClaisenIrcAce"),
+                ("morse_oas_saddle", "ClaisenIrcMorse"),
+                ("cartesian_saddle", "ClaisenIrcCart"),
+            ]:
+                hit = idf[idf["saddle_source"] == src_key]
+                if not hit.empty:
+                    r = hit.iloc[0]
+                    extra.append(f"\\newcommand{{\\{pref}Barrier}}{{{float(r['barrier_eV']):.3f}}}")
+                    extra.append(f"\\newcommand{{\\{pref}Lam}}{{{float(r['lambda0']):.3f}}}")
+                    extra.append(f"\\newcommand{{\\{pref}Nneg}}{{{int(r['n_neg_eig'])}}}")
+                    extra.append(f"\\newcommand{{\\{pref}CtwoOfive}}{{{float(r['c2_o5_ts']):.2f}}}")
+                    extra.append(f"\\newcommand{{\\{pref}CzeroCfour}}{{{float(r['c0_c4_ts']):.2f}}}")
+                    extra.append(f"\\newcommand{{\\{pref}Connects}}{{{'Yes' if bool(r['connects_reactant_product']) else 'No'}}}")
 
     macros_path.write_text(existing + "\n".join(extra) + "\n")
 
@@ -1542,6 +1513,7 @@ def append_ocineb_gpridge_macros(
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--results", type=Path, default=Path("results"))
+    parser.add_argument("--macros-only", action="store_true")
     args = parser.parse_args()
 
     apply_style(NAT_COMP_SCI)
@@ -1567,20 +1539,21 @@ def main() -> None:
     gpr_desc_p = csv_dir / "gpridge_descriptors_all_uma.csv"
     gpr_desc_df = pd.read_csv(gpr_desc_p) if gpr_desc_p.exists() else None
 
-    plot_benchmark_profiles(mlip, ocineb, gpridge, fig_dir / "fig_benchmark_profiles.pdf")
-    plot_mlip_claisen_strip(paths_dir, fig_dir / "fig_mlip_claisen_strip.pdf")
-    plot_claisen_landscape(paths_dir, csv_dir, fig_dir / "fig_claisen_landscape.pdf")
-    plot_mlip_bonding_atlas(paths_dir, fig_dir / "fig_mlip_bonding_atlas.pdf")
-    if gpridge is not None:
-        plot_ocineb_gpridge_ladder(
-            mlip, ocineb, gpridge, gpr_sparse, fig_dir / "fig_ocineb_gpridge_ladder.pdf"
-        )
-    if rgmin_df is not None and not rgmin_df.empty:
-        plot_rgmin_relax(rgmin_df, fig_dir / "fig_rgmin_relax.pdf")
-    if ab_df is not None and not ab_df.empty:
-        plot_tangent_ablation(ab_df, fig_dir / "fig_tangent_ablation.pdf")
-    if (syl_df is not None and not syl_df.empty) or (ms_df is not None and not ms_df.empty):
-        plot_multisaddle_akmc(syl_df, ms_df, fig_dir / "fig_multisaddle_akmc.pdf")
+    if not args.macros_only:
+        plot_benchmark_profiles(mlip, ocineb, gpridge, fig_dir / "fig_benchmark_profiles.pdf")
+        plot_mlip_claisen_strip(paths_dir, fig_dir / "fig_mlip_claisen_strip.pdf")
+        plot_claisen_landscape(paths_dir, csv_dir, fig_dir / "fig_claisen_landscape.pdf")
+        plot_mlip_bonding_atlas(paths_dir, fig_dir / "fig_mlip_bonding_atlas.pdf")
+        if gpridge is not None:
+            plot_ocineb_gpridge_ladder(
+                mlip, ocineb, gpridge, gpr_sparse, fig_dir / "fig_ocineb_gpridge_ladder.pdf"
+            )
+        if rgmin_df is not None and not rgmin_df.empty:
+            plot_rgmin_relax(rgmin_df, fig_dir / "fig_rgmin_relax.pdf")
+        if ab_df is not None and not ab_df.empty:
+            plot_tangent_ablation(ab_df, fig_dir / "fig_tangent_ablation.pdf")
+        if (syl_df is not None and not syl_df.empty) or (ms_df is not None and not ms_df.empty):
+            plot_multisaddle_akmc(syl_df, ms_df, fig_dir / "fig_multisaddle_akmc.pdf")
     append_ocineb_gpridge_macros(
         ocineb,
         gpridge,
@@ -1592,7 +1565,7 @@ def main() -> None:
         gpr_desc_df=gpr_desc_df,
         paths_dir=paths_dir,
     )
-    print(f"Wrote advanced chemparseplot 1.16.0 figures + updated macros in {args.results}")
+    print(f"Wrote advanced figures/macros in {args.results}")
 
 
 if __name__ == "__main__":

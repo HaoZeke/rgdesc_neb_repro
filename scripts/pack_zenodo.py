@@ -10,11 +10,15 @@ from __future__ import annotations
 import gzip
 import hashlib
 import io
+import re
 import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.0.1"
+# pixi.toml is the one place the release version is written.
+VERSION = re.search(
+    r'^version\s*=\s*"([^"]+)"', (ROOT / "pixi.toml").read_text(), re.MULTILINE
+).group(1)
 NAME = f"rgdesc-neb-repro-v{VERSION}"
 # 2026-01-01 00:00:00 UTC. Kept constant for reproducible archive bytes.
 STAMP = 1767225600
@@ -26,6 +30,7 @@ SKIP_PARTS = {
     "dist",
     "target",
     "slurm-logs",
+    "stage_logs",
     "wbo_cache",
 }
 SKIP_NAMES = {
@@ -46,6 +51,9 @@ def skipped(path: Path) -> bool:
     if any(part in SKIP_PARTS for part in path.parts):
         return True
     if path.name in SKIP_NAMES:
+        return True
+    # readcon-db index written beside each trajectory; rebuilt on demand.
+    if any(part.endswith(".con.corpus") for part in path.parts):
         return True
     if path.name.startswith(".") and path.name != ".zenodo.json":
         return True

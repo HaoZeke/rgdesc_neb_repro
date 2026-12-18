@@ -1,0 +1,52 @@
+dataset,level,stratum,n_runs,n_converged,n_success
+band,ACE,CI-NEB | PET-MAD,9,9,9
+band,ACE,CI-NEB | UMA-S-1.1,9,9,9
+band,ACE,OCI-NEB | PET-MAD,9,6,6
+band,ACE,OCI-NEB | UMA-S-1.1,9,8,8
+band,Cartesian,CI-NEB | PET-MAD,9,6,6
+band,Cartesian,CI-NEB | UMA-S-1.1,9,7,6
+band,Cartesian,OCI-NEB | PET-MAD,9,7,7
+band,Cartesian,OCI-NEB | UMA-S-1.1,9,7,7
+band,Morse-pair,CI-NEB | PET-MAD,9,9,9
+band,Morse-pair,CI-NEB | UMA-S-1.1,9,9,9
+band,Morse-pair,OCI-NEB | PET-MAD,9,6,6
+band,Morse-pair,OCI-NEB | UMA-S-1.1,9,9,8
+band,SOAP,CI-NEB | PET-MAD,9,9,9
+band,SOAP,CI-NEB | UMA-S-1.1,9,9,9
+band,SOAP,OCI-NEB | PET-MAD,9,7,7
+band,SOAP,OCI-NEB | UMA-S-1.1,9,8,8
+band,ACE,all,36,32,32
+band,Cartesian,all,36,27,26
+band,Morse-pair,all,36,33,32
+band,SOAP,all,36,33,33
+small,ACE,GFN2-xTB,2,2,2
+small,ACE,Model surfaces,5,3,3
+small,Cartesian,GFN2-xTB,5,4,4
+small,Cartesian,Model surfaces,6,3,3
+small,Morse-pair,GFN2-xTB,4,4,4
+small,Morse-pair,Model surfaces,5,4,4
+small,SOAP,GFN2-xTB,5,5,5
+small,SOAP,Model surfaces,8,8,8
+small,ACE,all,7,5,5
+small,Cartesian,all,11,7,7
+small,Morse-pair,all,9,8,8
+small,SOAP,all,13,13,13
+rgmin,Euclidean L-BFGS,all,12,12,12
+rgmin,Lindh-precon. L-BFGS,all,12,11,11
+rgmin,Morse-precon. L-BFGS,all,12,12,12
+rgmin,Riemannian Morse L-BFGS,all,12,12,12
+rgmin,Riemannian SOAP L-BFGS,all,12,12,12
+rgmin,Rigid-quotient RLBFGS,all,12,12,12
+rgmin,SOAP-precon. L-BFGS,all,12,12,12
+tangent,Bisector + EW-high,all,8,6,6
+tangent,Improved + DNEB,all,8,8,8
+tangent,Improved + EW-high,all,8,8,8
+tangent,Improved + EW-low,all,8,7,7
+tangent,Improved + uniform,all,8,7,7
+tangent,Spline + EW-high,all,8,3,3
+gpridge,Pairwise,all,24,24,24
+gpridge,SOAP residual (Matern-5/2),all,24,24,24
+gpridge,SOAP residual (SE),all,24,24,24
+rotation,Cartesian,all,14,7,7
+rotation,Morse-pair,all,14,11,11
+rotation,SOAP,all,14,12,11

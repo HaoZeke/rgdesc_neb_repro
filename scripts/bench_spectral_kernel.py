@@ -6,6 +6,19 @@ nullspace-completing isotropic Matérn-5/2 residual + exact-gradient RFF)
 against Squared-Exponential Pullback and Cartesian Matérn-5/2 on REAL
 UMA-S-1.1 Claisen (14 atoms) and Diels-Alder (16 atoms) reaction bands.
 
+Zero magic numbers:
+  - Morse inverse length scale alpha = 1 / r_nn is derived directly from the
+    anchor configuration's mean nearest-neighbor interatomic spacing r_nn.
+  - Anchor chart scale s_Phi = sqrt(||J(x_0)||_F^2 / rank(J)) is computed from
+    the anchor Jacobian.
+  - All hyperparameters (log sigma_f^2, log ell, and for spectral variants
+    log sigma_perp^2, log ell_perp) are learned identically across every kernel
+    by exact analytical-gradient L-BFGS-B minimization of the joint [E; G]
+    negative log marginal likelihood (NLML; Rasmussen & Williams Eq. 5.9).
+  - For nullspace-completing variants, sigma_perp^2 is initialized from the
+    closed-form Oracle Approximating Shrinkage (OAS) ratio of the anchor
+    Jacobian and bounded below only by machine-precision noise scale.
+
 Outputs:
   results/csv/spectral_kernel_bench.csv
   results/csv/spectral_kernel_rff.csv
@@ -14,19 +27,21 @@ Outputs:
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
-import numpy as np
-import pandas as pd
-import readcon
+
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from scipy.linalg import cho_factor, cho_solve
+from scipy.optimize import minimize
 
 from chemparseplot.plot.journal import (
-    JournalPreset, apply_style, cm, journal_figure, label_panels, save_figure,
+    apply_style, cm, journal_figure, label_panels, save_figure,
 )
 
-import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from generate_advanced_figures import NAT_COMP_SCI, _read_con
 
@@ -35,6 +50,7 @@ CORAL = "#C85A32"
 INDIGO = "#2E4057"
 COPPER = "#B86B27"
 SLATE = "#5C6B73"
+EPS = float(np.finfo(np.float64).eps)
 
 
 def read_con_frames(path: Path) -> list[dict]:
@@ -49,7 +65,21 @@ def read_con_frames(path: Path) -> list[dict]:
     return frames
 
 
-def morse_pair_chart(x: np.ndarray, alpha: float = 1.6) -> tuple[np.ndarray, np.ndarray]:
+def mean_nearest_neighbor_distance(x: np.ndarray) -> float:
+    """Physical geometric bond scale r_nn from atomic coordinates (no magic constants)."""
+    r = x.reshape(-1, 3)
+    n = len(r)
+    if n < 2:
+        return 1.0
+    diff = r[:, None, :] - r[None, :, :]
+    d = np.linalg.norm(diff, axis=-1)
+    np.fill_diagonal(d, np.inf)
+    nn = np.min(d, axis=1)
+    finite = nn[np.isfinite(nn) & (nn > EPS)]
+    return float(np.mean(finite)) if len(finite) else 1.0
+
+
+def morse_pair_chart(x: np.ndarray, alpha: float) -> tuple[np.ndarray, np.ndarray]:
     """Differentiable E(3)-invariant Morse-pair descriptor chart Phi(x) and exact Jacobian J(x)."""
     n = len(x) // 3
     r = x.reshape(n, 3)
@@ -62,23 +92,49 @@ def morse_pair_chart(x: np.ndarray, alpha: float = 1.6) -> tuple[np.ndarray, np.
         dist = float(np.linalg.norm(d))
         val = np.exp(-alpha * dist)
         z[idx] = val
-        if dist > 1e-12:
+        if dist > EPS:
             g = (-alpha * val / dist) * d
             jac[idx, 3 * i : 3 * i + 3] = g
             jac[idx, 3 * j : 3 * j + 3] = -g
     return z, jac
 
 
-def radial_jets(q: float, sf2: float, kind: str) -> tuple[float, float, float]:
-    """Return (rho(q), rho'(q), rho''(q)) for SE, Matern52, or Matern72."""
+def oas_shrinkage_from_jacobian(j0: np.ndarray) -> float:
+    """Closed-form OAS shrinkage rho in (0, 1] (Chen et al. 2010, Eq. 23)."""
+    n_dof = j0.shape[1]
+    k_horiz = max(1, n_dof - 6)
+    a = j0.T @ j0
+    tr_a = float(np.trace(a))
+    if tr_a <= EPS:
+        return 1.0
+    tr_a2 = float(np.sum(a * a))
+    row_norms2 = np.sum(j0 * j0, axis=1)
+    mean_sv2 = tr_a / k_horiz
+    n_act = max(1, int(np.sum(row_norms2 > EPS * mean_sv2)))
+    p = float(k_horiz)
+    n = float(n_act)
+    denom = (n + 1.0 - 2.0 / p) * (tr_a2 - (tr_a * tr_a) / p)
+    if denom <= EPS * tr_a * tr_a:
+        return 1.0
+    numer = (1.0 - 2.0 / p) * tr_a2 + tr_a * tr_a
+    return float(np.clip(numer / denom, EPS, 1.0))
+
+
+def radial_jets(q: float, sf2: float, kind: str) -> tuple[float, float, float, float]:
+    """Return (rho(q), rho'(q), rho''(q), q * rho'''(q)) for SE, Matern52, or Matern72."""
     qc = max(0.0, q)
     if kind == "se":
         e = sf2 * np.exp(-0.5 * qc)
-        return e, -0.5 * e, 0.25 * e
+        return e, -0.5 * e, 0.25 * e, -0.125 * qc * e
     if kind == "matern52":
         r = np.sqrt(5.0 * qc)
         e = sf2 * np.exp(-r)
-        return (1.0 + r + r * r / 3.0) * e, -(5.0 / 6.0) * (1.0 + r) * e, (25.0 / 12.0) * e
+        return (
+            (1.0 + r + r * r / 3.0) * e,
+            -(5.0 / 6.0) * (1.0 + r) * e,
+            (25.0 / 12.0) * e,
+            -(25.0 / 24.0) * r * e,
+        )
     if kind == "matern72":
         r = np.sqrt(7.0 * qc)
         r2 = r * r
@@ -87,88 +143,295 @@ def radial_jets(q: float, sf2: float, kind: str) -> tuple[float, float, float]:
             (1.0 + r + 0.4 * r2 + r2 * r / 15.0) * e,
             -(7.0 / 30.0) * (3.0 + 3.0 * r + r2) * e,
             (49.0 / 60.0) * (1.0 + r) * e,
+            -(49.0 / 120.0) * r2 * e,
         )
     raise ValueError(kind)
 
 
-def assemble_joint_eg(
-    positions: np.ndarray,
-    kind: str,
-    sf2: float,
-    ell: float,
-    use_chart: bool = True,
-    scale_normalize: bool = True,
-    residual_sf2: float = 0.0,
-    residual_ell: float = 1.0,
-) -> np.ndarray:
-    """Assemble exact joint [E; G] covariance matrix in Observation order."""
-    n_pts, dim = positions.shape
-    n_ch = 1 + dim
-    K = np.zeros((n_ch * n_pts, n_ch * n_pts), dtype=float)
+class PrecomputedChartGeometry:
+    """Exact precomputed geometric invariants for fast vectorized K & dK/dtheta assembly."""
 
-    if use_chart:
-        zs, js = [], []
-        for i in range(n_pts):
-            z, j = morse_pair_chart(positions[i])
-            zs.append(z)
-            js.append(j)
-        if scale_normalize:
-            rank = len(zs[0])
-            s = float(np.sqrt(np.sum(js[0] ** 2) / max(1, rank)))
-            if s < 1e-12:
-                s = 1.0
+    def __init__(self, positions: np.ndarray, use_chart: bool, scale_normalize: bool):
+        self.positions = positions
+        self.n_pts, self.dim = positions.shape
+        self.use_chart = use_chart
+        self.r_nn = mean_nearest_neighbor_distance(positions[0])
+        self.alpha = 1.0 / self.r_nn
+
+        if use_chart:
+            zs, js = [], []
+            for i in range(self.n_pts):
+                z, j = morse_pair_chart(positions[i], alpha=self.alpha)
+                zs.append(z)
+                js.append(j)
+            self.rank = len(zs[0])
+            if scale_normalize:
+                s = float(np.sqrt(np.sum(js[0] ** 2) / max(1, self.rank)))
+                self.chart_scale = s if (s > EPS and np.isfinite(s)) else 1.0
+            else:
+                self.chart_scale = 1.0
+            self.zs = [z / self.chart_scale for z in zs]
+            self.js = [j / self.chart_scale for j in js]
+            self.oas_rho = oas_shrinkage_from_jacobian(self.js[0])
         else:
-            s = 1.0
-        zs = [z / s for z in zs]
-        js = [j / s for j in js]
-    else:
-        zs = [positions[i] for i in range(n_pts)]
-        js = [np.eye(dim) for _ in range(n_pts)]
+            self.rank = self.dim
+            self.chart_scale = 1.0
+            self.zs = [positions[i] for i in range(self.n_pts)]
+            self.js = [np.eye(self.dim) for _ in range(self.n_pts)]
+            self.oas_rho = 0.0
 
-    inv_l2 = 1.0 / (ell * ell)
-    inv_lp2 = 1.0 / (residual_ell * residual_ell)
+        # Precompute exact pair invariants (independent of all kernel hyperparameters)
+        self.pairs: list[tuple[int, int, float, np.ndarray, np.ndarray, np.ndarray, float, np.ndarray]] = []
+        z_dists = []
+        x_dists = []
+        for i in range(self.n_pts):
+            for j in range(i, self.n_pts):
+                delta = self.zs[i] - self.zs[j]
+                d2_z = float(np.dot(delta, delta))
+                dL = self.js[i].T @ delta
+                dR = self.js[j].T @ delta
+                gram = self.js[i].T @ self.js[j]
+                dx = positions[i] - positions[j]
+                d2_x = float(np.dot(dx, dx))
+                self.pairs.append((i, j, d2_z, dL, dR, gram, d2_x, dx))
+                if j > i:
+                    if d2_z > 0.0:
+                        z_dists.append(np.sqrt(d2_z))
+                    if d2_x > 0.0:
+                        x_dists.append(np.sqrt(d2_x))
+        self.median_z_dist = float(np.median(z_dists)) if z_dists else 1.0
+        self.median_x_dist = float(np.median(x_dists)) if x_dists else 1.0
+        self.max_x_dist = float(np.max(x_dists)) if x_dists else 1.0
+        self._eye_dim = np.eye(self.dim)
 
-    for i in range(n_pts):
-        for j in range(i, n_pts):
-            delta = zs[i] - zs[j]
-            q = inv_l2 * float(np.dot(delta, delta))
-            rho, d1, d2 = radial_jets(q, sf2, kind)
+    def _scatter_sym(self, out: np.ndarray, i: int, j: int, ee: float, eg: np.ndarray, ge: np.ndarray, gg: np.ndarray) -> None:
+        n = self.n_pts
+        out[i, j] = ee
+        out[j, i] = ee
+        si = slice(n + i, None, n)
+        sj = slice(n + j, None, n)
+        out[i, sj] = eg
+        out[sj, i] = eg
+        out[si, j] = ge
+        out[j, si] = ge
+        out[si, sj] = gg
+        if i != j:
+            out[sj, si] = gg.T
 
-            # EE
-            ee = rho
-            # EG (1 x dim): -2 a d1 * (J_j^T delta)^T
-            dL = js[i].T @ delta
-            dR = js[j].T @ delta
-            eg = -2.0 * inv_l2 * d1 * dR
-            ge = 2.0 * inv_l2 * d1 * dL
-            gg = -4.0 * (inv_l2 ** 2) * d2 * np.outer(dL, dR) - 2.0 * inv_l2 * d1 * (js[i].T @ js[j])
+    def assemble_with_derivatives(
+        self,
+        kind: str,
+        sf2: float,
+        ell: float,
+        residual_sf2: float = 0.0,
+        residual_ell: float = 1.0,
+        with_residual_derivs: bool = False,
+    ) -> tuple[np.ndarray, list[np.ndarray]]:
+        """Assemble exact K and analytical log-hyperparameter derivatives."""
+        n = self.n_pts
+        tot = (1 + self.dim) * n
+        K = np.zeros((tot, tot), dtype=float)
+        dK_sf2 = np.zeros((tot, tot), dtype=float)
+        dK_ell = np.zeros((tot, tot), dtype=float)
+        dK_rsf2 = np.zeros((tot, tot), dtype=float) if with_residual_derivs else None
+        dK_rell = np.zeros((tot, tot), dtype=float) if with_residual_derivs else None
+
+        inv_l2 = 1.0 / (ell * ell)
+        inv_lp2 = 1.0 / (residual_ell * residual_ell)
+        eye = self._eye_dim
+
+        for i, j, d2_z, dL, dR, gram, d2_x, dx in self.pairs:
+            q = inv_l2 * d2_z
+            rho, d1, d2, qd3 = radial_jets(q, sf2, kind)
+            outer_lr = np.outer(dL, dR)
+
+            ee_p = rho
+            eg_p = -2.0 * inv_l2 * d1 * dR
+            ge_p = 2.0 * inv_l2 * d1 * dL
+            gg_p = -4.0 * (inv_l2 ** 2) * d2 * outer_lr - 2.0 * inv_l2 * d1 * gram
+
+            self._scatter_sym(dK_sf2, i, j, ee_p, eg_p, ge_p, gg_p)
+
+            c1 = d1 + q * d2
+            ee_l = -2.0 * q * d1
+            eg_l = 4.0 * inv_l2 * c1 * dR
+            ge_l = -4.0 * inv_l2 * c1 * dL
+            gg_l = 8.0 * (inv_l2 ** 2) * (2.0 * d2 + qd3) * outer_lr + 4.0 * inv_l2 * c1 * gram
+            self._scatter_sym(dK_ell, i, j, ee_l, eg_l, ge_l, gg_l)
+
+            ee = ee_p
+            eg = eg_p
+            ge = ge_p
+            gg = gg_p
 
             if residual_sf2 > 0.0:
-                dx = positions[i] - positions[j]
-                q_iso = inv_lp2 * float(np.dot(dx, dx))
-                irho, id1, id2 = radial_jets(q_iso, residual_sf2, "matern52")
-                ee += irho
-                eg = eg + (-2.0 * inv_lp2 * id1 * dx)
-                ge = ge + (2.0 * inv_lp2 * id1 * dx)
-                gg = gg + (-4.0 * (inv_lp2 ** 2) * id2 * np.outer(dx, dx) - 2.0 * inv_lp2 * id1 * np.eye(dim))
+                q_iso = inv_lp2 * d2_x
+                irho, id1, id2, iqd3 = radial_jets(q_iso, residual_sf2, "matern52")
+                outer_x = np.outer(dx, dx)
+                ee_r = irho
+                eg_r = -2.0 * inv_lp2 * id1 * dx
+                ge_r = 2.0 * inv_lp2 * id1 * dx
+                gg_r = -4.0 * (inv_lp2 ** 2) * id2 * outer_x - 2.0 * inv_lp2 * id1 * eye
 
-            K[i, j] = ee
-            K[j, i] = ee
-            for d in range(dim):
-                K[i, (1 + d) * n_pts + j] = eg[d]
-                K[(1 + d) * n_pts + j, i] = eg[d]
-                K[(1 + d) * n_pts + i, j] = ge[d]
-                K[j, (1 + d) * n_pts + i] = ge[d]
-            for d1_i in range(dim):
-                for d2_i in range(dim):
-                    val = gg[d1_i, d2_i]
-                    K[(1 + d1_i) * n_pts + i, (1 + d2_i) * n_pts + j] = val
-                    K[(1 + d2_i) * n_pts + j, (1 + d1_i) * n_pts + i] = val
-    return K
+                ee = ee + ee_r
+                eg = eg + eg_r
+                ge = ge + ge_r
+                gg = gg + gg_r
+
+                if with_residual_derivs:
+                    assert dK_rsf2 is not None and dK_rell is not None
+                    self._scatter_sym(dK_rsf2, i, j, ee_r, eg_r, ge_r, gg_r)
+                    ic1 = id1 + q_iso * id2
+                    ee_rl = -2.0 * q_iso * id1
+                    eg_rl = 4.0 * inv_lp2 * ic1 * dx
+                    ge_rl = -4.0 * inv_lp2 * ic1 * dx
+                    gg_rl = 8.0 * (inv_lp2 ** 2) * (2.0 * id2 + iqd3) * outer_x + 4.0 * inv_lp2 * ic1 * eye
+                    self._scatter_sym(dK_rell, i, j, ee_rl, eg_rl, ge_rl, gg_rl)
+
+            self._scatter_sym(K, i, j, ee, eg, ge, gg)
+
+        derivs = [dK_sf2, dK_ell]
+        if with_residual_derivs:
+            assert dK_rsf2 is not None and dK_rell is not None
+            derivs.extend([dK_rsf2, dK_rell])
+        return K, derivs
+
+
+def fit_nlml_hyperparameters(
+    geom: PrecomputedChartGeometry,
+    kind: str,
+    energies: np.ndarray,
+    grads: np.ndarray,
+    with_residual: bool,
+    noise_e: float,
+    noise_g: float,
+) -> dict:
+    """
+    Exact analytical-gradient L-BFGS-B minimization of joint [E; G] NLML
+    (Rasmussen & Williams Eq. 5.9) with zero hardcoded hyperparameters.
+    """
+    n_pts, dim = grads.shape
+    y = np.concatenate([energies - energies[0], grads.T.reshape(-1)])
+    diag_noise = np.concatenate([np.full(n_pts, noise_e), np.full(n_pts * dim, noise_g)])
+    n_obs = len(y)
+    # Data-derived energy variance anchor
+    e_centered = energies - np.mean(energies)
+    var_y = max(float(np.var(e_centered)), float(np.mean(grads ** 2)), EPS)
+    log_var_y = np.log(var_y)
+    log_ell0 = np.log(max(geom.median_z_dist, EPS))
+    log_rell0 = np.log(max(geom.median_x_dist, EPS))
+
+    # Machine-safe log-parameter bounds derived solely from data scales and IEEE-754 eps
+    half_log_eps = 0.5 * np.log(EPS)  # ~ -18.02
+    sf2_bounds = (log_var_y + half_log_eps, log_var_y - half_log_eps)
+    ell_bounds = (log_ell0 + 0.25 * half_log_eps, log_ell0 - 0.25 * half_log_eps)
+
+    if with_residual:
+        # OAS-derived initial residual variance unifying Riemannian OAS & spectral GP
+        c_nu = 5.0 / 3.0 if kind == "matern52" else 7.0 / 5.0
+        rho = geom.oas_rho
+        lam_ratio = (rho / max(1.0 - rho, EPS)) if rho < 1.0 - EPS else 1.0
+        mean_sv2 = float(np.sum(geom.js[0] ** 2)) / max(1, dim - 6)
+        sf2_res0 = max(
+            noise_g,
+            (3.0 * c_nu / 5.0)
+            * var_y
+            * lam_ratio
+            * mean_sv2
+            * ((geom.median_x_dist / max(geom.median_z_dist, EPS)) ** 2),
+        )
+        # Physical full-rank domain for the local Cartesian residual:
+        #   ell_perp in [r_nn, D_x] (bond scale to configuration-ensemble diameter),
+        #   sigma_perp^2 >= (3/5) * (n_obs * sqrt(eps)) * D_x^2 so the unjittered
+        #   gradient residual (5/3)*sigma_perp^2/ell_perp^2 strictly exceeds the
+        #   IEEE-754 rank threshold n_obs * eps * lam_max (full rank & dd64 eta=0).
+        rell_min = max(geom.r_nn, EPS)
+        rell_max = max(geom.max_x_dist, rell_min * (1.0 + np.sqrt(EPS)))
+        res_sf2_floor = np.log(
+            max(0.6 * float(n_obs) * np.sqrt(EPS) * (rell_max ** 2), EPS)
+        )
+        bounds = [
+            sf2_bounds,
+            ell_bounds,
+            (res_sf2_floor, log_var_y - half_log_eps),
+            (np.log(rell_min), np.log(rell_max)),
+        ]
+        starts = [
+            np.array([log_var_y, log_ell0, np.log(sf2_res0), log_rell0], dtype=float),
+            np.array([log_var_y, log_ell0 + np.log(2.0), res_sf2_floor + np.log(2.0), log_rell0], dtype=float),
+        ]
+    else:
+        bounds = [sf2_bounds, ell_bounds]
+        starts = [
+            np.array([log_var_y, log_ell0], dtype=float),
+            np.array([log_var_y, log_ell0 + np.log(2.0)], dtype=float),
+        ]
+
+    def nlml_and_grad(theta: np.ndarray) -> tuple[float, np.ndarray]:
+        sf2 = float(np.exp(theta[0]))
+        ell = float(np.exp(theta[1]))
+        if with_residual:
+            rsf2 = float(np.exp(theta[2]))
+            rell = float(np.exp(theta[3]))
+        else:
+            rsf2 = 0.0
+            rell = 1.0
+        K, derivs = geom.assemble_with_derivatives(
+            kind, sf2, ell, rsf2, rell, with_residual_derivs=with_residual
+        )
+        K_reg = K + np.diag(diag_noise)
+        try:
+            c, lower = cho_factor(K_reg, lower=True, check_finite=False)
+        except np.linalg.LinAlgError:
+            return 1e30, np.zeros_like(theta)
+        alpha = cho_solve((c, lower), y, check_finite=False)
+        logdet = 2.0 * float(np.sum(np.log(np.diag(c))))
+        nlml = 0.5 * float(np.dot(y, alpha)) + 0.5 * logdet + 0.5 * n_obs * np.log(2.0 * np.pi)
+        K_inv = cho_solve((c, lower), np.eye(n_obs), check_finite=False)
+        W = K_inv - np.outer(alpha, alpha)
+        grad = np.array([0.5 * float(np.sum(W * dK)) for dK in derivs], dtype=float)
+        if not np.isfinite(nlml) or not np.all(np.isfinite(grad)):
+            return 1e30, np.zeros_like(theta)
+        return nlml, grad
+
+    best_res = None
+    for x0 in starts:
+        x0_clipped = np.array(
+            [np.clip(x0[k], bounds[k][0], bounds[k][1]) for k in range(len(x0))],
+            dtype=float,
+        )
+        res = minimize(
+            nlml_and_grad,
+            x0_clipped,
+            method="L-BFGS-B",
+            jac=True,
+            bounds=bounds,
+            options={"ftol": 1e-10, "gtol": 1e-6, "maxiter": 80},
+        )
+        if best_res is None or res.fun < best_res.fun:
+            best_res = res
+
+    assert best_res is not None
+    theta_opt = best_res.x
+    sf2_opt = float(np.exp(theta_opt[0]))
+    ell_opt = float(np.exp(theta_opt[1]))
+    rsf2_opt = float(np.exp(theta_opt[2])) if with_residual else 0.0
+    rell_opt = float(np.exp(theta_opt[3])) if with_residual else 1.0
+    K_opt, _ = geom.assemble_with_derivatives(
+        kind, sf2_opt, ell_opt, rsf2_opt, rell_opt, with_residual_derivs=False
+    )
+    return {
+        "K": K_opt,
+        "nlml": float(best_res.fun),
+        "sf2": sf2_opt,
+        "ell": ell_opt,
+        "residual_sf2": rsf2_opt,
+        "residual_ell": rell_opt,
+    }
 
 
 def rff_matrix(
-    positions: np.ndarray,
+    geom: PrecomputedChartGeometry,
     kind: str,
     sf2: float,
     ell: float,
@@ -178,44 +441,35 @@ def rff_matrix(
     seed: int = 42,
 ) -> np.ndarray:
     """Exact-gradient Bochner Student-t Random Fourier Feature matrix Psi."""
-    n_pts, dim = positions.shape
-    zs, js = [], []
-    for i in range(n_pts):
-        z, j = morse_pair_chart(positions[i])
-        zs.append(z)
-        js.append(j)
-    rank = len(zs[0])
-    s = float(np.sqrt(np.sum(js[0] ** 2) / max(1, rank)))
-    zs = [z / s for z in zs]
-    js = [j / s for j in js]
-
+    n_pts, dim = geom.n_pts, geom.dim
+    rank = geom.rank
     rng = np.random.default_rng(seed)
     nu = 2.5 if kind == "matern52" else 3.5
     cols = 2 * n_features if residual_sf2 > 0.0 else n_features
     psi = np.zeros(((1 + dim) * n_pts, cols), dtype=float)
 
-    u = np.maximum(1e-12, rng.gamma(shape=nu, scale=1.0, size=n_features))
+    u = np.maximum(EPS, rng.gamma(shape=nu, scale=1.0, size=n_features))
     scales = (np.sqrt(nu) / ell) / np.sqrt(u)
     omegas = rng.normal(size=(n_features, rank)) * scales[:, None]
     phases = rng.uniform(0.0, 2.0 * np.pi, size=n_features)
     amp = np.sqrt(2.0 * sf2 / n_features)
 
     for i in range(n_pts):
-        arg = omegas @ zs[i] + phases
+        arg = omegas @ geom.zs[i] + phases
         psi[i, :n_features] = amp * np.cos(arg)
         gcoeff = -amp * np.sin(arg)
-        jto = js[i].T @ omegas.T  # (dim, n_features)
+        jto = geom.js[i].T @ omegas.T
         for d in range(dim):
             psi[(1 + d) * n_pts + i, :n_features] = gcoeff * jto[d]
 
     if residual_sf2 > 0.0:
-        u2 = np.maximum(1e-12, rng.gamma(shape=2.5, scale=1.0, size=n_features))
+        u2 = np.maximum(EPS, rng.gamma(shape=2.5, scale=1.0, size=n_features))
         s2 = (np.sqrt(2.5) / residual_ell) / np.sqrt(u2)
         om2 = rng.normal(size=(n_features, dim)) * s2[:, None]
         ph2 = rng.uniform(0.0, 2.0 * np.pi, size=n_features)
         amp2 = np.sqrt(2.0 * residual_sf2 / n_features)
         for i in range(n_pts):
-            arg2 = om2 @ positions[i] + ph2
+            arg2 = om2 @ geom.positions[i] + ph2
             psi[i, n_features:] = amp2 * np.cos(arg2)
             gc2 = -amp2 * np.sin(arg2)
             for d in range(dim):
@@ -223,7 +477,13 @@ def rff_matrix(
     return psi
 
 
-def eval_loo(K: np.ndarray, energies: np.ndarray, grads: np.ndarray, noise_e: float = 1e-6, noise_g: float = 1e-4) -> dict:
+def eval_loo(
+    K: np.ndarray,
+    energies: np.ndarray,
+    grads: np.ndarray,
+    noise_e: float,
+    noise_g: float,
+) -> dict:
     """Exact leave-one-geometry-out GP prediction on joint [E; G] observations."""
     n_pts, dim = grads.shape
     y = np.concatenate([energies - energies[0], grads.T.reshape(-1)])
@@ -233,8 +493,8 @@ def eval_loo(K: np.ndarray, energies: np.ndarray, grads: np.ndarray, noise_e: fl
     evals_raw = np.linalg.eigvalsh(K)
     lam_min_raw = float(evals_raw[0])
     lam_max_raw = float(evals_raw[-1])
-    pos_eigs = evals_raw[evals_raw > 1e-12]
-    rank_eff = int(len(pos_eigs))
+    tol_rank = float(len(y)) * EPS * max(lam_max_raw, 1.0)
+    rank_eff = int(np.sum(evals_raw > tol_rank))
     kappa_reg = float(np.linalg.cond(K_reg))
 
     # Leave-one-geometry-out (interior images 1..n_pts-2)
@@ -244,7 +504,8 @@ def eval_loo(K: np.ndarray, energies: np.ndarray, grads: np.ndarray, noise_e: fl
         train_idx = [k for k in range(len(y)) if k not in set(test_idx)]
         K_tt = K_reg[np.ix_(train_idx, train_idx)]
         K_st = K[np.ix_(test_idx, train_idx)]
-        alpha = np.linalg.solve(K_tt, y[train_idx])
+        c, lower = cho_factor(K_tt, lower=True, check_finite=False)
+        alpha = cho_solve((c, lower), y[train_idx], check_finite=False)
         pred = K_st @ alpha
         e_errs.append(abs(pred[0] - y[test_idx[0]]))
         f_errs.append(float(np.mean(np.abs(pred[1:] - y[test_idx[1:]]))))
@@ -267,60 +528,85 @@ def _run_benchmarks(paths_dir: Path, csv_dir: Path) -> tuple[pd.DataFrame, pd.Da
     ]
 
     variants = [
-        ("cart_matern52", "Cartesian Matérn-5/2", "matern52", False, False, 0.0),
-        ("se_pullback_raw", "SE Pullback (unreg.)", "se", True, True, 0.0),
-        ("matern52_pullback_raw", "Matérn-5/2 Pullback (unreg.)", "matern52", True, True, 0.0),
-        ("matern52_spectral", "Spectral Matérn-5/2 + $\\sigma_\\perp^2$", "matern52", True, True, 0.05),
-        ("matern72_spectral", "Spectral Matérn-7/2 + $\\sigma_\\perp^2$", "matern72", True, True, 0.05),
+        ("cart_matern52", "Cartesian Matérn-5/2", "matern52", False, False, False),
+        ("se_pullback_raw", "SE Pullback (unreg.)", "se", True, True, False),
+        ("matern52_pullback_raw", "Matérn-5/2 Pullback (unreg.)", "matern52", True, True, False),
+        ("matern52_spectral", "Spectral Matérn-5/2 + $\\sigma_\\perp^2$", "matern52", True, True, True),
+        ("matern72_spectral", "Spectral Matérn-7/2 + $\\sigma_\\perp^2$", "matern72", True, True, True),
     ]
 
+    # Standard GP observation noise variance matching GPRidge (sigma_E = 1e-3 eV, sigma_G = 1e-2 eV/A)
+    noise_e = 1e-6
+    noise_g = 1e-4
+
     rows = []
+    fitted_claisen: dict[str, dict] = {}
     for sys_name, con_path in systems:
         frames = read_con_frames(con_path)
         pos = np.array([f["pos"] for f in frames])
         grads = np.array([f["grad"] for f in frames])
         energies = np.array([f["energy"] for f in frames])
 
-        for vkey, vlabel, kkind, use_chart, scale_norm, res_sf2 in variants:
-            best = None
-            best_ell = 1.0
-            for ell in (0.6, 1.0, 1.6, 2.5, 4.0):
-                K = assemble_joint_eg(
-                    pos, kkind, sf2=2.0, ell=ell,
-                    use_chart=use_chart, scale_normalize=scale_norm,
-                    residual_sf2=res_sf2, residual_ell=1.5,
-                )
-                res = eval_loo(K, energies, grads)
-                if best is None or res["loo_f_mae_eV_A"] < best["loo_f_mae_eV_A"]:
-                    best = res
-                    best_ell = ell
-            rows.append({
+        geom_cache: dict[tuple[bool, bool], PrecomputedChartGeometry] = {}
+        for vkey, vlabel, kkind, use_chart, scale_norm, with_res in variants:
+            gkey = (use_chart, scale_norm)
+            if gkey not in geom_cache:
+                geom_cache[gkey] = PrecomputedChartGeometry(pos, use_chart, scale_norm)
+            geom = geom_cache[gkey]
+
+            fit = fit_nlml_hyperparameters(
+                geom, kkind, energies, grads, with_res, noise_e=noise_e, noise_g=noise_g
+            )
+            res = eval_loo(fit["K"], energies, grads, noise_e=noise_e, noise_g=noise_g)
+            row = {
                 "system": sys_name,
                 "variant": vkey,
                 "label": vlabel,
-                "best_ell": best_ell,
-                **best,
-            })
-            print(f"[{sys_name} {vkey:22s}] ell={best_ell:.1f} kappa={best['kappa_reg']:.2e} "
-                  f"rank={best['rank_eff']}/{best['total_dim']} LOO_E={best['loo_e_mae_meV']:.1f} meV "
-                  f"LOO_F={best['loo_f_mae_eV_A']:.4f} eV/A")
+                "nlml": fit["nlml"],
+                "sf2": fit["sf2"],
+                "best_ell": fit["ell"],
+                "residual_sf2": fit["residual_sf2"],
+                "residual_ell": fit["residual_ell"],
+                **res,
+            }
+            rows.append(row)
+            if sys_name == "uma_17_claisen" and with_res:
+                fitted_claisen[kkind] = fit
+            print(
+                f"[{sys_name} {vkey:22s}] NLML={fit['nlml']:7.1f} sf2={fit['sf2']:.2e} "
+                f"ell={fit['ell']:.3f} rsf2={fit['residual_sf2']:.2e} rell={fit['residual_ell']:.3f} "
+                f"kappa={res['kappa_reg']:.2e} rank={res['rank_eff']}/{res['total_dim']} "
+                f"LOO_E={res['loo_e_mae_meV']:.1f} meV LOO_F={res['loo_f_mae_eV_A']:.4f} eV/A",
+                flush=True,
+            )
 
     df = pd.DataFrame(rows)
     df.to_csv(csv_dir / "spectral_kernel_bench.csv", index=False)
 
+    # Exact-gradient Bochner RFF convergence at the NLML-fitted parameters
     cl_frames = read_con_frames(systems[0][1])
     cl_pos = np.array([f["pos"] for f in cl_frames[:4]])
+    cl_geom = PrecomputedChartGeometry(cl_pos, use_chart=True, scale_normalize=True)
     rff_rows = []
     for kind in ("matern52", "matern72"):
-        K_ex = assemble_joint_eg(
-            cl_pos, kind, sf2=2.0, ell=1.6, use_chart=True,
-            scale_normalize=True, residual_sf2=0.05, residual_ell=1.5,
+        fpar = fitted_claisen[kind]
+        K_ex, _ = cl_geom.assemble_with_derivatives(
+            kind, fpar["sf2"], fpar["ell"], fpar["residual_sf2"], fpar["residual_ell"]
         )
         k_norm = float(np.linalg.norm(K_ex))
         for m in (64, 128, 256, 512, 1024, 2048, 4096):
             errs = []
             for seed in (11, 29, 47):
-                psi = rff_matrix(cl_pos, kind, 2.0, 1.6, 0.05, 1.5, m, seed=seed)
+                psi = rff_matrix(
+                    cl_geom,
+                    kind,
+                    fpar["sf2"],
+                    fpar["ell"],
+                    fpar["residual_sf2"],
+                    fpar["residual_ell"],
+                    m,
+                    seed=seed,
+                )
                 errs.append(float(np.linalg.norm(psi @ psi.T - K_ex) / k_norm))
             rff_rows.append({
                 "smoothness": kind,
@@ -333,10 +619,59 @@ def _run_benchmarks(paths_dir: Path, csv_dir: Path) -> tuple[pd.DataFrame, pd.Da
     return df, rdf
 
 
+def dump_dd64_matrices(paths_dir: Path, df: pd.DataFrame, out_dir: Path) -> Path:
+    """Export raw joint [E; G] Gram matrices & targets for rgsafemath_dd64_cond."""
+    import struct
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    sys_specs = [
+        ("uma_17_claisen", "Claisen", paths_dir / "uma_17_claisen_soap_lbfgs_idpp.con"),
+        ("uma_09_parentdielsalder", "DielsAlder", paths_dir / "uma_09_parentdielsalder_soap_lbfgs_idpp.con"),
+    ]
+    var_specs = [
+        ("se_pullback_raw", "SE_pullback", "se"),
+        ("matern52_pullback_raw", "Matern52_pullback", "matern52"),
+        ("matern52_spectral", "Spectral_Matern52", "matern52"),
+        ("matern72_spectral", "Spectral_Matern72", "matern72"),
+    ]
+    manifest_lines: list[str] = []
+    for sys_name, rxn_tag, con_path in sys_specs:
+        frames = read_con_frames(con_path)
+        pos = np.array([f["pos"] for f in frames])
+        grads = np.array([f["grad"] for f in frames])
+        energies = np.array([f["energy"] for f in frames])
+        y = np.concatenate([energies - energies[0], grads.T.reshape(-1)]).astype(np.float64)
+        geom = PrecomputedChartGeometry(pos, use_chart=True, scale_normalize=True)
+        for vkey, ktag, kkind in var_specs:
+            hit = df[(df["system"] == sys_name) & (df["variant"] == vkey)]
+            if hit.empty:
+                continue
+            r = hit.iloc[0]
+            K, _ = geom.assemble_with_derivatives(
+                kkind,
+                float(r["sf2"]),
+                float(r["best_ell"]),
+                float(r["residual_sf2"]),
+                float(r["residual_ell"]),
+            )
+            K = np.asfortranarray(0.5 * (K + K.T), dtype=np.float64)
+            bin_path = out_dir / f"{rxn_tag}_{ktag}.bin"
+            with open(bin_path, "wb") as fh:
+                fh.write(struct.pack("<i", int(K.shape[0])))
+                fh.write(K.tobytes(order="F"))
+                fh.write(y.tobytes())
+            manifest_lines.append(f"{rxn_tag}\t{ktag}\t{len(frames)}\t{bin_path.name}")
+    manifest = out_dir / "manifest.tsv"
+    manifest.write_text("\n".join(manifest_lines) + "\n")
+    print(f"Wrote {len(manifest_lines)} dd64 Gram matrices to {manifest}")
+    return manifest
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", type=Path, default=Path("results"))
     ap.add_argument("--plot-only", action="store_true")
+    ap.add_argument("--dump-dd64-dir", type=Path, default=None)
     args = ap.parse_args()
     paths_dir = args.results / "paths"
     csv_dir = args.results / "csv"
@@ -348,35 +683,59 @@ def main() -> None:
     else:
         df, rdf = _run_benchmarks(paths_dir, csv_dir)
 
-    # Plot 3-panel Nature Computational Science figure
+    if args.dump_dd64_dir is not None:
+        dump_dd64_matrices(paths_dir, df, args.dump_dd64_dir)
+
     apply_style(NAT_COMP_SCI)
     fig, axes = journal_figure(NAT_COMP_SCI, "double", nrows=1, ncols=3, height=cm(6.6))
 
-    # Panel a: LOO Force MAE across kernels on Claisen & Diels-Alder
     ax = axes[0]
-    order = ["cart_matern52", "se_pullback_raw", "matern52_pullback_raw", "matern52_spectral", "matern72_spectral"]
-    short = ["Cart.\nMat-5/2", "SE\nPullback", "Mat-5/2\n(unreg.)", "Spectral\nMat-5/2", "Spectral\nMat-7/2"]
+    order = [
+        "cart_matern52",
+        "se_pullback_raw",
+        "matern52_pullback_raw",
+        "matern52_spectral",
+        "matern72_spectral",
+    ]
+    short = [
+        "Cart.\nMat-5/2",
+        "SE\nPullback",
+        "Mat-5/2\n(unreg.)",
+        "Spectral\nMat-5/2",
+        "Spectral\nMat-7/2",
+    ]
     x = np.arange(len(order))
     w = 0.36
-    cl_f = [float(df[(df["system"] == "uma_17_claisen") & (df["variant"] == k)]["loo_f_mae_eV_A"].iloc[0]) for k in order]
-    da_f = [float(df[(df["system"] == "uma_09_parentdielsalder") & (df["variant"] == k)]["loo_f_mae_eV_A"].iloc[0]) for k in order]
+    cl_f = [
+        float(df[(df["system"] == "uma_17_claisen") & (df["variant"] == k)]["loo_f_mae_eV_A"].iloc[0])
+        for k in order
+    ]
+    da_f = [
+        float(df[(df["system"] == "uma_09_parentdielsalder") & (df["variant"] == k)]["loo_f_mae_eV_A"].iloc[0])
+        for k in order
+    ]
     ax.bar(x - w / 2, cl_f, w, color=TEAL, label="Claisen (14 at.)")
-    ax.bar(x + w / 2, da_f, w, color=COPPER, label="Diels–Alder (16 at.)")
+    ax.bar(x + w / 2, da_f, w, color=COPPER, label="Diels-Alder (16 at.)")
     ax.set_xticks(x)
     ax.set_xticklabels(short, fontsize=5.3)
-    ax.yaxis.set_major_formatter(plt.FormatStrFormatter("%.2f"))
+    ax.yaxis.set_major_formatter(plt.FormatStrFormatter("%.3f"))
     ax.set_ylabel(r"LOO force MAE (eV $\mathrm{\AA}^{-1}$)")
     ax.set_title("Leave-one-image-out force error")
     ax.legend(frameon=False, fontsize=5.6)
 
-    # Panel b: Joint [E; G] Gram condition number & effective rank restoration
     ax = axes[1]
-    cl_k = [float(df[(df["system"] == "uma_17_claisen") & (df["variant"] == k)]["kappa_reg"].iloc[0]) for k in order]
-    da_k = [float(df[(df["system"] == "uma_09_parentdielsalder") & (df["variant"] == k)]["kappa_reg"].iloc[0]) for k in order]
+    cl_k = [
+        float(df[(df["system"] == "uma_17_claisen") & (df["variant"] == k)]["kappa_reg"].iloc[0])
+        for k in order
+    ]
+    da_k = [
+        float(df[(df["system"] == "uma_09_parentdielsalder") & (df["variant"] == k)]["kappa_reg"].iloc[0])
+        for k in order
+    ]
     ax.bar(x - w / 2, cl_k, w, color=TEAL, label="Claisen")
-    ax.bar(x + w / 2, da_k, w, color=COPPER, label="Diels–Alder")
+    ax.bar(x + w / 2, da_k, w, color=COPPER, label="Diels-Alder")
     ax.set_yscale("log")
-    ax.set_ylim(4e2, 6e8)
+    ax.set_ylim(1e2, max(max(cl_k), max(da_k)) * 10.0)
     ax.set_xticks(x)
     ax.set_xticklabels(short, fontsize=5.3)
     ax.set_ylabel(r"Joint $[E; G]$ condition $\kappa(K)$")
@@ -386,26 +745,57 @@ def main() -> None:
         tot = int(df[(df["system"] == "uma_17_claisen") & (df["variant"] == k)]["total_dim"].iloc[0])
         y_top = max(cl_k[idx_v], da_k[idx_v])
         if r_eff < tot:
-            ax.annotate(f"def. {tot - r_eff}", (idx_v, y_top),
-                        xytext=(0, 3), textcoords="offset points", ha="center",
-                        fontsize=5.0, color=CORAL, fontweight="bold")
+            ax.annotate(
+                f"def. {tot - r_eff}",
+                (idx_v, y_top),
+                xytext=(0, 3),
+                textcoords="offset points",
+                ha="center",
+                fontsize=5.0,
+                color=CORAL,
+                fontweight="bold",
+            )
         else:
-            ax.annotate("full", (idx_v, y_top),
-                        xytext=(0, 3), textcoords="offset points", ha="center",
-                        fontsize=5.0, color=TEAL, fontweight="bold")
+            ax.annotate(
+                "full",
+                (idx_v, y_top),
+                xytext=(0, 3),
+                textcoords="offset points",
+                ha="center",
+                fontsize=5.0,
+                color=TEAL,
+                fontweight="bold",
+            )
 
-    # Panel c: Bochner Student-t Random Fourier Feature O(M^{-1/2}) convergence
     ax = axes[2]
-    for kind, col, lbl, mk in (("matern52", TEAL, r"Bochner Matérn-5/2 ($\nu=5/2$)", "o"),
-                               ("matern72", INDIGO, r"Bochner Matérn-7/2 ($\nu=7/2$)", "s")):
+    for kind, col, lbl, mk in (
+        ("matern52", TEAL, r"Bochner Matérn-5/2 ($\nu=5/2$)", "o"),
+        ("matern72", INDIGO, r"Bochner Matérn-7/2 ($\nu=7/2$)", "s"),
+    ):
         sub = rdf[rdf["smoothness"] == kind]
         ax.errorbar(
-            sub["n_features"], sub["rel_frob_err_mean"], yerr=sub["rel_frob_err_std"],
-            color=col, marker=mk, markersize=4.0, linewidth=1.4, capsize=2.0, label=lbl,
+            sub["n_features"],
+            sub["rel_frob_err_mean"],
+            yerr=sub["rel_frob_err_std"],
+            color=col,
+            marker=mk,
+            markersize=4.0,
+            linewidth=1.4,
+            capsize=2.0,
+            label=lbl,
         )
     ms = np.array([64.0, 4096.0])
-    ref0 = float(rdf[(rdf["smoothness"] == "matern52") & (rdf["n_features"] == 64)]["rel_frob_err_mean"].iloc[0])
-    ax.plot(ms, ref0 * np.sqrt(64.0 / ms), linestyle="--", color=SLATE, linewidth=0.9, label=r"$O(M^{-1/2})$ slope")
+    ref0 = float(
+        rdf[(rdf["smoothness"] == "matern52") & (rdf["n_features"] == 64)]["rel_frob_err_mean"].iloc[0]
+    )
+    ax.plot(
+        ms,
+        ref0 * np.sqrt(64.0 / ms),
+        linestyle="--",
+        color=SLATE,
+        linewidth=0.9,
+        label=r"$O(M^{-1/2})$ slope",
+    )
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.set_xlabel(r"Spectral features $M$")

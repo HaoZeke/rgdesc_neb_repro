@@ -1,0 +1,74 @@
+# MLIP engines, models and the Baker-24 data the UMA and PET-MAD stages read.
+# Everything here is built or fetched by workflow/rules/mlip.smk from the
+# rgpot and gpridge revisions in config/pins.yaml; no path in this file is
+# specific to a site.
+
+mlip:
+  # rgpot pixi environments, solved by rgpot's own pixi.lock at the pinned
+  # revision. umaenginebld (torch 2.10, metatomic-torch 0.1.11, vesin 0.6,
+  # capnproto, xtb) builds libuma_engine.so and libmetatomic_engine.so and is
+  # the runtime the benchmarks load them into. umaexport (torch 2.13,
+  # fairchem-core 2.23) traces the UMA packages, as rgpot documents.
+  engine_env: umaenginebld
+  export_env: umaexport
+  # gpridge's petmad-assets environment (upet 0.2.1, metatomic-torch 0.1.11,
+  # torch 2.10) writes the PET-MAD TorchScript model.
+  petmad_env: petmad-assets
+  petmad:
+    model: pet-mad
+    size: s
+    version: 1.5.0
+
+  uma:
+    # fairchem pretrained name; the checkpoint comes from the Hugging Face
+    # repository fairchem pins for it (facebook/UMA, gated: a token in
+    # ~/.cache/huggingface/token is needed once, on the host that fetches).
+    model: uma-s-1p1
+    task: omol
+    # Static molecular graph: every pair within 0.4 * box is an edge and the
+    # MoLE mix of the reaction is folded into the weights, as the Baker-24
+    # packages of the GPRidge campaign were traced. Each package is traced at
+    # the reference saddle so the barrier top stays inside the traced graph.
+    molecular_box: 25.0
+    dtype: float32
+
+  # Baker-24 (Baker and Chan 1996, IRC endpoints) as vendored in gpridge's
+  # bench_data/baker at the pinned revision; charge and spin multiplicity per
+  # reaction as gprn receives them (scripts/bench_gpridge_descriptors.py).
+  baker:
+    01_hcn: [0, 1]
+    02_hcch: [0, 1]
+    03_h2co: [0, 1]
+    04_ch3o: [0, 2]
+    05_cyclopropyl: [0, 2]
+    06_bicyclobutane: [0, 1]
+    08_formyloxyethyl: [0, 2]
+    09_parentdielsalder: [0, 1]
+    10_tetrazine: [0, 1]
+    11_trans_butadiene: [0, 1]
+    12_ethane_h2_abstraction: [0, 1]
+    13_hf_abstraction: [0, 1]
+    14_vinyl_alcohol: [0, 1]
+    15_hocl: [0, 1]
+    16_h2po4_anion: [-1, 1]
+    17_claisen: [0, 1]
+    18_silylene_insertion: [0, 1]
+    19_hnccs: [0, 1]
+    20_hconh3_cation: [1, 1]
+    21_acrolein_rot: [0, 1]
+    22_hconhoh: [0, 1]
+    23_hcn_h2: [0, 1]
+    24_h2cnh: [0, 1]
+    25_hcnh2: [0, 1]
+  # The six reactions the bench MLIP stages run (bench/src/main.rs).
+  focal: [01_hcn, 03_h2co, 09_parentdielsalder, 14_vinyl_alcohol, 17_claisen, 19_hnccs]
+
+  # mlip_smoke: one Baker endpoint through each engine, against the eager
+  # model (FAIRChemCalculator for UMA, the metatomic ASE calculator for
+  # PET-MAD) stored in config/mlip_smoke_reference.json.
+  smoke:
+    label: 01_hcn
+    endpoint: reactant
+    # float32 package against the float32 eager model
+    energy_tol_eV: 1.0e-3
+    force_tol_eV_A: 5.0e-3

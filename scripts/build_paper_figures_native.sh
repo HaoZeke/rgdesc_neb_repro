@@ -11,6 +11,11 @@ fi
 export RGPYCRUMBS_NO_CITE=1
 export CHEMPARSEPLOT_NO_CITE=1
 
+# Per-system cost comparisons (paired Cartesian/descriptor panels for the model
+# surfaces, GFN2-xTB, the foundation-potential bands, the tangent ablation,
+# local relaxation and the GPRidge SOAP arms) are not drawn here: the paper
+# uses the hierarchical-model figures fig_stats_*.pdf written by the `stats`
+# rule (scripts/stats/run_all.R) into results/figures.
 OUT="${1:-results/figures_native}"
 DB="results/corpus/readcon.db"
 mkdir -p "$OUT" results/corpus
@@ -26,31 +31,6 @@ fi
 
 run_desc plt-scaling results/csv/descriptor_scaling.csv -o "$OUT/fig_descriptor_scaling.pdf"
 run_desc plt-conditioning results/csv/pullback_conditioning.csv -o "$OUT/fig_pullback_conditioning.pdf"
-
-run_desc plt-neb-costs results/csv/neb_comparison.csv -o "$OUT/fig_neb_comparison.pdf" \
-  --system "hcn=HCN → HNC (Morse)" \
-  --system "lj7_clean=LJ7 clean" \
-  --system "lj7_rot15=LJ7 rot 15°" \
-  --system "lj7_rot45=LJ7 rot 45°" \
-  --system "cu100_hop=Cu(100) hop (EMT)"
-
-run_desc plt-neb-costs results/csv/xtb_neb.csv -o "$OUT/fig_xtb_reactions.pdf" \
-  --system "xtb_hcn=HCN → HNC (xTB)" \
-  --system "xtb_hcn_rot30=HCN rot 30° (xTB)" \
-  --system "xtb_vinyl_alcohol=Vinyl alc. → acetald. (xTB)" \
-  --system "xtb_vinyl_alcohol_rot30=Vinyl alc. rot 30° (xTB)"
-
-run_desc plt-neb-costs results/csv/mlip_neb.csv -o "$OUT/fig_mlip_baker.pdf" \
-  --system "uma_01_hcn=HCN (UMA)" \
-  --system "uma_01_hcn_rot30=HCN rot 30° (UMA)" \
-  --system "uma_03_h2co=H2CO (UMA)" \
-  --system "uma_03_h2co_rot30=H2CO rot 30° (UMA)" \
-  --system "uma_09_parentdielsalder=Diels–Alder (UMA)" \
-  --system "uma_14_vinyl_alcohol=Vinyl alc. (UMA)" \
-  --system "uma_17_claisen=Claisen (UMA)" \
-  --system "uma_19_hnccs=HNCCS (UMA)" \
-  --system "metatomic_09_parentdielsalder=Diels–Alder (PET-MAD)" \
-  --system "metatomic_17_claisen=Claisen (PET-MAD)"
 
 run_desc plt-mep "$DB" -o "$OUT/fig_xtb_mep_structures.pdf" \
   --panel "xtb_hcn_soap_lbfgs_arc:xtb_hcn_cartesian_cineb_arc:HCN → HNC (GFN2-xTB)" \
@@ -76,16 +56,13 @@ run_desc plt-profiles \
   results/csv/mlip_ocineb.csv \
   -o "$OUT/fig_benchmark_profiles.pdf"
 
-run_desc plt-ablation results/csv/descriptor_tangent_ablation.csv -o "$OUT/fig_tangent_ablation.pdf"
 run_desc plt-sparse results/csv/gpridge_sparse_soap.csv -o "$OUT/fig_gpridge_sparse_soap.pdf"
 run_desc plt-ladder \
   results/csv/mlip_neb.csv \
   results/csv/mlip_ocineb.csv \
   results/csv/gpridge_baker_ref.csv \
   results/csv/gpridge_sparse_soap.csv \
-  --descriptors-csv results/csv/gpridge_descriptors_all_uma.csv \
   -o "$OUT/fig_ocineb_gpridge_ladder.pdf"
-run_desc plt-relax results/csv/rgmin_descriptor_relax.csv -o "$OUT/fig_rgmin_relax.pdf"
 run_desc plt-multisaddle \
   results/csv/multisaddle_lj7_akmc.csv \
   results/csv/sylvester_minmode_verify.csv \

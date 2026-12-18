@@ -7,9 +7,9 @@ description = "Reproducible benchmark harness for Riemannian descriptor-space NE
 
 [dependencies]
 rgsaddle = { version = "1.1.1", features = ["descriptor", "readcon"] }
-rgdesc-core = "0.1.1"
-rgdesc-conf = "0.1.1"
-rgmin = { version = "1.1.2", features = ["descriptor"] }
+rgdesc-core = "0.2.0"
+rgdesc-conf = "0.2.0"
+rgmin = { version = "1.4.0", features = ["descriptor"] }
 rgpot-pair = "=3.8.0"
 rgsafemath-core = { git = "https://github.com/OmniPotentRPC/rgsafemath", tag = "v0.2.0" }
 linkcell = { version = "=0.4.2", default-features = false }
@@ -20,7 +20,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [patch.crates-io]
-rgdesc-core = { path = "../../../OmniPotentRPC/rgdesc/crates/rgdesc-core" }
-rgdesc-conf = { path = "../../../OmniPotentRPC/rgdesc/crates/rgdesc-conf" }
-rgsaddle = { path = "../../../OmniPotentRPC/rgsaddle" }
-rgmin = { path = "../../../OmniPotentRPC/rgmin" }
+rgdesc-core = { path = "../upstream/rgdesc/crates/rgdesc-core" }
+rgdesc-conf = { path = "../upstream/rgdesc/crates/rgdesc-conf" }
+rgsaddle = { path = "../upstream/rgsaddle" }
+rgmin = { path = "../upstream/rgmin" }

@@ -1,0 +1,14 @@
+{
+ "command": "rgpycrumbs descriptor plt-landscape results/corpus/readcon.db -o results/figures/fig_claisen_landscape.pdf --panel uma_17_claisen_soap_lbfgs_idpp:uma_17_claisen_cartesian_cineb_idpp:uma_17_claisen_riemannian_soap_ocineb_idpp:Claisen [3,3] (UMA-S-1.1) --panel uma_09_parentdielsalder_soap_lbfgs_idpp:uma_09_parentdielsalder_cartesian_cineb_idpp:uma_09_parentdielsalder_riemannian_soap_ocineb_idpp:Diels\u2013Alder [4+2] (UMA-S-1.1)",
+ "inputs": {},
+ "output": {
+  "file": "fig_claisen_landscape.pdf",
+  "sha256": "57717f6433608b9290b73114bdc77646e6518984553f7bd6336d1a829ea87021"
+ },
+ "tools": {
+  "chemparseplot": "1.17.2",
+  "matplotlib": "3.11.2",
+  "numpy": "2.5.5",
+  "rgpycrumbs": "1.17.2.dev1+g47359e1c3"
+ }
+}
