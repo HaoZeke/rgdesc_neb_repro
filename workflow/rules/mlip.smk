@@ -229,8 +229,9 @@ rule build_mlip_engines:
           meson compile -C build-engines -j {threads} uma_engine metatomic_engine
           echo "rgpot $(git rev-parse HEAD) torch $(python -c "import torch; print(torch.__version__)")"
         ' > ../../{log} 2>&1
+        cd ../..
         ls -l {output.uma} {output.mta}
-        grep -E "Maximum resident|Elapsed|^rgpot " ../../{log}
+        grep -E "Maximum resident|Elapsed|^rgpot " {log}
         """
 
 
