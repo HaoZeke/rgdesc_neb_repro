@@ -368,7 +368,8 @@ rule dd64:
         TOOLCHAIN,
         manifest=f"{WORK}/dd64/manifest.tsv",
         rgsafemath=f"{UP}/rgsafemath/.pinned",
-        gpridge=f"{UP}/gpridge/build/gprn",
+        # Only GPRidge's pinned Eigen subproject is compiled against, not gprn.
+        gpridge=f"{UP}/gpridge/.pinned",
         src="bench/dd64/rgsafemath_dd64_cond.cpp",
     output:
         "results/csv/rgsafemath_conditioning.csv",
@@ -379,6 +380,7 @@ rule dd64:
     shell:
         """
         {params.toolchain}
+        (cd {UP}/gpridge && meson subprojects download eigen >/dev/null)
         EIGEN=$(ls -d {UP}/gpridge/subprojects/eigen-3.4.0)
         ${{CXX:-g++}} -O3 -std=c++20 -ffp-contract=off -I{UP}/rgsafemath/include -I"$EIGEN" {input.src} -o {WORK}/dd64/rgsafemath_dd64_cond
         (cd {WORK}/dd64 && ./rgsafemath_dd64_cond manifest.tsv ../../{output})

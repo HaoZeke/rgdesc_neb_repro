@@ -94,6 +94,21 @@ def mlip_macros(csv_dir: Path) -> list[str]:
     uma_cert = [r for r in cert if r["system"].startswith("uma_")]
     out.append(macro("MlipUmaRiemCertified", str(len(uma_cert))))
     out.append(macro("MlipUmaRiemAll", str(len(uma_riem))))
+    # Count Cartesian runs converging to the concerted/reference saddle (within 0.05 eV of Riemannian median).
+    cart_rows = [r for r in data if r["method"] == "cartesian_cineb"]
+    riem_by_sys: dict[str, list[float]] = {}
+    for r in cert:
+        riem_by_sys.setdefault(r["system"], []).append(float(r["barrier"]))
+    cart_concerted = 0
+    for r in cart_rows:
+        if not (truthy(r["converged"]) and r["saddle_index"] == "1"):
+            continue
+        refs = sorted(riem_by_sys.get(r["system"], []))
+        if refs:
+            ref_b = refs[len(refs) // 2]
+            if abs(float(r["barrier"]) - ref_b) <= 0.05:
+                cart_concerted += 1
+    out.append(macro("MlipCartConcertedConv", str(cart_concerted)))
     # Curvature range of the certified concerted Claisen TS across the three charts.
     for key, system in [
         ("UmaClaisen", "uma_17_claisen"),
