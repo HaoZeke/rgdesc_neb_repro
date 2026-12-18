@@ -737,12 +737,17 @@ def sylvester_macros(csv_dir: Path) -> list[str]:
             raise SystemExit(f"no sylvester_minmode_verify row for {system}")
         r = data[system]
         ratio = float(r["cond_ratio"])
+        hvp_e = int(r["hvp_eucl"])
+        hvp_r = int(r["hvp_riem"])
         out.append(macro(f"Syl{key}KEucl", f"{float(r['kappa_pos_eucl']):.2f}"))
         out.append(macro(f"Syl{key}KRiem", f"{float(r['kappa_pos_riem']):.2f}"))
         out.append(macro(f"Syl{key}Ratio", f"{ratio:.2f}"))
         out.append(
             macro(f"Syl{key}RatioCell", bold_text(f"{ratio:.2f}$\\times$", ratio > 1.0))
         )
+        out.append(macro(f"Syl{key}HvpEucl", str(hvp_e)))
+        out.append(macro(f"Syl{key}HvpRiem", str(hvp_r)))
+        out.append(macro(f"Syl{key}HvpRatio", f"{hvp_r / hvp_e:.1f}"))
         if ratio > 1.0:
             compress.append(ratio)
     out.append(macro("SylRatioMin", f"{min(compress):.1f}"))
@@ -856,6 +861,36 @@ def xtb_macros(csv_dir: Path) -> list[str]:
         first("xtb_vinyl_alcohol_rot30", "descriptor_cineb", "soap")["force_calls"]
     )
     out.append(macro("XtbVinylRotSoapCutRatio", f"{vin_cart / vin_soap:.2f}"))
+    # Kabsch-aligned failed counts and IDPP/table totals (eliminates raw literals in edtab:xtb)
+    out.append(
+        macro(
+            "XtbHcnRotKabschCalls",
+            first("xtb_hcn_rot30", "cartesian_kabsch", "none")["force_calls"],
+        )
+    )
+    out.append(
+        macro(
+            "XtbVinylRotKabschCalls",
+            first("xtb_vinyl_alcohol_rot30", "cartesian_kabsch", "none")["force_calls"],
+        )
+    )
+    idpp_cart = next(
+        r
+        for r in data
+        if (r["system"], r["method"], r["init_kind"])
+        == ("xtb_vinyl_alcohol", "cartesian_cineb", "idpp")
+    )
+    idpp_soap = next(
+        r
+        for r in data
+        if (r["system"], r["method"], r["init_kind"])
+        == ("xtb_vinyl_alcohol", "descriptor_cineb", "idpp")
+    )
+    out.append(macro("XtbVinylIdppCartCalls", idpp_cart["force_calls"]))
+    out.append(macro("XtbVinylIdppSoapCalls", idpp_soap["force_calls"]))
+    conv_all = sum(truthy(r["converged"]) for r in data)
+    out.append(macro("XtbTotalConvCount", str(conv_all)))
+    out.append(macro("XtbTotalRunCount", str(len(data))))
     # Barriers on the SOAP paths drawn in the xTB MEP figure (two decimals).
     for stem, system in [("Hcn", "xtb_hcn"), ("Vinyl", "xtb_vinyl_alcohol")]:
         r = first(system, "descriptor_cineb", "soap")
@@ -868,6 +903,7 @@ def multisaddle_macros(csv_dir: Path) -> list[str]:
     data = rows(csv_dir / "multisaddle_lj7_akmc.csv")
     stems = {
         "cartesian_random": "Cart",
+        "cartesian_deflated": "CartDefl",
         "riemannian_g_inv": "Riem",
         "riemannian_deflated": "Defl",
     }
@@ -875,6 +911,8 @@ def multisaddle_macros(csv_dir: Path) -> list[str]:
     totals = {}
     for policy, stem in stems.items():
         runs = [r for r in data if r["policy"] == policy]
+        if not runs:
+            continue
         hits = sum(truthy(r["is_index1"]) for r in runs)
         calls = sum(int(r["force_calls"]) for r in runs)
         unique = max(int(r["cum_unique_mechanisms"]) for r in runs)
@@ -883,6 +921,9 @@ def multisaddle_macros(csv_dir: Path) -> list[str]:
         out.append(macro(f"Ms{stem}CallsPerUnique", f"{calls / unique:,.0f}"))
     cut = 100.0 * (totals["Cart"] - totals["Defl"]) / totals["Cart"]
     out.append(macro("MsDeflCallsCutPct", f"{cut:.1f}"))
+    if "CartDefl" in totals:
+        cd_cut = 100.0 * (totals["Cart"] - totals["CartDefl"]) / totals["Cart"]
+        out.append(macro("MsCartDeflCallsCutPct", f"{cd_cut:.1f}"))
     return out
 
 
@@ -1147,6 +1188,33 @@ def gpridge_macros(csv_dir: Path) -> list[str]:
                 f"GprClaisen{stem}Converged", "Yes" if truthy(r["converged"]) else "No"
             )
         )
+    # Climbing-image force verification from archived .con trajectories
+    # (gprn runs with --converged-force 0.0514221 eV/A = 0.001 Ha/Bohr and
+    # --climbing-image-converged-only true; CSV max_force_eV_A records the
+    # full-band maximum across non-climbing intermediate images).
+    tol_ev_a = 0.0514221
+    repo_root = csv_dir.parent.parent
+    ci_fmax_vals: list[float] = []
+    for r in rows(path):
+        cp = repo_root / r["con_path"]
+        if not cp.exists():
+            continue
+        metas = [json.loads(ln) for ln in cp.read_text().splitlines() if ln.lstrip().startswith("{")]
+        if not metas:
+            continue
+        ci_idx = metas[0].get("neb_summary", {}).get("max_energy_image")
+        if ci_idx is not None and 0 <= ci_idx < len(metas) and "fmax" in metas[ci_idx]:
+            ci_fmax_vals.append(float(metas[ci_idx]["fmax"]))
+    if ci_fmax_vals:
+        out.append(macro("GprForceTol", f"{tol_ev_a:.4f}"))
+        out.append(macro("GprCiFmaxMax", f"{max(ci_fmax_vals):.4f}"))
+        out.append(
+            macro(
+                "GprCiWithinTolCount",
+                str(sum(v <= tol_ev_a for v in ci_fmax_vals)),
+            )
+        )
+        out.append(macro("GprCiTotalCount", str(len(ci_fmax_vals))))
     return out
 
 
@@ -1155,6 +1223,7 @@ SPEC_VARIANTS = [
     ("Cart", "cart_matern52"),
     ("Se", "se_pullback_raw"),
     ("RawMFive", "matern52_pullback_raw"),
+    ("RawMSeven", "matern72_pullback_raw"),
     ("MFive", "matern52_spectral"),
     ("MSeven", "matern72_spectral"),
 ]
@@ -1227,6 +1296,13 @@ def spectral_macros(csv_dir: Path) -> list[str]:
             out.append(macro(f"{pre}Dim", str(dim)))
             out.append(macro(f"{pre}Ell", f"{float(r['best_ell']):.3f}"))
             out.append(macro(f"{pre}Kappa", sci(kappa)))
+            if "kappa_raw" in r and r["kappa_raw"]:
+                kraw = float(r["kappa_raw"])
+                kraw_txt = "\\infty" if math.isinf(kraw) else sci(kraw)
+                out.append(macro(f"{pre}KappaRaw", kraw_txt))
+                out.append(macro(f"{pre}KappaRawCell", f"${kraw_txt}$"))
+            if "nlml" in r and r["nlml"]:
+                out.append(macro(f"{pre}Nlml", f"{float(r['nlml']):.2f}"))
             out.append(
                 macro(
                     f"{pre}RankCell",
@@ -1312,6 +1388,7 @@ def dd64_macros(csv_dir: Path) -> list[str]:
     kernels = {
         "SE_pullback": "Se",
         "Matern52_pullback": "RawMFive",
+        "Matern72_pullback": "RawMSeven",
         "Spectral_Matern52": "MFive",
         "Spectral_Matern72": "MSeven",
     }
