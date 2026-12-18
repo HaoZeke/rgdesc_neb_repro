@@ -50,13 +50,22 @@ def pixi_bin():
 
 
 def toolchain():
-    """Shell line that puts the site's compilers, Rust and capnp on PATH."""
-    return config.get("toolchain", ":")
+    """Shell line that puts the site's compilers, Rust and capnp on PATH,
+    then the tools site_toolchain installs with cargo."""
+    return (
+        config.get("toolchain", ":")
+        + f'; export PATH="{os.path.abspath(TOOLROOT)}/bin:$PATH"'
+    )
 
 
 # Marker of the site toolchain: what the site config's eb_local list installs
 # on top of EESSI with eb-local (stackhands). Empty list, nothing to install.
 TOOLCHAIN = f"{WORK}/toolchain/.installed"
+# Rust tools the builds need and EESSI lacks, installed with cargo from
+# crates.io with their own Cargo.lock: cbindgen generates the anneal C header
+# in gpridge's build (anneal requires >= 0.29).
+TOOLROOT = f"{WORK}/toolchain"
+CARGO_TOOLS = {"cbindgen": "0.29.4"}
 
 
 rule site_toolchain:
@@ -81,6 +90,8 @@ rule site_toolchain:
         recipes=lambda wc: " ".join(config.get("eb_local", [])),
         eb_local=lambda wc: os.path.expanduser(config.get("eb_local_bin", "eb-local")),
         site_file=lambda wc: config.get("eb_local_config", ""),
+        toolchain=lambda wc: toolchain(),
+        cargo_tools=" ".join(f"{k}@{v}" for k, v in CARGO_TOOLS.items()),
     shell:
         """
         [ -z "{params.site_file}" ] || export EB_LOCAL_CONFIG="$PWD/{params.site_file}"
@@ -89,6 +100,11 @@ rule site_toolchain:
           {params.eb_local} "$r" --robot >> {log} 2>&1 || {{ tail -n 60 {log}; exit 1; }}
         done
         [ -z "{params.recipes}" ] || {params.eb_local} list >> {log} 2>&1
+        {params.toolchain}
+        for t in {params.cargo_tools}; do
+          cargo install --locked --root {TOOLROOT} "$t" >> {log} 2>&1 || {{ tail -n 60 {log}; exit 1; }}
+        done
+        cbindgen --version | tee -a {log}
         """
 
 
