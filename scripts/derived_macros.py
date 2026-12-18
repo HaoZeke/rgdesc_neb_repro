@@ -449,6 +449,119 @@ def ocineb_macros(csv_dir: Path) -> list[str]:
     return out
 
 
+GPR_SI_NAMES = {
+    "01_hcn": "01 HCN",
+    "02_hcch": "02 HCCH",
+    "03_h2co": r"03 $\mathrm{H_2CO}$",
+    "04_ch3o": r"04 $\mathrm{CH_3O}$",
+    "05_cyclopropyl": "05 Cyclopropyl",
+    "06_bicyclobutane": "06 Bicyclobutane",
+    "08_formyloxyethyl": "08 Formyloxyethyl",
+    "09_parentdielsalder": "09 Diels--Alder",
+    "10_tetrazine": "10 Tetrazine",
+    "11_trans_butadiene": "11 Trans-butadiene",
+    "12_ethane_h2_abstraction": r"12 Ethane $\mathrm{H_2}$ abst.",
+    "13_hf_abstraction": "13 HF abstraction",
+    "14_vinyl_alcohol": "14 Vinyl alcohol",
+    "15_hocl": "15 HOCl",
+    "16_h2po4_anion": r"16 $\mathrm{H_2PO_4^-}$",
+    "17_claisen": "17 Claisen",
+    "18_silylene_insertion": "18 Silylene ins.",
+    "19_hnccs": "19 HNCCS",
+    "20_hconh3_cation": r"20 $\mathrm{HCONH_3^+}$",
+    "21_acrolein_rot": "21 Acrolein rot.",
+    "22_hconhoh": "22 HCONHOH",
+    "23_hcn_h2": r"23 $\mathrm{HCN+H_2}$",
+    "24_h2cnh": r"24 $\mathrm{H_2CNH}$",
+    "25_hcnh2": r"25 $\mathrm{HCNH_2}$",
+}
+
+
+def gpridge_si_table_macros(csv_dir: Path) -> list[str]:
+    """Rows of the SI paired GPRidge table, so no cell is typed by hand.
+
+    The lowest evaluation count per reaction is bold (ties all bold). The
+    SE cell of a reaction whose SE barrier differs from pairwise by more
+    than the largest three-arm spread among the other reactions carries a
+    dagger: that arm stopped on a different stationary point.
+    """
+    path = csv_dir / "gpridge_descriptors_all_uma.csv"
+    if not path.exists():
+        return []
+    arms = ("vanilla_pair", "rgdesc_soap_resid", "rgdesc_soap_matern52")
+    by = {}
+    for r in rows(path):
+        by.setdefault(r["label"], {})[r["arm"]] = r
+    keys = sorted(
+        k
+        for k, v in by.items()
+        if all(a in v and truthy(v[a]["converged"]) for a in arms)
+    )
+
+    def calls(k: str, a: str) -> int:
+        return int(by[k][a]["oracle_calls"])
+
+    def eb(k: str, a: str) -> float:
+        return float(by[k][a]["barrier_eV"])
+
+    spreads = sorted(
+        max(eb(k, a) for a in arms) - min(eb(k, a) for a in arms) for k in keys
+    )
+    tol = spreads[-2] if len(spreads) > 1 else float("inf")
+
+    def signed(d: int) -> str:
+        return "0" if d == 0 else f"${d:+d}$"
+
+    body = []
+    sums = dict.fromkeys(("p", "s", "m"), 0)
+    walls = {"p": 0.0, "m": 0.0}
+    hard = dict.fromkeys(("p", "s", "m"), 0)
+    hwalls = {"p": 0.0, "m": 0.0}
+    nhard = 0
+    for k in keys:
+        c = {"p": calls(k, arms[0]), "s": calls(k, arms[1]), "m": calls(k, arms[2])}
+        best = min(c.values())
+        cell = {x: (rf"\textbf{{{v}}}" if v == best else str(v)) for x, v in c.items()}
+        if abs(eb(k, arms[1]) - eb(k, arms[0])) > tol:
+            cell["s"] += r"$^{\dagger}$"
+        tp = float(by[k][arms[0]]["wall_s"])
+        tm = float(by[k][arms[2]]["wall_s"])
+        body.append(
+            f"{GPR_SI_NAMES.get(k, k.replace('_', ' '))} & {cell['p']} & {cell['s']} & "
+            f"{cell['m']} & {signed(c['s'] - c['p'])} & {signed(c['m'] - c['p'])} & "
+            f"{tp:.1f} & {tm:.1f} & {eb(k, arms[0]):.3f} \\\\"
+        )
+        for x in sums:
+            sums[x] += c[x]
+        walls["p"] += tp
+        walls["m"] += tm
+        if c["p"] >= 30:
+            nhard += 1
+            for x in hard:
+                hard[x] += c[x]
+            hwalls["p"] += tp
+            hwalls["m"] += tm
+
+    def total(label: str, t: dict, w: dict) -> str:
+        best = min(t.values())
+        cell = {x: (rf"\textbf{{{v}}}" if v == best else str(v)) for x, v in t.items()}
+        return (
+            rf"\textbf{{{label}}} & {cell['p']} & {cell['s']} & {cell['m']} & "
+            f"{signed(t['s'] - t['p'])} & {signed(t['m'] - t['p'])} & "
+            rf"{w['p']:.1f} & {w['m']:.1f} & --- \\"
+        )
+
+    return [
+        macro("GprSiRows", "\n".join(body)),
+        macro("GprSiSumRow", total(f"Sum ({len(keys)} conv.)", sums, walls)),
+        macro(
+            "GprSiHardRow",
+            total(rf"Hard ($\ge 30$ pair, $n={nhard}$)", hard, hwalls),
+        ),
+        macro("GprSiConvCount", str(len(keys))),
+    ]
+
+
 def gpridge_macros(csv_dir: Path) -> list[str]:
     """Paired Baker-24 GPRidge statistics quoted in the prose (pairwise vs SOAP arms)."""
     path = csv_dir / "gpridge_descriptors_all_uma.csv"
@@ -495,7 +608,42 @@ def gpridge_macros(csv_dir: Path) -> list[str]:
     med = srt[n // 2] if n % 2 else 0.5 * (srt[n // 2 - 1] + srt[n // 2])
     vw = sum(wall(k, "vanilla_pair") for k in both)
     mw = sum(wall(k, "rgdesc_soap_matern52") for k in both)
+
+    def barrier(k: str, a: str) -> float:
+        return float(by[k][a]["barrier_eV"])
+
+    # One reaction where an arm lands on a different saddle dominates the
+    # overall spread, so it is named and the agreement of the rest is
+    # reported beside it.
+    spreads = sorted(
+        (max(barrier(k, a) for a in arms) - min(barrier(k, a) for a in arms), k)
+        for k in both
+    )
+    worst = spreads[-1][1]
+    rest = spreads[-2][0] if len(spreads) > 1 else 0.0
+    se_extra = sorted(
+        (calls(k, "rgdesc_soap_resid") - calls(k, "vanilla_pair"), k) for k in both
+    )[-1][1]
+    se = sum(calls(k, "rgdesc_soap_resid") for k in both)
+
+    def tt(label: str) -> str:
+        return label.replace("_", r"\_")
+
     out = [
+        macro("GprDescBarrierRestCount", str(len(both) - 1)),
+        macro("GprDescBarrierRestSpreadMeV", f"{1000.0 * rest:.1f}"),
+        macro("GprDescBarrierWorstLabel", tt(worst)),
+        macro("GprDescBarrierWorstVan", f"{barrier(worst, 'vanilla_pair'):.3f}"),
+        macro("GprDescBarrierWorstSe", f"{barrier(worst, 'rgdesc_soap_resid'):.3f}"),
+        macro(
+            "GprDescBarrierWorstMatern",
+            f"{barrier(worst, 'rgdesc_soap_matern52'):.3f}",
+        ),
+        macro("GprDescSeExtraPct", f"{100.0 * (se - van) / van:.1f}"),
+        macro("GprDescSeWorstLabel", tt(se_extra)),
+        macro("GprDescSeWorstVan", str(calls(se_extra, "vanilla_pair"))),
+        macro("GprDescSeWorstSe", str(calls(se_extra, "rgdesc_soap_resid"))),
+        macro("GprDescSeWorstMatern", str(calls(se_extra, "rgdesc_soap_matern52"))),
         macro("GprDescTotCutPct", f"{100.0 * (van - m52) / van:.1f}"),
         macro("GprDescHardCount", str(len(hard))),
         macro("GprDescHardCutPct", f"{100.0 * (hvan - hm52) / hvan:.1f}"),
@@ -765,6 +913,7 @@ def main() -> None:
     lines += multisaddle_macros(csv_dir)
     lines += ocineb_macros(csv_dir)
     lines += gpridge_macros(csv_dir)
+    lines += gpridge_si_table_macros(csv_dir)
     lines += spectral_macros(csv_dir)
     lines += dd64_macros(csv_dir)
     lines.append(macro("ArchiveCsvCount", str(len(list(csv_dir.glob("*.csv"))))))
