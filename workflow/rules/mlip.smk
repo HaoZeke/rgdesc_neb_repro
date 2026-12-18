@@ -64,8 +64,12 @@ rule site_toolchain:
 
     eb-local builds on a node-local disk and installs into the user's
     EESSI-extend prefix, one tree per CPU target, so the profile runs this on
-    the node type that runs the builds.
+    the node type that runs the builds. A recipe named by path is one this
+    repository carries (config/easyconfigs/); a bare name is looked up in
+    EasyBuild's own easyconfigs.
     """
+    input:
+        [r for r in config.get("eb_local", []) if "/" in r],
     output:
         touch(TOOLCHAIN),
     log:
@@ -79,6 +83,7 @@ rule site_toolchain:
         """
         [ -z "{params.site_file}" ] || export EB_LOCAL_CONFIG="$PWD/{params.site_file}"
         for r in {params.recipes}; do
+          case "$r" in */*) r="$PWD/$r";; esac
           {params.eb_local} "$r" --robot >> {log} 2>&1 || {{ tail -n 60 {log}; exit 1; }}
         done
         [ -z "{params.recipes}" ] || {params.eb_local} list >> {log} 2>&1

@@ -7,11 +7,11 @@
 pixi: ~/.local/bin/pixi
 eb_local_bin: ~/.local/bin/eb-local
 
-# Cap'n Proto is not in EESSI: site_toolchain installs the upstream
+# Cap'n Proto is not in EESSI: site_toolchain installs the repository's
 # easyconfig with eb-local into the EESSI-extend prefix, on the node type the
 # builds run on (the profile pins x86 AVX-512 nodes).
 eb_local:
-  - CapnProto-1.4.0-GCCcore-15.2.0.eb
+  - config/easyconfigs/CapnProto-1.4.0-GCCcore-15.2.0.eb
 
 # Liza is Debian: the system CA bundle is at the path EESSI's curl expects.
 # EESSI's init must run before `set -u`, which Snakemake shells set.

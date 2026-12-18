@@ -6,7 +6,7 @@ pixi: ~/.local/bin/pixi-0.86
 
 # Compilers, Rust, meson and ninja come from EESSI 2026.06, which Snellius
 # mounts. Cap'n Proto is not in EESSI (Snellius has it only in its own 2026
-# site tree), so the site_toolchain rule installs the upstream easyconfig with
+# site tree), so the site_toolchain rule installs config/easyconfigs/CapnProto-1.4.0-GCCcore-15.2.0.eb with
 # eb-local (stackhands) into the EESSI-extend prefix (~/eessi by default), on
 # a genoa node, the CPU target the builds run on. eb-local dev then loads all
 # of them with EasyBuild's RPATH compiler wrappers in front, so gprn,
@@ -17,7 +17,7 @@ eb_local_bin: ~/.local/bin/eb-local
 # Snellius's (/scratch-node, given to jobs with --constraint=scratch-node).
 eb_local_config: profiles/snellius/eb-local.toml
 eb_local:
-  - CapnProto-1.4.0-GCCcore-15.2.0.eb
+  - config/easyconfigs/CapnProto-1.4.0-GCCcore-15.2.0.eb
 #
 # The EESSI curl and cargo do not find the system CA bundle at the Debian
 # path; SSL_CERT_FILE and CARGO_HTTP_CAINFO name the RHEL one. XALT wraps the
