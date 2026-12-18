@@ -181,6 +181,289 @@ def mlip_table_macros(csv_dir: Path) -> list[str]:
     return [macro("MlipEdTableRows", "\n".join(body))]
 
 
+def lam_text(v: float) -> str:
+    """Curvature at two decimals, or three when it would otherwise round to near zero."""
+    return f"{v:.3f}" if abs(v) < 0.1 else f"{v:.2f}"
+
+
+MLIP_SI_LABELS = {
+    "09_parentdielsalder": "09 Diels--Alder",
+    "17_claisen": "17 Claisen",
+}
+MLIP_SI_METHODS = [
+    ("cartesian_cineb", "none", "Cart. CI-NEB", "---"),
+    ("cartesian_kabsch", "none", "Cart. Kabsch", "---"),
+    ("descriptor_cineb", "soap", "Riem. CI-NEB", "SOAP"),
+    ("descriptor_cineb", "ace", "Riem. CI-NEB", "ACE"),
+    ("descriptor_cineb", "morse_pair", "Riem. CI-NEB", "Morse"),
+]
+
+
+def mlip_si_table_macros(csv_dir: Path) -> list[str]:
+    """Body of the Supplementary full MLIP table: one row per run in mlip_neb.csv.
+
+    The dagger marks the UMA Claisen Cartesian saddle when its IRC does not
+    join the Baker endpoints; lambda_0 is blank for a band with no certified index.
+    """
+    data = rows(csv_dir / "mlip_neb.csv")
+    irc = {r["saddle_source"]: r for r in rows(csv_dir / "claisen_irc_verify.csv")}
+    cart_irc = irc.get("cartesian_saddle")
+    cart_disconnected = cart_irc is not None and not truthy(
+        cart_irc["connects_reactant_product"]
+    )
+    body = []
+    for i, (backend, engine) in enumerate([("uma", "UMA"), ("metatomic", "PET-MAD")]):
+        if i:
+            body.append(r"\midrule")
+        for ed_label, task in MLIP_TABLE_ROWS:
+            label = MLIP_SI_LABELS.get(task, ed_label)
+            for method, desc, mtxt, dtxt in MLIP_SI_METHODS:
+                key = (f"{backend}_{task}", method, desc)
+                hits = [
+                    r
+                    for r in data
+                    if (r["system"], r["method"], r["descriptor"]) == key
+                ]
+                if not hits:
+                    continue
+                if len(hits) != 1:
+                    raise SystemExit(f"expected one mlip_neb row for {key}")
+                r = hits[0]
+                ok = truthy(r["converged"])
+                dagger = (
+                    backend == "uma"
+                    and task == "17_claisen"
+                    and method == "cartesian_cineb"
+                    and ok
+                    and cart_disconnected
+                )
+                mark = r"$^\dagger$" if dagger else ""
+                idx = r["saddle_index"]
+                lam = "---" if idx == "NA" else f"${lam_text(float(r['lambda0']))}$"
+                body.append(
+                    f"{engine} & {label} & {mtxt} & {dtxt} & "
+                    f"{'Yes' if ok else 'No'}{mark} & {r['force_calls']} & "
+                    f"{float(r['barrier']):.3f} & {lam} & {idx}{mark if idx != 'NA' else ''} \\\\"
+                )
+    return [macro("MlipSiFullRows", "\n".join(body))]
+
+
+ROT_SI_SYSTEMS = [("Hcn", "uma_01_hcn"), ("HtwoCo", "uma_03_h2co")]
+ROT_SI_METHODS = ["cartesian_cineb", "cartesian_kabsch", "soap_oas", "morse_oas"]
+
+
+def rotation_si_table_macros(csv_dir: Path) -> list[str]:
+    """Body of the Supplementary rotation-sweep table (force calls per angle).
+
+    The reference saddle of a system is the 0-degree OAS SOAP barrier at three
+    decimals. An asterisk marks a run that did not converge; a double dagger
+    marks a certified run on another saddle. The cheapest converged run on the
+    reference saddle per angle and system is bold (ties all bold). The last row
+    counts converged runs per column; the largest count per system is bold.
+    """
+    data = rows(csv_dir / "rotation_invariance_sweep.csv")
+
+    def cell_of(system: str, angle: int, method: str) -> dict[str, str]:
+        hits = [
+            r
+            for r in data
+            if r["system"] == system
+            and int(r["angle_deg"]) == angle
+            and r["method"] == method
+        ]
+        if len(hits) != 1:
+            raise SystemExit(f"expected one rotation row for {system}/{angle}/{method}")
+        return hits[0]
+
+    out = []
+    ref = {}
+    for skey, system in ROT_SI_SYSTEMS:
+        r0 = cell_of(system, 0, "soap_oas")
+        ref[system] = f"{float(r0['barrier']):.3f}"
+        out.append(macro(f"Rot{skey}RefBarrier", ref[system]))
+    angles = sorted(
+        {int(r["angle_deg"]) for r in data if r["system"] == ROT_SI_SYSTEMS[0][1]}
+    )
+    body = []
+    for angle in angles:
+        cells = [f"${angle}^\\circ$"]
+        for _, system in ROT_SI_SYSTEMS:
+            picked = [cell_of(system, angle, m) for m in ROT_SI_METHODS]
+            on_ref = [
+                truthy(r["converged"]) and f"{float(r['barrier']):.3f}" == ref[system]
+                for r in picked
+            ]
+            best = min(
+                (int(r["force_calls"]) for r, o in zip(picked, on_ref) if o),
+                default=None,
+            )
+            for r, o in zip(picked, on_ref):
+                calls = int(r["force_calls"])
+                txt = bold_text(str(calls), o and calls == best)
+                if not truthy(r["converged"]):
+                    txt += "*"
+                elif not o:
+                    txt += r"$^\ddagger$"
+                cells.append(txt)
+        body.append(" & ".join(cells) + r" \\")
+    conv = ["Conv."]
+    for _, system in ROT_SI_SYSTEMS:
+        counts = []
+        for m in ROT_SI_METHODS:
+            sub = [r for r in data if r["system"] == system and r["method"] == m]
+            counts.append((sum(truthy(r["converged"]) for r in sub), len(sub)))
+        top = max(c for c, _ in counts)
+        conv += [bold_text(f"{c}/{n}", c == top and c > 0) for c, n in counts]
+    out.append(macro("RotSiRows", "\n".join(body)))
+    out.append(macro("RotSiConvRow", " & ".join(conv) + r" \\"))
+    alt = [
+        r
+        for r in data
+        if r["system"] == "uma_03_h2co"
+        and r["method"] == "soap_oas"
+        and truthy(r["converged"])
+        and r["saddle_index"] == "1"
+        and f"{float(r['barrier']):.3f}" != ref["uma_03_h2co"]
+    ]
+    if alt:
+        out.append(
+            macro(
+                "RotHtwoCoSoapAltLam",
+                ", ".join(f"{float(r['lambda0']):.2f}" for r in alt),
+            )
+        )
+    return out
+
+
+NEB_SI_MODEL_ROWS = [
+    # (label, method text, descriptor text, csv, keys (system, method, optimizer, init, descriptor))
+    ("HCN model", "Cart. (L-BFGS / arc)", "---", "neb_comparison",
+     [("hcn", "cartesian_cineb", "lbfgs", "arc", "none")]),
+    ("HCN model", "Riem. (L-BFGS / arc)", "SOAP", "neb_comparison",
+     [("hcn", "descriptor_cineb", "lbfgs", "arc", "soap")]),
+    ("HCN model", "Riem. (L-BFGS / arc)", "Morse", "neb_comparison",
+     [("hcn", "descriptor_cineb", "lbfgs", "arc", "morse_pair")]),
+    ("HCN model", "Riem. (L-BFGS / arc)", "ACE", "neb_comparison",
+     [("hcn", "descriptor_cineb", "lbfgs", "arc", "ace")]),
+    (r"$\mathrm{LJ}_7$ ($0^\circ$)", "Cart. (L-BFGS / IDPP)", "---", "neb_comparison",
+     [("lj7_clean", "cartesian_cineb", "lbfgs", "idpp", "none")]),
+    (r"$\mathrm{LJ}_7$ ($0^\circ$)", "Riem. (L-BFGS / geo)", "SOAP", "neb_comparison",
+     [("lj7_clean", "descriptor_cineb", "lbfgs", "morse_geo", "soap")]),
+    (r"$\mathrm{LJ}_7$ ($45^\circ$)", "Cart. / Kabsch (L-BFGS)", "---", "neb_comparison",
+     [("lj7_rot45", "cartesian_cineb", "lbfgs", "linear", "none"),
+      ("lj7_rot45", "cartesian_kabsch", "lbfgs", "linear", "none")]),
+    (r"$\mathrm{LJ}_7$ ($45^\circ$)", "Riem. (L-BFGS / lin.)", "SOAP / Morse", "neb_comparison",
+     [("lj7_rot45", "descriptor_cineb", "lbfgs", "linear", "soap"),
+      ("lj7_rot45", "descriptor_cineb", "lbfgs", "linear", "morse_pair")]),
+    (r"$\mathrm{LJ}_7$ ($45^\circ$)", "Riem. (L-BFGS / lin.)", "ACE", "neb_comparison",
+     [("lj7_rot45", "descriptor_cineb", "lbfgs", "linear", "ace")]),
+    (r"$\mathrm{Cu}(100)$ slab", "Cart. (L-BFGS / lin.)", "---", "neb_comparison",
+     [("cu100_hop", "cartesian_cineb", "lbfgs", "linear", "none")]),
+    (r"$\mathrm{Cu}(100)$ slab", "Riem. (L-BFGS / lin.)", "SOAP / Morse", "neb_comparison",
+     [("cu100_hop", "descriptor_cineb", "lbfgs", "linear", "soap"),
+      ("cu100_hop", "descriptor_cineb", "lbfgs", "linear", "morse_pair")]),
+    (r"xTB Vinyl ($0^\circ$)", "Cart. (L-BFGS / IDPP)", "---", "xtb_neb",
+     [("xtb_vinyl_alcohol", "cartesian_cineb", "lbfgs", "idpp", "none")]),
+    (r"xTB Vinyl ($0^\circ$)", "Riem. (L-BFGS / IDPP)", "SOAP", "xtb_neb",
+     [("xtb_vinyl_alcohol", "descriptor_cineb", "lbfgs", "idpp", "soap")]),
+]
+
+
+def neb_si_model_table_macros(csv_dir: Path) -> list[str]:
+    """Body of the Supplementary model-surface table (HCN, LJ7, Cu(100), xTB vinyl).
+
+    Rows joining two runs show both convergence flags and call counts; the
+    barrier, curvature and index are shown once when both runs agree at the
+    printed precision. A band that did not converge has no barrier or curvature.
+    The first CSV row per key is the default arm (later rows are ablations).
+    """
+    tables = {
+        name: rows(csv_dir / f"{name}.csv") for name in ("neb_comparison", "xtb_neb")
+    }
+
+    def first(name: str, key: tuple[str, ...]) -> dict[str, str]:
+        for r in tables[name]:
+            if (
+                r["system"],
+                r["method"],
+                r["optimizer"],
+                r["init_kind"],
+                r["descriptor"],
+            ) == key:
+                return r
+        raise SystemExit(f"no {name} row for {key}")
+
+    def joined(vals: list[str]) -> str:
+        return vals[0] if len(set(vals)) == 1 else " / ".join(vals)
+
+    body = []
+    for label, mtxt, dtxt, name, keys in NEB_SI_MODEL_ROWS:
+        runs = [first(name, k) for k in keys]
+        oks = [truthy(r["converged"]) for r in runs]
+        cert = [ok and r["saddle_index"] == "1" for ok, r in zip(oks, runs)]
+        conv = " / ".join("Yes" if ok else "No" for ok in oks)
+        calls = " / ".join(r["force_calls"] for r in runs)
+        barrier = joined(
+            [f"{float(r['barrier']):.3f}" if ok else "---" for ok, r in zip(oks, runs)]
+        )
+        lam = joined(
+            [
+                f"${lam_text(float(r['lambda0']))}$" if c else "---"
+                for c, r in zip(cert, runs)
+            ]
+        )
+        idx = joined([r["saddle_index"] if c else "NA" for c, r in zip(cert, runs)])
+        body.append(
+            f"{label} & {mtxt} & {dtxt} & {conv} & {calls} & {barrier} & {lam} & {idx} \\\\"
+        )
+    return [macro("NebSiModelRows", "\n".join(body))]
+
+
+IRC_SI_ROWS = [
+    ("soap_oas_saddle", "SOAP OAS"),
+    ("ace_oas_saddle", "ACE OAS"),
+    ("morse_oas_saddle", "Morse OAS"),
+    ("cartesian_saddle", "Cartesian CI-NEB"),
+]
+
+
+def irc_si_table_macros(csv_dir: Path, mlip_log: Path | None) -> list[str]:
+    """Supplementary Claisen IRC table body, the OAS saddle bond-length ranges
+    quoted in the captions, and the Baker endpoint energies quoted in the prose."""
+    data = {r["saddle_source"]: r for r in rows(csv_dir / "claisen_irc_verify.csv")}
+    body = []
+    for src, name in IRC_SI_ROWS:
+        if src not in data:
+            continue
+        r = data[src]
+        joins = truthy(r["connects_reactant_product"])
+        body.append(
+            f"{name} & {float(r['barrier_eV']):.3f} & ${lam_text(float(r['lambda0']))}$ & "
+            f"{float(r['c2_o5_ts']):.2f} & {float(r['c0_c4_ts']):.2f} & "
+            f"${float(r['e_plus_eV']):.3f}$ & ${float(r['e_minus_eV']):.3f}$ & "
+            f"{float(r['dmat_plus_to_p']):.3f} & {float(r['dmat_minus_to_r']):.3f} & "
+            f"{bold_text('Yes', True) if joins else 'No'} \\\\"
+        )
+    out = [macro("ClaisenIrcSiRows", "\n".join(body))]
+    oas = [
+        data[k]
+        for k in ("soap_oas_saddle", "ace_oas_saddle", "morse_oas_saddle")
+        if k in data
+    ]
+    for stem, col in [("CtwoOfive", "c2_o5_ts"), ("CzeroCfour", "c0_c4_ts")]:
+        vals = sorted({f"{float(r[col]):.2f}" for r in oas}, key=float)
+        out.append(macro(f"ClaisenIrcOas{stem}", "--".join(vals)))
+    if mlip_log is not None and mlip_log.exists():
+        m = re.search(
+            r"\[uma 17_claisen\].*?E_r=([-0-9.]+) eV E_p=([-0-9.]+) eV",
+            mlip_log.read_text(),
+        )
+        if m:
+            out.append(macro("UmaClaisenReactantEFull", f"{float(m.group(1)):.3f}"))
+            out.append(macro("UmaClaisenProductEFull", f"{float(m.group(2)):.3f}"))
+    return out
+
+
 def con_frames(path: Path) -> list[tuple[float, list[tuple[float, float, float]]]]:
     """Energy and coordinates (ordered by atom id) of each image in a multi-frame .con."""
     lines = path.read_text().splitlines()
@@ -1079,6 +1362,10 @@ def main() -> None:
     lines += claisen_geometry_macros(args.results / "paths")
     lines += rotation_macros(csv_dir)
     lines += irc_macros(csv_dir, args.results / "stage_logs" / "mlip.log")
+    lines += mlip_si_table_macros(csv_dir)
+    lines += rotation_si_table_macros(csv_dir)
+    lines += neb_si_model_table_macros(csv_dir)
+    lines += irc_si_table_macros(csv_dir, args.results / "stage_logs" / "mlip.log")
     lines += rgmin_macros(csv_dir)
     lines += sylvester_macros(csv_dir)
     lines += neb_macros(csv_dir)
