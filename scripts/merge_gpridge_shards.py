@@ -28,6 +28,18 @@ def write(path: Path, rows: list[dict[str, str]]) -> None:
         w.writerows(rows)
 
 
+def repo_relative(con_path: str) -> str:
+    """Store a path under ``results/paths`` relative to the repository root.
+
+    Shards write absolute paths on the host they ran on; the archived tables
+    carry the location inside the repository, as a serial run does.
+    """
+    marker = "/results/paths/"
+    if marker in con_path:
+        return "results/paths/" + con_path.split(marker, 1)[1]
+    return con_path
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("shards", type=Path, help="directory of shard CSVs")
@@ -36,6 +48,8 @@ def main() -> None:
     rows = []
     for f in sorted(args.shards.glob("*.csv")):
         rows += list(csv.DictReader(f.open()))
+    for r in rows:
+        r["con_path"] = repo_relative(r.get("con_path", ""))
     rows.sort(key=lambda r: (DEFAULT_REACTIONS.index(r["label"]), ARMS.index(r["arm"])))
     seen = {(r["label"], r["arm"]) for r in rows}
     want = {(lab, arm) for lab in DEFAULT_REACTIONS for arm in ARMS}
