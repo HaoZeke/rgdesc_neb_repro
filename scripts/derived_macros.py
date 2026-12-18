@@ -627,7 +627,7 @@ def gpridge_macros(csv_dir: Path) -> list[str]:
     se = sum(calls(k, "rgdesc_soap_resid") for k in both)
 
     def tt(label: str) -> str:
-        return label.replace("_", r"\_")
+        return r"\texttt{" + label.replace("_", r"\_") + "}"
 
     out = [
         macro("GprDescBarrierRestCount", str(len(both) - 1)),
