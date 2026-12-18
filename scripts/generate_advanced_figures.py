@@ -63,14 +63,13 @@ from chemparseplot.plot.journal import (
 from chemparseplot.plot.neb import (
     compute_projection_basis,
     landscape_colorbar,
-    mark_saddle_point,
     plot_landscape_path_overlay,
     plot_landscape_surface,
     plot_neb_profile,
     plot_structure_strip,
     project_to_sd,
 )
-from chemparseplot.plot.palette import RUHI_CYCLE
+from chemparseplot.plot.palette import RUHI_COLORS, RUHI_CYCLE
 from chemparseplot.plot.reaction import align_reaction, changed_bonds, plot_bonding_atlas
 from chemparseplot.plot.surrogate import rmsd_gradients
 
@@ -572,8 +571,9 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
         ),
     ]
 
-    fig = plt.figure(figsize=(NAT_COMP_SCI.width("double"), cm(11.6)), layout="constrained")
-    gs = GridSpec(2, 2, figure=fig, height_ratios=[2.15, 0.92], hspace=0.14, wspace=0.18)
+    fig = plt.figure(figsize=(NAT_COMP_SCI.width("double"), cm(11.2)), layout="constrained")
+    fig.get_layout_engine().set(h_pad=0.02, hspace=0.0, wspace=0.06)
+    gs = GridSpec(2, 2, figure=fig, height_ratios=[2.3, 1.0])
     top_axes = []
 
     for col_i, (sys_key, title, band_specs, extra_cons, rot_str) in enumerate(systems):
@@ -627,7 +627,11 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
         gr_arr, gp_arr = rmsd_gradients(pos_arr, grad_arr, r_pos, p_pos)
         basis = compute_projection_basis(rr_arr, rp_arr)
 
-        # Authentic documented MethodsX 2026 Gradient-Informed Matern GP landscape surface!
+        # Fade by distance to the nearest observation rather than by relative
+        # variance: a variance cut breaks a sparse band into islands, while a
+        # distance cut keeps one connected surface around the sampled valley.
+        s_fit, d_fit = project_to_sd(rr_arr, rp_arr, basis)
+        support = 0.22 * max(float(np.ptp(s_fit)), float(np.ptp(d_fit)))
         surf = plot_landscape_surface(
             ax,
             rr_arr,
@@ -643,7 +647,8 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
             auto_thin=True,
             max_surface_points=48,
             show_variance_contours=True,
-            fade_variance_above=0.65,
+            variance_label=lambda v: "",
+            fade_distance_above=support,
         )
         # Override equal/box aspect so wide double-column valley panels fill cleanly
         ax.set_box_aspect(None)
@@ -710,7 +715,16 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
             pk = int(np.argmax(be))
             if tag == "soap":
                 soap_pk_idx = pk
-                mark_saddle_point(ax, s_b[pk], d_b[pk], label=None)
+                ax.scatter(
+                    [s_b[pk]],
+                    [d_b[pk]],
+                    marker="*",
+                    s=95,
+                    c=RUHI_COLORS["sunshine"],
+                    edgecolors="black",
+                    linewidths=0.7,
+                    zorder=9,
+                )
             elif tag == "cart":
                 cart_pk_idx = pk
                 if sys_key == "uma_17_claisen":
@@ -726,21 +740,20 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
                     )
 
         landscape_colorbar(ax, r"$\Delta E$ (eV)")
-        ax.set_title(title, fontsize=7.0, pad=6, loc="right")
+        ax.set_title(title, fontsize=7.0, pad=16, loc="center")
         ax.set_xlabel(r"Reaction progress $s$ ($\mathrm{\AA}$ RMSD)", fontsize=6.6)
         ax.set_ylabel(r"Valley deviation $d$ ($\mathrm{\AA}$ RMSD)", fontsize=6.6)
         ax.tick_params(labelsize=6.0)
+        # Above the axes, under the title, so the legend never covers the surface.
         leg = ax.legend(
-            frameon=True,
-            facecolor="white",
-            framealpha=0.92,
-            edgecolor="#D5DCE0",
-            linewidth=0.45,
-            fontsize=5.2,
-            loc="upper left",
-            ncol=2,
-            columnspacing=0.8,
-            handlelength=1.4,
+            frameon=False,
+            fontsize=5.6,
+            loc="lower center",
+            bbox_to_anchor=(0.5, 1.0),
+            ncol=3,
+            columnspacing=1.0,
+            handlelength=1.8,
+            borderaxespad=0.2,
         )
         leg.set_zorder(20)
 
@@ -757,7 +770,7 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
             strip_labels = [
                 "R\n0.00 eV",
                 f"SOAP TS\n+{soap_frs[soap_pk_idx]['energy'] - e0:.2f} eV",
-                f"Cart. spur.\n+{cart_frs[cart_pk_idx]['energy'] - cart_frs[0]['energy']:.2f} eV",
+                f"Cart. saddle\n+{cart_frs[cart_pk_idx]['energy'] - cart_frs[0]['energy']:.2f} eV",
                 f"P\n{soap_frs[-1]['energy'] - e0:+.2f} eV",
             ]
         else:
@@ -780,9 +793,13 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
             labels=strip_labels,
             xyzrender_config="paton",
             rotation=rot_str,
-            zoom=0.34,
+            zoom=0.5,
             show_dividers=True,
-            label_fontsize=5.4,
+            divider_color="#B8C2C8",
+            divider_style=":",
+            width_fill_fraction=0.96,
+            label_fontsize=6.2,
+            label_padding_px=1.0,
         )
         ax_strip.set_box_aspect(None)
         ax_strip.set_aspect("auto")
