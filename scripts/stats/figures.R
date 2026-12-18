@@ -56,7 +56,8 @@ ratio_panel <- function(cd, fill_by = NULL, facet_by = NULL, xlab = "Multiplicat
   p
 }
 
-# Success probability for an average task, with the odds-ratio posterior as an inset.
+# Population-averaged (marginal) success probability integrating over task
+# random intercepts, with the odds-ratio posterior as an inset.
 success_panel <- function(pd, cd, facet_by = NULL, inset = TRUE, order = NULL, tag = NULL) {
   lv <- if (is.null(order)) unique(as.character(pd$level)) else intersect(order, unique(as.character(pd$level)))
   pd$level <- factor(pd$level, levels = rev(lv))
@@ -68,7 +69,7 @@ success_panel <- function(pd, cd, facet_by = NULL, inset = TRUE, order = NULL, t
     scale_fill_manual(values = level_colours(lv), guide = "none") +
     scale_y_discrete(expand = expansion(add = c(pad, 0.9))) +
     scale_x_continuous(limits = c(0, 1), breaks = c(0, 0.25, 0.5, 0.75, 1)) +
-    labs(x = "Success probability (average task)", y = NULL) + theme_stats()
+    labs(x = "Marginal success probability", y = NULL) + theme_stats()
   if (!is.null(facet_by)) p <- p + facet_wrap(vars(.data[[facet_by]]), nrow = 1)
   if (!is.null(tag)) p <- p + labs(tag = tag)
   if (!inset || is.null(cd)) return(p)

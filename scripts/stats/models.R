@@ -203,10 +203,36 @@ summarise_contrasts <- function(cd, spec) {
     relocate(model, outcome, scale, reference, level, stratum)
 }
 
-# Success probability of an average task (random intercept at zero).
+# Probabilists' Gauss-Hermite nodes and weights for Z ~ N(0, 1) via the
+# symmetric tridiagonal Jacobi matrix (Golub-Welsch).
+gh_normal_quad <- function(k = 31L) {
+  j <- seq_len(k - 1L)
+  off <- sqrt(j)
+  mat <- matrix(0, nrow = k, ncol = k)
+  mat[cbind(j, j + 1L)] <- off
+  mat[cbind(j + 1L, j)] <- off
+  eg <- eigen(mat, symmetric = TRUE)
+  list(z = eg$values, w = eg$vectors[1L, ]^2)
+}
+
+# Population-averaged (marginal) success probability integrating over the
+# task random intercept u_j ~ N(0, sigma_u^2) per posterior draw, avoiding
+# the conditional-median (re_formula = NA) Jensen inflation when sigma_u > 0.
 prob_draws <- function(fit, spec) {
   g <- contrast_grid(spec)
-  ep <- posterior_epred(fit, newdata = g, re_formula = NA)
+  eta <- posterior_linpred(fit, newdata = g, re_formula = NA)
+  dr <- as_draws_matrix(fit)
+  sd_cols <- grep("^sd_(task|system)__Intercept$", colnames(dr), value = TRUE)
+  if (length(sd_cols) == 1L) {
+    sd_u <- as.numeric(dr[, sd_cols])
+    gh <- gh_normal_quad(31L)
+    ep <- matrix(0, nrow = nrow(eta), ncol = ncol(eta))
+    for (k in seq_along(gh$z)) {
+      ep <- ep + gh$w[k] * plogis(eta + sd_u * gh$z[k])
+    }
+  } else {
+    ep <- plogis(eta)
+  }
   lab <- if (length(spec$by)) do.call(paste, c(g[spec$by], sep = " | ")) else rep("all", nrow(g))
   bind_rows(lapply(seq_len(nrow(g)), function(i) {
     tibble(.draw = seq_len(nrow(ep)), level = as.character(g[[spec$focal]][i]), stratum = lab[i], p = ep[, i])
