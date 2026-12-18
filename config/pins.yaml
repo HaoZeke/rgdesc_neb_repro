@@ -4,10 +4,10 @@
 upstream:
   rgdesc:
     url: https://github.com/OmniPotentRPC/rgdesc.git
-    rev: 307791046d2b6538fda88d17a559f7c83314dc1e  # v0.1.3
+    rev: 04d6e2d807af389a21df6011fe0675d7c06e4d9a  # v0.2.0
   rgmin:
     url: https://github.com/OmniPotentRPC/rgmin.git
-    rev: 4733fa3b2e0d85d072ac98362a3274bafe847b0b
+    rev: 3e2079a7ce31bd0171c8d0e1c762a89e0ab6ce69  # v1.4.0
   rgsaddle:
     url: https://github.com/OmniPotentRPC/rgsaddle.git
     rev: e3b60521cec21c490afff25c096a575e02cf6e12
