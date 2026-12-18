@@ -93,7 +93,7 @@ def critical_points() -> dict[str, np.ndarray]:
     return out
 
 
-def descend(starts: np.ndarray, riemannian: bool, steps: int = 6000, h: float = 2e-4):
+def descend(starts: np.ndarray, riemannian: bool, steps: int = 6000, h: float = 2e-4, record: bool = False):
     x = starts.copy()
     path = [x.copy()]
     for _ in range(steps):
@@ -101,7 +101,8 @@ def descend(starts: np.ndarray, riemannian: bool, steps: int = 6000, h: float = 
         d = np.linalg.solve(metric(x), g[..., None])[..., 0] if riemannian else g
         n = np.linalg.norm(d, axis=-1, keepdims=True)
         x = x - h * d / np.maximum(1.0, h * n / 0.01)
-        path.append(x.copy())
+        if record:
+            path.append(x.copy())
     return x, np.array(path)
 
 
@@ -171,8 +172,8 @@ def main() -> None:
     # One start whose basin changes, for the example paths.
     idx = np.flatnonzero(changed)
     pick = idx[np.argmin(e_start[idx])] if idx.size else int(np.flatnonzero(valid)[0])
-    _, path_e = descend(starts[pick : pick + 1], riemannian=False)
-    _, path_r = descend(starts[pick : pick + 1], riemannian=True)
+    _, path_e = descend(starts[pick : pick + 1], riemannian=False, record=True)
+    _, path_r = descend(starts[pick : pick + 1], riemannian=True, record=True)
 
     plt.rcParams.update(
         {
