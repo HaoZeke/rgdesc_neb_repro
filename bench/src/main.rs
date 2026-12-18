@@ -3981,10 +3981,19 @@ fn run_multisaddle_minmode_benchmarks(results_dir: &Path) -> Result<(), Box<dyn 
         );
     }
 
+    run_multisaddle_lj7_akmc(results_dir)?;
+    Ok(())
+}
+
+fn run_multisaddle_lj7_akmc(results_dir: &Path) -> Result<(), Box<dyn Error>> {
+    let csv_dir = results_dir.join("csv");
+    fs::create_dir_all(&csv_dir)?;
+
     // ------------------------------------------------------------------------
     // Part B: Multi-Saddle Single-Ended Basin Escape on LJ7 (D5h minimum)
-    //         for eOn / aKMC / AMSEL: Cartesian Random vs G_lambda^{-1} vs
-    //         AMSEL-Style SOAP Mechanism Deflation (36 launches x 3 policies)
+    //         2x2 factorial ablation for eOn / aKMC / AMSEL:
+    //         {Cartesian, Riemannian G_lambda^{-1}} x {undeflated, SOAP-deflated}
+    //         (36 launches x 4 policies)
     // ------------------------------------------------------------------------
     let mut w_ms = File::create(csv_dir.join("multisaddle_lj7_akmc.csv"))?;
     writeln!(
@@ -4069,11 +4078,18 @@ fn run_multisaddle_minmode_benchmarks(results_dir: &Path) -> Result<(), Box<dyn 
         .with_max_actions(40);
     let fixed_lj = vec![false; n_atoms];
 
-    for &policy in &["cartesian_random", "riemannian_g_inv", "riemannian_deflated"] {
+    for &policy in &[
+        "cartesian_random",
+        "cartesian_deflated",
+        "riemannian_g_inv",
+        "riemannian_deflated",
+    ] {
         let mut rng = SplitMix64(0x1234_5678_9abc_def0);
         let mut cum_calls = 0usize;
         // Catalog of discovered mechanisms: (barrier_dE, soap_vector, pulled_back_escape_dir)
         let mut catalog: Vec<(f64, Array1<f64>, Array1<f64>)> = Vec::new();
+        let use_metric = matches!(policy, "riemannian_g_inv" | "riemannian_deflated");
+        let use_deflation = matches!(policy, "cartesian_deflated" | "riemannian_deflated");
 
         for launch in 1..=n_launches {
             // Draw deterministic Gaussian-like vector in R^{21} via Box-Muller
@@ -4089,26 +4105,26 @@ fn run_multisaddle_minmode_benchmarks(results_dir: &Path) -> Result<(), Box<dyn 
             }
             rigid_ws.project(&mut zvec, &rigid_req);
 
-            let mut dir = match policy {
-                "cartesian_random" => Array1::from_vec(zvec),
-                "riemannian_g_inv" | "riemannian_deflated" => {
-                    let rhs = Array1::from_vec(zvec);
-                    let mut sol = precon_x0
+            let mut dir = {
+                let rhs = Array1::from_vec(zvec);
+                let mut sol = if use_metric {
+                    precon_x0
                         .solve(rhs.view())
-                        .ok_or("precon_x0 pcg solve failed")?;
-                    if policy == "riemannian_deflated" {
-                        // Project out already-discovered SOAP mechanism directions (Gram-Schmidt)
-                        for (_, _, prev_d) in &catalog {
-                            let c = dot2(sol.as_slice().unwrap(), prev_d.as_slice().unwrap());
-                            sol = &sol - &(prev_d * c);
-                        }
+                        .ok_or("precon_x0 pcg solve failed")?
+                } else {
+                    rhs
+                };
+                if use_deflation {
+                    // Project out already-discovered SOAP mechanism directions (Gram-Schmidt)
+                    for (_, _, prev_d) in &catalog {
+                        let c = dot2(sol.as_slice().unwrap(), prev_d.as_slice().unwrap());
+                        sol = &sol - &(prev_d * c);
                     }
-                    if let Some(sl) = sol.as_slice_mut() {
-                        rigid_ws.project(sl, &rigid_req);
-                    }
-                    sol
                 }
-                _ => unreachable!(),
+                if let Some(sl) = sol.as_slice_mut() {
+                    rigid_ws.project(sl, &rigid_req);
+                }
+                sol
             };
             let dn = dot2(dir.as_slice().unwrap(), dir.as_slice().unwrap()).sqrt().max(1e-12);
             dir /= dn;
@@ -4149,13 +4165,18 @@ fn run_multisaddle_minmode_benchmarks(results_dir: &Path) -> Result<(), Box<dyn 
                 });
                 if !duplicate {
                     is_new = true;
-                    // Pull back per-atom SOAP escape vector dp = p_ts - p0 into tangent space at x0
+                    // Pull back per-atom SOAP escape vector dp = p_ts - p0 into tangent space at x0:
+                    // Euclidean J_0^T dp for cartesian_deflated, G_lambda^{-1} J_0^T dp for riemannian_deflated.
                     let (p_ts_pa, _) = eval_soap_peratom(x_fin.as_slice().unwrap())?;
                     let dp = &p_ts_pa - &p0;
                     let jt_dp = j0.t().dot(&dp);
-                    let mut esc = precon_x0
-                        .solve(jt_dp.view())
-                        .ok_or("precon_x0 pcg solve failed")?;
+                    let mut esc = if use_metric {
+                        precon_x0
+                            .solve(jt_dp.view())
+                            .ok_or("precon_x0 pcg solve failed")?
+                    } else {
+                        jt_dp
+                    };
                     if let Some(sl) = esc.as_slice_mut() {
                         rigid_ws.project(sl, &rigid_req);
                     }
@@ -4594,6 +4615,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     if stage == "multisaddle" || stage == "modular_all" || stage == "all" {
         eprintln!("[multisaddle] Running Sylvester Morse-index verification & LJ7 multi-saddle aKMC/AMSEL discovery...");
         run_multisaddle_minmode_benchmarks(&results_dir)?;
+    }
+    if stage == "multisaddle_lj7" {
+        eprintln!("[multisaddle_lj7] Running LJ7 2x2 factorial multi-saddle aKMC/AMSEL discovery...");
+        run_multisaddle_lj7_akmc(&results_dir)?;
     }
     if stage == "sota_audit" || stage == "all" {
         eprintln!("[sota_audit] Running 0..180 deg rotation-invariance sweep & Claisen IRC connectivity verification...");

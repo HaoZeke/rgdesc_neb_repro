@@ -119,12 +119,15 @@ def panel_relax(ax, df: pd.DataFrame) -> None:
 def panel_multisaddle(ax, df: pd.DataFrame) -> None:
     spec = [
         ("cartesian_random", "Cartesian, random launches", GREY, "--"),
+        ("cartesian_deflated", "Cartesian + deflation", ACE, ":"),
         ("riemannian_g_inv", "Riemannian minimum mode", "#8fbdf0", "-"),
         ("riemannian_deflated", "Riemannian + deflation", SOAP, "-"),
     ]
     xmax = df["cum_force_calls"].max()
     for key, label, col, ls in spec:
         sub = df[df["policy"] == key].sort_values("launch_idx")
+        if sub.empty:
+            continue
         x = np.concatenate([[0], sub["cum_force_calls"].to_numpy()])
         yv = np.concatenate([[0], sub["cum_unique_mechanisms"].to_numpy()])
         ax.step(x / 1e3, yv, where="post", color=col, lw=1.4, ls=ls, zorder=3 if key == "riemannian_deflated" else 2)
@@ -132,6 +135,7 @@ def panel_multisaddle(ax, df: pd.DataFrame) -> None:
         ax.plot(first_full["cum_force_calls"] / 1e3, first_full["cum_unique_mechanisms"], "o", ms=3.2, color=col, zorder=4)
         anchor, offset, ha = {
             "cartesian_random": ((x[-1] / 1e3, yv[-1]), (-2, -7), "right"),
+            "cartesian_deflated": ((first_full["cum_force_calls"] / 1e3, yv[-1]), (2, -9), "left"),
             "riemannian_g_inv": ((x[-1] / 1e3, yv[-1]), (-2, -14), "right"),
             "riemannian_deflated": ((first_full["cum_force_calls"] / 1e3, yv[-1]), (2, 6), "left"),
         }[key]

@@ -1243,6 +1243,7 @@ def plot_multisaddle_akmc(
     if ms_df is not None and not ms_df.empty:
         pol_meta = [
             ("riemannian_deflated", r"Riem. $G_\lambda^{-1}$ + SOAP deflation (AMSEL)", TEAL, "-", 2.1),
+            ("cartesian_deflated", "Cartesian + SOAP deflation (control)", INDIGO, ":", 1.85),
             ("riemannian_g_inv", r"Riem. $G_\lambda^{-1}$ shaped pushes", COPPER, "-.", 1.85),
             ("cartesian_random", "Cartesian isotropic pushes (eOn baseline)", SLATE, "--", 1.7),
         ]
@@ -1380,6 +1381,7 @@ def append_ocineb_gpridge_macros(
     if ms_df is not None and not ms_df.empty:
         for pkey, prefix in [
             ("cartesian_random", "MsCart"),
+            ("cartesian_deflated", "MsCartDefl"),
             ("riemannian_g_inv", "MsRiem"),
             ("riemannian_deflated", "MsDefl"),
         ]:
@@ -1451,11 +1453,13 @@ def append_ocineb_gpridge_macros(
             ("uma_17_claisen", "cart_matern52", "SpecClaisenCart"),
             ("uma_17_claisen", "se_pullback_raw", "SpecClaisenSe"),
             ("uma_17_claisen", "matern52_pullback_raw", "SpecClaisenRawMFive"),
+            ("uma_17_claisen", "matern72_pullback_raw", "SpecClaisenRawMSeven"),
             ("uma_17_claisen", "matern52_spectral", "SpecClaisenMFive"),
             ("uma_17_claisen", "matern72_spectral", "SpecClaisenMSeven"),
             ("uma_09_parentdielsalder", "cart_matern52", "SpecDaCart"),
             ("uma_09_parentdielsalder", "se_pullback_raw", "SpecDaSe"),
             ("uma_09_parentdielsalder", "matern52_pullback_raw", "SpecDaRawMFive"),
+            ("uma_09_parentdielsalder", "matern72_pullback_raw", "SpecDaRawMSeven"),
             ("uma_09_parentdielsalder", "matern52_spectral", "SpecDaMFive"),
             ("uma_09_parentdielsalder", "matern72_spectral", "SpecDaMSeven"),
         ]
