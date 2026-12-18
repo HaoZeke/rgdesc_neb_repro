@@ -1364,6 +1364,22 @@ def truthy_int(v: str) -> bool:
     return v.strip().lower() in ("1", "true")
 
 
+def theory_macros(csv_dir: Path) -> list[str]:
+    """Proposition 1 on the Mueller--Brown model (scripts/fig_metric_theory.py)."""
+    cps = csv_dir / "metric_theory_critical_points.csv"
+    basins = csv_dir / "metric_theory_basins.csv"
+    if not cps.exists() or not basins.exists():
+        return []
+    pts = rows(cps)
+    matched = sum(r["index_euclid"] == r["index_metric"] for r in pts)
+    b = rows(basins)[0]
+    return [
+        macro("TheoryCritCount", str(len(pts))),
+        macro("TheoryIndexMatched", str(matched)),
+        macro("TheoryBasinChangedPct", f"{float(b['changed_pct']):.0f}"),
+    ]
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", type=Path, default=Path("results"))
@@ -1373,6 +1389,7 @@ def main() -> None:
         "% Derived prose macros written by scripts/derived_macros.py; do not edit."
     ]
     lines += mlip_macros(csv_dir)
+    lines += theory_macros(csv_dir)
     lines += mlip_table_macros(csv_dir)
     lines += claisen_geometry_macros(args.results / "paths")
     lines += rotation_macros(csv_dir)
