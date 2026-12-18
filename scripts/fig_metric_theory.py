@@ -22,8 +22,9 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
+from chemparseplot.plot.journal import JournalPreset, cm, journal_figure, label_panels, save_figure
+from chemparseplot.plot.palette import RUHI_COLORS
 from matplotlib.colors import ListedColormap
 from matplotlib.patches import Ellipse
 
@@ -46,10 +47,22 @@ GUESSES = {
     "TS 2": (0.21, 0.29),
 }
 
-TEAL = "#1B7F79"
-CORAL = "#B8463F"
+NAT_COMP_SCI = JournalPreset(
+    key="natcompsci",
+    name="Nature Computational Science",
+    widths={"single": cm(8.9), "double": cm(17.8)},
+    max_height=cm(23.0),
+    class_sizes=(8.5, 7.5, 6.5),
+    min_text=5.5,
+    min_line=0.5,
+    raster_dpi=600,
+    fonts=("Helvetica", "Arial"),
+    panel_label="{}",
+)
+TEAL = RUHI_COLORS["teal"]
+CORAL = RUHI_COLORS["magenta"]
 SLATE = "#4E5D6C"
-BASIN_COLORS = ["#CFE6E3", "#F1D3CF", "#DADFE5"]
+BASIN_COLORS = ["#D5E8E4", "#F6D9E3", "#DCE9F8"]
 
 
 def energy_grad_hess(p: np.ndarray):
@@ -175,18 +188,7 @@ def main() -> None:
     _, path_e = descend(starts[pick : pick + 1], riemannian=False, record=True)
     _, path_r = descend(starts[pick : pick + 1], riemannian=True, record=True)
 
-    plt.rcParams.update(
-        {
-            "font.family": "sans-serif",
-            "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
-            "font.size": 7,
-            "axes.linewidth": 0.6,
-            "xtick.major.width": 0.6,
-            "ytick.major.width": 0.6,
-            "pdf.fonttype": 42,
-        }
-    )
-    fig, axes = plt.subplots(1, 4, figsize=(17.8 / 2.54, 4.9 / 2.54), constrained_layout=True)
+    fig, axes = journal_figure(NAT_COMP_SCI, "double", nrows=1, ncols=4, height=cm(5.2))
     egrid = energy_grad_hess(np.stack([gx, gy], -1))[0]
     levels = np.linspace(-150, 100, 16)
     cmap = ListedColormap(BASIN_COLORS)
@@ -246,9 +248,8 @@ def main() -> None:
     for spine in ("top", "right"):
         ax.spines[spine].set_visible(False)
 
-    for ax, letter in zip(axes, "abcd"):
-        ax.text(-0.02, 1.02, letter, transform=ax.transAxes, fontweight="bold", fontsize=8.5, ha="right", va="bottom")
-    fig.savefig(args.results / "figures" / "fig_metric_theory.pdf")
+    label_panels(list(axes), journal=NAT_COMP_SCI, fontweight="bold")
+    save_figure(fig, args.results / "figures" / "fig_metric_theory.pdf")
     print(f"changed basins: {changed.sum()}/{valid.sum()}; indices: {[(r['point'], r['index_euclid'], r['index_metric']) for r in rows]}")
 
 
