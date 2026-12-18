@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import math
 import re
 import statistics
@@ -89,6 +90,10 @@ def mlip_macros(csv_dir: Path) -> list[str]:
     cert = [r for r in riem if truthy(r["converged"]) and r["saddle_index"] == "1"]
     out.append(macro("MlipRiemCertified", str(len(cert))))
     out.append(macro("MlipRiemAll", str(len(riem))))
+    uma_riem = [r for r in riem if r["system"].startswith("uma_")]
+    uma_cert = [r for r in cert if r["system"].startswith("uma_")]
+    out.append(macro("MlipUmaRiemCertified", str(len(uma_cert))))
+    out.append(macro("MlipUmaRiemAll", str(len(uma_riem))))
     # Curvature range of the certified concerted Claisen TS across the three charts.
     for key, system in [
         ("UmaClaisen", "uma_17_claisen"),
@@ -104,6 +109,119 @@ def mlip_macros(csv_dir: Path) -> list[str]:
         out.append(macro(f"{key}RiemLamLo", f"{min(lams):.2f}"))
         out.append(macro(f"{key}RiemLamHi", f"{max(lams):.2f}"))
     return out
+
+
+MLIP_TABLE_ROWS = [
+    (r"01 HCN ($0^\circ$)", "01_hcn"),
+    (r"01 HCN ($30^\circ$)", "01_hcn_rot30"),
+    (r"03 $\mathrm{H_2CO}$ ($0^\circ$)", "03_h2co"),
+    (r"03 $\mathrm{H_2CO}$ ($30^\circ$)", "03_h2co_rot30"),
+    (r"14 Vinyl alc. ($0^\circ$)", "14_vinyl_alcohol"),
+    (r"14 Vinyl alc. ($30^\circ$)", "14_vinyl_alcohol_rot30"),
+    ("19 HNCCS", "19_hnccs"),
+    ("09 Diels--Alder (16 at.)", "09_parentdielsalder"),
+    ("17 Claisen (14 at.)", "17_claisen"),
+]
+
+
+def mlip_table_macros(csv_dir: Path) -> list[str]:
+    """Body of the Extended Data MLIP force-call table (UMA then PET-MAD columns).
+
+    An asterisk marks a band that did not converge. A dagger marks the UMA
+    Claisen Cartesian saddle when its IRC does not join the Baker endpoints.
+    The cheapest certified band per reaction and potential is bold (ties all
+    bold); a daggered saddle is not a candidate.
+    """
+    data = rows(csv_dir / "mlip_neb.csv")
+    irc = {r["saddle_source"]: r for r in rows(csv_dir / "claisen_irc_verify.csv")}
+    cart_irc = irc.get("cartesian_saddle")
+    cart_disconnected = cart_irc is not None and not truthy(
+        cart_irc["connects_reactant_product"]
+    )
+    cols = [
+        ("cartesian_cineb", "none"),
+        ("descriptor_cineb", "soap"),
+        ("descriptor_cineb", "ace"),
+        ("descriptor_cineb", "morse_pair"),
+    ]
+    body = []
+    for label, task in MLIP_TABLE_ROWS:
+        cells = [label]
+        for backend in ("uma", "metatomic"):
+            picked = []
+            for method, desc in cols:
+                key = (f"{backend}_{task}", method, desc)
+                hits = [
+                    r
+                    for r in data
+                    if (r["system"], r["method"], r["descriptor"]) == key
+                ]
+                if len(hits) != 1:
+                    raise SystemExit(f"expected one mlip_neb row for {key}")
+                r = hits[0]
+                ok = truthy(r["converged"])
+                dagger = (
+                    backend == "uma"
+                    and task == "17_claisen"
+                    and method == "cartesian_cineb"
+                    and ok
+                    and cart_disconnected
+                )
+                good = ok and r["saddle_index"] == "1" and not dagger
+                picked.append((int(r["force_calls"]), ok, good, dagger))
+            best = min((c for c, _, g, _ in picked if g), default=None)
+            for calls, ok, good, dagger in picked:
+                cell = bold_text(str(calls), good and calls == best)
+                if not ok:
+                    cell += "*"
+                if dagger:
+                    cell += r"$^\dagger$"
+                cells.append(cell)
+        body.append(" & ".join(cells) + r" \\")
+    return [macro("MlipEdTableRows", "\n".join(body))]
+
+
+def con_frames(path: Path) -> list[tuple[float, list[tuple[float, float, float]]]]:
+    """Energy and coordinates (ordered by atom id) of each image in a multi-frame .con."""
+    lines = path.read_text().splitlines()
+    frames = []
+    i = 0
+    while i + 1 < len(lines):
+        if not lines[i + 1].lstrip().startswith("{"):
+            i += 1
+            continue
+        energy = float(json.loads(lines[i + 1])["energy"])
+        # Comment, header, two cell lines, two blank lines, then the component counts.
+        ncomp = int(lines[i + 6].split()[0])
+        counts = [int(c) for c in lines[i + 7].split()[:ncomp]]
+        j = i + 9
+        atoms = []
+        for n in counts:
+            j += 2  # element symbol and "Coordinates of Component k"
+            for row in lines[j : j + n]:
+                f = row.split()
+                atoms.append((int(f[4]), (float(f[0]), float(f[1]), float(f[2]))))
+            j += n
+        frames.append((energy, [xyz for _, xyz in sorted(atoms)]))
+        i = j
+    return frames
+
+
+def claisen_geometry_macros(paths_dir: Path) -> list[str]:
+    """C2--O5 and C0--C4 at the PET-MAD SOAP Claisen climbing image.
+
+    The saddle is the highest-energy interior image of the converged band;
+    atom indices match the IRC benchmark (C2--O5 and C0--C4).
+    """
+    path = paths_dir / "metatomic_17_claisen_soap_lbfgs_idpp.con"
+    if not path.exists():
+        raise SystemExit(f"missing {path}")
+    frames = con_frames(path)
+    _, x = max(frames[1:-1], key=lambda f: f[0])
+    return [
+        macro("MetaClaisenSoapCtwoOfive", f"{math.dist(x[2], x[5]):.2f}"),
+        macro("MetaClaisenSoapCzeroCfour", f"{math.dist(x[0], x[4]):.2f}"),
+    ]
 
 
 def rotation_macros(csv_dir: Path) -> list[str]:
@@ -132,6 +250,49 @@ def rotation_macros(csv_dir: Path) -> list[str]:
             out.append(
                 macro(f"{pre}FailedAngles", ", ".join(failed) if failed else "none")
             )
+    # H2CO OAS SOAP: the saddle reached from the aligned endpoints, the angles and
+    # cost that reach it, and any other certified saddle a rotated start lands on.
+    soap = [
+        r for r in data if r["system"] == "uma_03_h2co" and r["method"] == "soap_oas"
+    ]
+    ref = next(r for r in soap if int(r["angle_deg"]) == 0)
+    main_e = f"{float(ref['barrier']):.3f}"
+    cert = [r for r in soap if truthy(r["converged"]) and r["saddle_index"] == "1"]
+    main = [r for r in cert if f"{float(r['barrier']):.3f}" == main_e]
+    alt = [r for r in cert if f"{float(r['barrier']):.3f}" != main_e]
+    out.append(macro("RotHtwoCoSoapMainBarrier", main_e))
+    out.append(
+        macro("RotHtwoCoSoapMainCallsLo", str(min(int(r["force_calls"]) for r in main)))
+    )
+    out.append(
+        macro("RotHtwoCoSoapMainCallsHi", str(max(int(r["force_calls"]) for r in main)))
+    )
+    out.append(
+        macro("RotHtwoCoSoapMainAngleHi", str(max(int(r["angle_deg"]) for r in main)))
+    )
+    out.append(
+        macro(
+            "RotHtwoCoSoapAltBarrier",
+            ", ".join(sorted({f"{float(r['barrier']):.3f}" for r in alt})) or "none",
+        )
+    )
+    out.append(
+        macro(
+            "RotHtwoCoSoapAltAngles",
+            ", ".join(r["angle_deg"] for r in alt) or "none",
+        )
+    )
+    # Lower bound on the band energy of the failed H2CO OAS runs: truncate so
+    # the quoted "still above x eV" stays true.
+    stuck = [
+        float(r["barrier"])
+        for r in data
+        if r["system"] == "uma_03_h2co"
+        and r["method"] in ("soap_oas", "morse_oas")
+        and not truthy(r["converged"])
+    ]
+    if stuck:
+        out.append(macro("RotHtwoCoOasFailedMinE", str(math.floor(min(stuck)))))
     return out
 
 
@@ -318,6 +479,7 @@ def neb_macros(csv_dir: Path) -> list[str]:
         ("CuMorse", "cu100_hop", "descriptor_cineb", "morse_pair", "linear"),
     ]
     out = []
+    picked = {}
     for stem, system, method, desc, init in cases:
         hits = [
             r
@@ -329,9 +491,13 @@ def neb_macros(csv_dir: Path) -> list[str]:
             raise SystemExit(f"no neb_comparison row for {stem}")
         # Several rows share a key (projection or spring ablations); the first is the default arm.
         r = hits[0]
+        picked[stem] = r
         cert = truthy(r["converged"]) and r["saddle_index"] == "1"
         out.append(macro(f"Neb{stem}Calls", r["force_calls"]))
         out.append(macro(f"Neb{stem}Certified", "Yes" if cert else "No"))
+    out.append(macro("NebHcnBarrier", f"{float(picked['HcnCart']['barrier']):.4f}"))
+    out.append(macro("NebHcnLam", f"{float(picked['HcnCart']['lambda0']):.2f}"))
+    out.append(macro("NebCuSoapBarrier", f"{float(picked['CuSoap']['barrier']):.3f}"))
     hcn_cart = next(
         r
         for r in data
@@ -392,6 +558,10 @@ def xtb_macros(csv_dir: Path) -> list[str]:
         first("xtb_vinyl_alcohol_rot30", "descriptor_cineb", "soap")["force_calls"]
     )
     out.append(macro("XtbVinylRotSoapCutRatio", f"{vin_cart / vin_soap:.2f}"))
+    # Barriers on the SOAP paths drawn in the xTB MEP figure (two decimals).
+    for stem, system in [("Hcn", "xtb_hcn"), ("Vinyl", "xtb_vinyl_alcohol")]:
+        r = first(system, "descriptor_cineb", "soap")
+        out.append(macro(f"Xtb{stem}MepBarrier", f"{float(r['barrier']):.2f}"))
     return out
 
 
@@ -905,6 +1075,8 @@ def main() -> None:
         "% Derived prose macros written by scripts/derived_macros.py; do not edit."
     ]
     lines += mlip_macros(csv_dir)
+    lines += mlip_table_macros(csv_dir)
+    lines += claisen_geometry_macros(args.results / "paths")
     lines += rotation_macros(csv_dir)
     lines += irc_macros(csv_dir, args.results / "stage_logs" / "mlip.log")
     lines += rgmin_macros(csv_dir)
