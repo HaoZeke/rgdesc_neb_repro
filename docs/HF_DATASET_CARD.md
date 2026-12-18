@@ -108,7 +108,7 @@ Snakemake marker files (`unit_tests.ok`), and LMDB runtime lock files
 - `rgconf`: `v0.4.0` (`OmniPotentRPC/rgconf`, commit `2d800341862fc7c0c4374119cb1fcf78b217428c`)
 - `gpridge`: `v1.2.0` (`TheochemUI/gpridge`, commit `0b1d3552abc0c271a1273d0ecc872d312eb1f69a`)
 - `chemparseplot`: `v1.17.2` (`HaoZeke/chemparseplot`, commit `279ab95549f8dda21541b83a321cfe8a4cd88d12`, DOI `10.5281/zenodo.18529752`)
-- `rgpycrumbs`: `v1.17.1` (`HaoZeke/rgpycrumbs`, commit `2b1898246ef52b94619cecbed1e903f9a4d986d8`, DOI `10.5281/zenodo.18529798`)
+- `rgpycrumbs`: `v1.17.2` (`HaoZeke/rgpycrumbs`, commit `2b1898246ef52b94619cecbed1e903f9a4d986d8`, DOI `10.5281/zenodo.18529798`)
 
 ## License
 
