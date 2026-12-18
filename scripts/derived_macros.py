@@ -60,6 +60,7 @@ def mlip_macros(csv_dir: Path) -> list[str]:
         ("UmaHtwoCo", "uma_03_h2co"),
         ("UmaDa", "uma_09_parentdielsalder"),
         ("UmaHcn", "uma_01_hcn"),
+        ("MetaDa", "metatomic_09_parentdielsalder"),
     ]:
         cart = pick(system, "cartesian_cineb")
         cart_calls = int(cart["force_calls"])
@@ -339,6 +340,38 @@ def multisaddle_macros(csv_dir: Path) -> list[str]:
     return out
 
 
+def ocineb_macros(csv_dir: Path) -> list[str]:
+    """Per-chart UMA OCI-NEB certification and the Claisen outcome of each chart."""
+    data = [
+        r for r in rows(csv_dir / "mlip_ocineb.csv") if r["system"].startswith("uma_")
+    ]
+    out = []
+    for stem, method in [
+        ("Ace", "riemannian_ace_ocineb"),
+        ("Morse", "riemannian_morse_pair_ocineb"),
+    ]:
+        runs = [r for r in data if r["method"] == method]
+        cert = sum(truthy(r["converged"]) and r["saddle_index"] == "1" for r in runs)
+        out.append(macro(f"OcinebUma{stem}Cert", str(cert)))
+        out.append(macro(f"OcinebUma{stem}Total", str(len(runs))))
+    claisen = {r["method"]: r for r in data if r["system"] == "uma_17_claisen"}
+    for stem, method in [
+        ("Cart", "cartesian_ocineb"),
+        ("Soap", "riemannian_soap_ocineb"),
+        ("Ace", "riemannian_ace_ocineb"),
+        ("Morse", "riemannian_morse_pair_ocineb"),
+    ]:
+        r = claisen[method]
+        cert = truthy(r["converged"]) and r["saddle_index"] == "1"
+        out.append(macro(f"OcClaisen{stem}Certified", "Yes" if cert else "No"))
+        out.append(macro(f"OcClaisen{stem}Calls", r["force_calls"]))
+        out.append(macro(f"OcClaisen{stem}Handoff", r["handoff_step"]))
+        out.append(macro(f"OcClaisen{stem}Barrier", f"{float(r['barrier']):.3f}"))
+        if cert:
+            out.append(macro(f"OcClaisen{stem}Lam", f"{float(r['lambda0']):.3f}"))
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", type=Path, default=Path("results"))
@@ -354,6 +387,7 @@ def main() -> None:
     lines += neb_macros(csv_dir)
     lines += xtb_macros(csv_dir)
     lines += multisaddle_macros(csv_dir)
+    lines += ocineb_macros(csv_dir)
     existing_tex = args.results / "macros.tex"
     if existing_tex.exists():
         taken = set(
