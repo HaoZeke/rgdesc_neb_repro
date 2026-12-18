@@ -79,10 +79,30 @@ def mlip_macros(csv_dir: Path) -> list[str]:
                     f"{key}{dkey}Converged", "Yes" if truthy(r["converged"]) else "No"
                 )
             )
+        ratios = [
+            cart_calls / int(pick(system, "descriptor_cineb", d)["force_calls"])
+            for d in ("soap", "ace", "morse_pair")
+        ]
+        out.append(macro(f"{key}CutRatioMin", f"{min(ratios):.1f}"))
+        out.append(macro(f"{key}CutRatioMax", f"{max(ratios):.1f}"))
     riem = [r for r in data if r["method"] == "descriptor_cineb"]
     cert = [r for r in riem if truthy(r["converged"]) and r["saddle_index"] == "1"]
     out.append(macro("MlipRiemCertified", str(len(cert))))
     out.append(macro("MlipRiemAll", str(len(riem))))
+    # Curvature range of the certified concerted Claisen TS across the three charts.
+    for key, system in [
+        ("UmaClaisen", "uma_17_claisen"),
+        ("MetaClaisen", "metatomic_17_claisen"),
+    ]:
+        lams = [
+            float(r["lambda0"])
+            for r in riem
+            if r["system"] == system
+            and truthy(r["converged"])
+            and r["saddle_index"] == "1"
+        ]
+        out.append(macro(f"{key}RiemLamLo", f"{min(lams):.2f}"))
+        out.append(macro(f"{key}RiemLamHi", f"{max(lams):.2f}"))
     return out
 
 
@@ -134,6 +154,11 @@ def irc_macros(csv_dir: Path, mlip_log: Path | None) -> list[str]:
             str(sum(truthy(r["connects_reactant_product"]) for r in oas)),
         )
     )
+    lams = [float(r["lambda0"]) for r in oas]
+    out.append(macro("ClaisenIrcOasLamLo", f"{min(lams):.2f}"))
+    out.append(macro("ClaisenIrcOasLamHi", f"{max(lams):.2f}"))
+    c3o5 = sorted({f"{float(r['c3_o5_ts']):.2f}" for r in oas})
+    out.append(macro("ClaisenIrcOasCthreeOfive", "--".join(c3o5)))
     cart = data.get("cartesian_saddle")
     if cart is not None:
         cd_r = min(float(cart["dmat_plus_to_r"]), float(cart["dmat_minus_to_r"]))
@@ -152,6 +177,8 @@ def irc_macros(csv_dir: Path, mlip_log: Path | None) -> list[str]:
                 "Yes" if truthy(cart["connects_reactant_product"]) else "No",
             )
         )
+        out.append(macro("ClaisenIrcCartCthreeOfive", f"{float(cart['c3_o5_ts']):.2f}"))
+        out.append(macro("ClaisenIrcCartTsMaxF", f"{float(cart['ts_max_force']):.3f}"))
     if mlip_log is not None and mlip_log.exists():
         m = re.search(
             r"\[uma 17_claisen\].*?E_r=([-0-9.]+) eV E_p=([-0-9.]+) eV",
@@ -187,6 +214,22 @@ def rgmin_macros(csv_dir: Path) -> list[str]:
         )
         med = statistics.median(int(r["evals"]) for r in by[solver])
         out.append(macro(f"Rgmin{skey}MedEvalsExact", f"{med:g}"))
+    # Total-evaluation table cells; the cheapest solver (ties included) is bold.
+    totals = {
+        skey: sum(int(r["evals"]) for r in by[solver])
+        for skey, solver in [
+            ("Eucl", "lbfgs_euclidean"),
+            ("Lindh", "lbfgs_lindh"),
+            ("Rigid", "rlbfgs_rigid"),
+            ("SoapPrecon", "lbfgs_soap_precon"),
+            ("MorsePrecon", "lbfgs_morse_precon"),
+            ("SoapManifold", "rlbfgs_soap_manifold"),
+            ("MorseManifold", "rlbfgs_morse_manifold"),
+        ]
+    }
+    best = min(totals.values())
+    for skey, tot in totals.items():
+        out.append(macro(f"Rgmin{skey}TotCell", bold_text(str(tot), tot == best)))
     out.append(macro("RgminEuclTotEvalsExact", str(eucl_tot)))
     out.append(macro("RgminRunsTotal", str(len(data))))
     out.append(macro("RgminSolversTotal", str(len(by))))
@@ -211,6 +254,39 @@ def rgmin_macros(csv_dir: Path) -> list[str]:
                 f"{names.get(backend, backend)} {TASK_TEX[system]}",
             )
         )
+    return out
+
+
+def sylvester_macros(csv_dir: Path) -> list[str]:
+    """Positive-subspace Hessian conditioning on the four UMA saddles (Sylvester check).
+
+    KEucl is kappa_+(H_E), KRiem is kappa_+ of the metric-whitened Hessian and Ratio
+    is their quotient as written by the benchmark. RatioCell is bold where the
+    metric compresses the spectrum (ratio above one); SylRatioMin/Max span those.
+    """
+    data = {r["system"]: r for r in rows(csv_dir / "sylvester_minmode_verify.csv")}
+    out = []
+    compress = []
+    for key, system in [
+        ("HtwoCo", "uma_03_h2co"),
+        ("Vinyl", "uma_14_vinyl_alcohol"),
+        ("Da", "uma_09_parentdielsalder"),
+        ("Claisen", "uma_17_claisen"),
+    ]:
+        if system not in data:
+            raise SystemExit(f"no sylvester_minmode_verify row for {system}")
+        r = data[system]
+        ratio = float(r["cond_ratio"])
+        out.append(macro(f"Syl{key}KEucl", f"{float(r['kappa_pos_eucl']):.2f}"))
+        out.append(macro(f"Syl{key}KRiem", f"{float(r['kappa_pos_riem']):.2f}"))
+        out.append(macro(f"Syl{key}Ratio", f"{ratio:.2f}"))
+        out.append(
+            macro(f"Syl{key}RatioCell", bold_text(f"{ratio:.2f}$\\times$", ratio > 1.0))
+        )
+        if ratio > 1.0:
+            compress.append(ratio)
+    out.append(macro("SylRatioMin", f"{min(compress):.1f}"))
+    out.append(macro("SylRatioMax", f"{max(compress):.1f}"))
     return out
 
 
@@ -683,6 +759,7 @@ def main() -> None:
     lines += rotation_macros(csv_dir)
     lines += irc_macros(csv_dir, args.results / "stage_logs" / "mlip.log")
     lines += rgmin_macros(csv_dir)
+    lines += sylvester_macros(csv_dir)
     lines += neb_macros(csv_dir)
     lines += xtb_macros(csv_dir)
     lines += multisaddle_macros(csv_dir)
