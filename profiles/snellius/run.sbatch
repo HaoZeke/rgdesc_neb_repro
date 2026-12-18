@@ -26,5 +26,6 @@ PIXI="${PIXI:-$HOME/.local/bin/pixi-0.86}"
 "$PIXI" install --locked
 # Leave 4 GB of the slice to Snakemake itself and the page cache.
 mem_mb=$(( ${SLURM_MEM_PER_NODE:-114688} - 4096 ))
-exec "$PIXI" run --frozen snakemake --profile profiles/snellius \
-  --cores "${SLURM_CPUS_PER_TASK:-64}" --resources mem_mb="$mem_mb" "$@"
+# --resources takes several values, so it goes last, after the targets.
+exec "$PIXI" run --frozen snakemake "$@" --profile profiles/snellius \
+  --cores "${SLURM_CPUS_PER_TASK:-64}" --resources mem_mb="$mem_mb"
