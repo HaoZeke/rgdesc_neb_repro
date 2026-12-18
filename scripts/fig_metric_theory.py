@@ -106,7 +106,7 @@ def critical_points() -> dict[str, np.ndarray]:
     return out
 
 
-def descend(starts: np.ndarray, riemannian: bool, steps: int = 6000, h: float = 2e-4, record: bool = False):
+def descend(starts: np.ndarray, riemannian: bool, steps: int = 2500, h: float = 2e-4, record: bool = False):
     x = starts.copy()
     path = [x.copy()]
     for _ in range(steps):
@@ -129,7 +129,7 @@ def label(ends: np.ndarray, minima: np.ndarray) -> np.ndarray:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", type=Path, default=Path("results"))
-    ap.add_argument("--grid", type=int, default=240)
+    ap.add_argument("--grid", type=int, default=200)
     args = ap.parse_args()
     (args.results / "figures").mkdir(parents=True, exist_ok=True)
     (args.results / "csv").mkdir(parents=True, exist_ok=True)
