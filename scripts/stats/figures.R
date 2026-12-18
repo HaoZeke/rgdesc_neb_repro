@@ -399,7 +399,7 @@ fig_trace <- function(specs, fit_dir, fig_dir) {
     vars <- grep("^(b_|sd_)", variables(f), value = TRUE)
     vars <- vars[!grepl("^b_shape_", vars)][1:min(4, length(vars))]
     arr <- as.array(f)
-    arr <- arr[seq(1, dim(arr)[1], by = 5), , , drop = FALSE]  # thinned for display only
+    arr <- arr[seq(1, dim(arr)[1], by = 20), , , drop = FALSE]  # thinned for display only
     ps[[s$name]] <- bayesplot::mcmc_trace(arr, pars = vars, facet_args = list(nrow = 1)) +
       ggtitle(s$name) + theme_stats(base_size = 5.5) + theme(legend.position = "none")
   }
