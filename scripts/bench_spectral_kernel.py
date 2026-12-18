@@ -79,11 +79,17 @@ def mean_nearest_neighbor_distance(x: np.ndarray) -> float:
     return float(np.mean(finite)) if len(finite) else 1.0
 
 
-def morse_pair_chart(x: np.ndarray, alpha: float) -> tuple[np.ndarray, np.ndarray]:
-    """Differentiable E(3)-invariant Morse-pair descriptor chart Phi(x) and exact Jacobian J(x)."""
+def morse_pair_chart(
+    x: np.ndarray, alpha: float, pairs: list[tuple[int, int]] | None = None
+) -> tuple[np.ndarray, np.ndarray]:
+    """Differentiable E(3)-invariant Morse-pair descriptor chart Phi(x) and exact Jacobian J(x).
+
+    `pairs` restricts the chart to a fixed pair list; all pairs by default.
+    """
     n = len(x) // 3
     r = x.reshape(n, 3)
-    pairs = [(i, j) for i in range(n) for j in range(i + 1, n)]
+    if pairs is None:
+        pairs = [(i, j) for i in range(n) for j in range(i + 1, n)]
     m = len(pairs)
     z = np.empty(m, dtype=float)
     jac = np.zeros((m, 3 * n), dtype=float)
@@ -151,17 +157,36 @@ def radial_jets(q: float, sf2: float, kind: str) -> tuple[float, float, float, f
 class PrecomputedChartGeometry:
     """Exact precomputed geometric invariants for fast vectorized K & dK/dtheta assembly."""
 
-    def __init__(self, positions: np.ndarray, use_chart: bool, scale_normalize: bool):
+    def __init__(
+        self,
+        positions: np.ndarray,
+        use_chart: bool,
+        scale_normalize: bool,
+        pair_cutoff: float | None = None,
+    ):
         self.positions = positions
+        self.pair_cutoff = pair_cutoff
         self.n_pts, self.dim = positions.shape
         self.use_chart = use_chart
         self.r_nn = mean_nearest_neighbor_distance(positions[0])
         self.alpha = 1.0 / self.r_nn
 
         if use_chart:
+            # A cutoff keeps the pairs within `pair_cutoff` (A) in the anchor
+            # frame, a fixed list, so the chart can lose horizontal rank.
+            chart_pairs = None
+            if pair_cutoff is not None:
+                r0 = positions[0].reshape(-1, 3)
+                n_at = len(r0)
+                chart_pairs = [
+                    (i, j)
+                    for i in range(n_at)
+                    for j in range(i + 1, n_at)
+                    if float(np.linalg.norm(r0[i] - r0[j])) <= pair_cutoff
+                ]
             zs, js = [], []
             for i in range(self.n_pts):
-                z, j = morse_pair_chart(positions[i], alpha=self.alpha)
+                z, j = morse_pair_chart(positions[i], alpha=self.alpha, pairs=chart_pairs)
                 zs.append(z)
                 js.append(j)
             self.chart_dim = len(zs[0])
@@ -456,6 +481,7 @@ def fit_nlml_hyperparameters(
         "residual_sf2": rsf2_opt,
         "residual_ell": rell_opt,
         "lam_max_grad": float(lam_max_grad),
+        "residual_sf2_floor": float(np.exp(res_sf2_floor)) if with_residual else 0.0,
     }
 
 
@@ -576,7 +602,7 @@ def eval_nested_loo(
         fg_key = (use_chart, scale_norm, hold)
         if fg_key not in fold_geom_cache:
             fold_geom_cache[fg_key] = PrecomputedChartGeometry(
-                pos[train_pts], use_chart, scale_norm
+                pos[train_pts], use_chart, scale_norm, pair_cutoff=full_geom.pair_cutoff
             )
         train_geom = fold_geom_cache[fg_key]
 
@@ -813,15 +839,113 @@ def dump_dd64_matrices(paths_dir: Path, df: pd.DataFrame, out_dir: Path) -> Path
     return manifest
 
 
+def _run_cutoff_study(paths_dir: Path, csv_dir: Path) -> pd.DataFrame:
+    """Pullback and spectral Matern kernels on a rank-deficient chart.
+
+    The Morse-pair chart restricted to pairs within 2.6 A of the anchor frame
+    (bonds and 1-3 pairs, no torsions) has Jacobian rank below 3N - 6, and the
+    forces have components in its kernel. On this chart the Cartesian residual
+    of the spectral kernel carries signal the pullback cannot represent, unlike
+    the all-pairs chart whose only null modes are rigid-body motions.
+    """
+    systems = [
+        ("uma_17_claisen", paths_dir / "uma_17_claisen_soap_lbfgs_idpp.con"),
+        ("uma_09_parentdielsalder", paths_dir / "uma_09_parentdielsalder_soap_lbfgs_idpp.con"),
+    ]
+    cutoff = 2.6
+    variants = [
+        ("matern52_pullback_raw", "matern52", False),
+        ("matern52_spectral", "matern52", True),
+        ("matern72_pullback_raw", "matern72", False),
+        ("matern72_spectral", "matern72", True),
+    ]
+    noise_e, noise_g = 1e-6, 1e-4
+    rows = []
+    for sys_name, con_path in systems:
+        frames = read_con_frames(con_path)
+        pos = np.array([f["pos"] for f in frames])
+        grads = np.array([f["grad"] for f in frames])
+        energies = np.array([f["energy"] for f in frames])
+        geom = PrecomputedChartGeometry(pos, True, True, pair_cutoff=cutoff)
+        # Share of each image's force in ker J(x0) (forces carry no rigid part,
+        # so this is the internal motion the chart cannot see).
+        j0 = geom.js[0]
+        _, sv, vt = np.linalg.svd(j0, full_matrices=True)
+        null = vt[int(np.sum(sv > sv[0] * 1e-10)) :]
+        ker_frac = float(
+            np.mean([np.linalg.norm(null @ g) / max(np.linalg.norm(g), EPS) for g in grads])
+        )
+        fold_geom_cache: dict = {}
+        fold_lam_cache: dict = {}
+        fold_warm_cache: dict = {}
+        full_lam_cache: dict = {}
+        full_warm_cache: dict = {}
+        for vkey, kkind, with_res in variants:
+            fit = fit_nlml_hyperparameters(
+                geom, kkind, energies, grads, with_res,
+                noise_e=noise_e, noise_g=noise_g,
+                lam_max_ref=full_lam_cache.get(kkind) if with_res else None,
+                warm_start=full_warm_cache.get(kkind) if with_res else None,
+            )
+            diag = eval_spectral_diagnostics(fit["K"], energies, grads, noise_e=noise_e, noise_g=noise_g)
+            if not with_res:
+                full_lam_cache[kkind] = diag["lam_max_grad"]
+                full_warm_cache[kkind] = (fit["sf2"], fit["ell"])
+            loo = eval_nested_loo(
+                geom, pos, energies, grads, kkind, True, True, with_res,
+                noise_e=noise_e, noise_g=noise_g,
+                fold_geom_cache=fold_geom_cache,
+                fold_lam_cache=fold_lam_cache,
+                fold_warm_cache=fold_warm_cache,
+            )
+            row = {
+                "system": sys_name,
+                "variant": vkey,
+                "pair_cutoff": cutoff,
+                "chart_dim": geom.chart_dim,
+                "jac_rank": geom.jac_rank,
+                "horizontal_dim": geom.dim - 6,
+                "force_ker_frac": ker_frac,
+                "nlml": fit["nlml"],
+                "sf2": fit["sf2"],
+                "best_ell": fit["ell"],
+                "residual_sf2": fit["residual_sf2"],
+                "residual_sf2_floor": fit["residual_sf2_floor"],
+                "residual_ell": fit["residual_ell"],
+                **diag,
+                **loo,
+            }
+            rows.append(row)
+            print(
+                f"[cutoff {sys_name} {vkey:22s}] rank={geom.jac_rank}/{geom.dim - 6} "
+                f"ker_frac={ker_frac:.3f} NLML={fit['nlml']:8.1f} rsf2={fit['residual_sf2']:.2e} "
+                f"(floor {fit['residual_sf2_floor']:.2e}) LOO_E={loo['loo_e_mae_meV']:.1f} meV "
+                f"LOO_F={loo['loo_f_mae_eV_A']:.4f} eV/A",
+                flush=True,
+            )
+    out = pd.DataFrame(rows)
+    out.to_csv(csv_dir / "spectral_kernel_cutoff.csv", index=False)
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", type=Path, default=Path("results"))
     ap.add_argument("--plot-only", action="store_true")
     ap.add_argument("--dump-dd64-dir", type=Path, default=None)
+    ap.add_argument(
+        "--cutoff-study",
+        action="store_true",
+        help="only run the rank-deficient (pair cutoff) chart study",
+    )
     args = ap.parse_args()
     paths_dir = args.results / "paths"
     csv_dir = args.results / "csv"
     fig_dir = args.results / "figures"
+
+    if args.cutoff_study:
+        _run_cutoff_study(paths_dir, csv_dir)
+        return
 
     if args.plot_only:
         df = pd.read_csv(csv_dir / "spectral_kernel_bench.csv")

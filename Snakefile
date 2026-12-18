@@ -63,6 +63,8 @@ STAGES = {
     "tangent_ablation": ["csv/descriptor_tangent_ablation.csv"],
     "multisaddle": ["csv/sylvester_minmode_verify.csv", "csv/multisaddle_lj7_akmc.csv"],
     "sota_audit": ["csv/rotation_invariance_sweep.csv", "csv/claisen_irc_verify.csv"],
+    # The LJ7 ablation over 32 seeds with the Kabsch displacement control.
+    "multisaddle_lj7_seeds": ["csv/multisaddle_lj7_seeds.csv"],
 }
 GPR_TABLES = [
     "results/csv/gpridge_descriptors_all_uma.csv",
@@ -138,6 +140,7 @@ rule all:
         GPR_TABLES,
         SPECTRAL_TABLES,
         "results/csv/rgsafemath_conditioning.csv",
+        "results/csv/spectral_kernel_cutoff.csv",
         "results/checks/bench_sources.sha256",
         "results/checks/phase1_summary.json",
         expand("results/figures/{f}.pdf", f=FIGURES),
@@ -360,6 +363,23 @@ rule spectral:
         export OMP_NUM_THREADS={threads}
         rm -rf {WORK}/dd64 && mkdir -p {WORK}/dd64
         cd scripts && python bench_spectral_kernel.py --results ../results --dump-dd64-dir ../{WORK}/dd64
+        """
+
+
+# Pullback and spectral Matern kernels on a pair-cutoff chart that loses
+# horizontal rank, where the Cartesian residual has signal to carry.
+rule spectral_cutoff:
+    input:
+        "scripts/bench_spectral_kernel.py",
+    output:
+        "results/csv/spectral_kernel_cutoff.csv",
+    benchmark:
+        "results/benchmarks/spectral_cutoff.tsv",
+    threads: 4
+    shell:
+        """
+        export OMP_NUM_THREADS={threads}
+        cd scripts && python bench_spectral_kernel.py --results ../results --cutoff-study
         """
 
 
