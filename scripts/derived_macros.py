@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import math
 import re
 import statistics
 from pathlib import Path
@@ -456,6 +457,220 @@ def gpridge_macros(csv_dir: Path) -> list[str]:
     return out
 
 
+SPEC_SYSTEMS = [("Claisen", "uma_17_claisen"), ("Da", "uma_09_parentdielsalder")]
+SPEC_VARIANTS = [
+    ("Cart", "cart_matern52"),
+    ("Se", "se_pullback_raw"),
+    ("RawMFive", "matern52_pullback_raw"),
+    ("MFive", "matern52_spectral"),
+    ("MSeven", "matern72_spectral"),
+]
+ETA_WORDS = {
+    4: "Four",
+    6: "Six",
+    8: "Eight",
+    10: "Ten",
+    12: "Twelve",
+    14: "Fourteen",
+    16: "Sixteen",
+}
+
+
+def sci(x: float) -> str:
+    """Three significant figures as a math-mode string, e.g. 3.29\\times 10^{5}."""
+    mant, exp = f"{x:.2e}".split("e")
+    return f"{mant}\\times 10^{{{int(exp)}}}"
+
+
+def sig3(x: float) -> str:
+    """Three significant figures without scientific notation (9.90, 10.3, 102)."""
+    if x <= 0:
+        return f"{x:.2f}"
+    digits = max(0, 2 - int(math.floor(math.log10(x))))
+    return f"{x:.{digits}f}"
+
+
+def bold_text(s: str, on: bool) -> str:
+    return f"\\textbf{{{s}}}" if on else s
+
+
+def bold_math(s: str, on: bool) -> str:
+    return f"$\\mathbf{{{s}}}$" if on else f"${s}$"
+
+
+def spectral_macros(csv_dir: Path) -> list[str]:
+    """Joint [E; G] kernel benchmark (Supplementary spectral table and prose).
+
+    Table cells carry their own bold marks: full-rank pullbacks, the lowest
+    kappa among pullback kernels, and the lowest LOO energy and force MAE per
+    reaction at the printed precision (ties are all bold).
+    """
+    path = csv_dir / "spectral_kernel_bench.csv"
+    if not path.exists():
+        return []
+    data = {(r["system"], r["variant"]): r for r in rows(path)}
+    out = []
+    null_counts = []
+    for skey, system in SPEC_SYSTEMS:
+        vs = {}
+        for vkey, variant in SPEC_VARIANTS:
+            if (system, variant) not in data:
+                raise SystemExit(f"no spectral_kernel_bench row for {system}/{variant}")
+            vs[vkey] = data[system, variant]
+        e_txt = {k: f"{float(r['loo_e_mae_meV']):.2f}" for k, r in vs.items()}
+        f_txt = {k: f"{float(r['loo_f_mae_eV_A']):.4f}" for k, r in vs.items()}
+        e_best = min(float(t) for t in e_txt.values())
+        f_best = min(float(t) for t in f_txt.values())
+        pull = [k for k in vs if k != "Cart"]
+        # Compare kappa at the printed precision too, so ties are marked alike.
+        kappa_best = min(float(f"{float(vs[k]['kappa_reg']):.2e}") for k in pull)
+        for vkey, r in vs.items():
+            pre = f"SpecBench{skey}{vkey}"
+            rank, dim = int(r["rank_eff"]), int(r["total_dim"])
+            kappa = float(r["kappa_reg"])
+            out.append(macro(f"{pre}E", e_txt[vkey]))
+            out.append(macro(f"{pre}F", f_txt[vkey]))
+            out.append(macro(f"{pre}Rank", str(rank)))
+            out.append(macro(f"{pre}Dim", str(dim)))
+            out.append(macro(f"{pre}Ell", f"{float(r['best_ell']):.3f}"))
+            out.append(macro(f"{pre}Kappa", sci(kappa)))
+            out.append(
+                macro(
+                    f"{pre}RankCell",
+                    bold_text(f"{rank}/{dim}", vkey != "Cart" and rank == dim),
+                )
+            )
+            out.append(
+                macro(
+                    f"{pre}KappaCell",
+                    bold_math(
+                        sci(kappa),
+                        vkey != "Cart" and float(f"{kappa:.2e}") == kappa_best,
+                    ),
+                )
+            )
+            out.append(
+                macro(
+                    f"{pre}ECell",
+                    bold_text(e_txt[vkey], float(e_txt[vkey]) == e_best),
+                )
+            )
+            out.append(
+                macro(
+                    f"{pre}FCell",
+                    bold_text(f_txt[vkey], float(f_txt[vkey]) == f_best),
+                )
+            )
+            if vkey in ("MFive", "MSeven"):
+                out.append(macro(f"{pre}SigPerp", sci(float(r["residual_sf2"]))))
+                out.append(macro(f"{pre}EllPerp", f"{float(r['residual_ell']):.2f}"))
+                cart, se = vs["Cart"], vs["Se"]
+                out.append(
+                    macro(
+                        f"{pre}ECutCart",
+                        sig3(float(cart["loo_e_mae_meV"]) / float(r["loo_e_mae_meV"])),
+                    )
+                )
+                out.append(
+                    macro(
+                        f"{pre}ECutSe",
+                        sig3(float(se["loo_e_mae_meV"]) / float(r["loo_e_mae_meV"])),
+                    )
+                )
+                out.append(
+                    macro(
+                        f"{pre}FCutCart",
+                        sig3(
+                            float(cart["loo_f_mae_eV_A"]) / float(r["loo_f_mae_eV_A"])
+                        ),
+                    )
+                )
+                out.append(
+                    macro(f"{pre}KappaCutSe", sig3(float(se["kappa_reg"]) / kappa))
+                )
+        se = vs["Se"]
+        null = int(se["total_dim"]) - int(se["rank_eff"])
+        null_counts.append((skey, null))
+        out.append(macro(f"SpecBench{skey}SeNull", str(null)))
+    if len({n for _, n in null_counts}) == 1:
+        out.append(macro("SpecBenchSeNull", str(null_counts[0][1])))
+    else:
+        names = {"Claisen": "Claisen", "Da": "Diels--Alder"}
+        out.append(
+            macro(
+                "SpecBenchSeNull",
+                " and ".join(f"{n} ({names[k]})" for k, n in null_counts),
+            )
+        )
+    return out
+
+
+def dd64_macros(csv_dir: Path) -> list[str]:
+    """fp64 versus dd64 Cholesky residuals per reaction, kernel and jitter.
+
+    Cells are ready for the Supplementary table: a failed factorization reads
+    FAIL (singular); a dd64 residual is bold when it is a successful solve at
+    exact zero jitter. Gain is log10(fp64 residual / dd64 residual).
+    """
+    path = csv_dir / "rgsafemath_conditioning.csv"
+    if not path.exists():
+        return []
+    reactions = {"Claisen": "Claisen", "DielsAlder": "Da"}
+    kernels = {
+        "SE_pullback": "Se",
+        "Matern52_pullback": "RawMFive",
+        "Spectral_Matern52": "MFive",
+        "Spectral_Matern72": "MSeven",
+    }
+    out = []
+    gains: dict[str, list[float]] = {}
+    for r in rows(path):
+        rkey = reactions.get(r["reaction"])
+        kkey = kernels.get(r["kernel"])
+        if rkey is None or kkey is None:
+            continue
+        eta = float(r["jitter"])
+        if eta == 0.0:
+            ekey = "Zero"
+        else:
+            ekey = ETA_WORDS.get(-round(math.log10(eta)))
+            if ekey is None:
+                raise SystemExit(f"no macro word for jitter {r['jitter']}")
+        pre = f"Dd{rkey}{kkey}Eta{ekey}"
+        kappa = float(r["kappa_f64"])
+        out.append(macro(f"{pre}Kappa", "\\infty" if math.isinf(kappa) else sci(kappa)))
+        fp_ok, dd_ok = truthy_int(r["f64_chol_ok"]), truthy_int(r["dd64_chol_ok"])
+        fp, dd = float(r["f64_rel_res"]), float(r["dd64_rel_res"])
+        fail = "FAIL (singular)"
+        if fp_ok:
+            out.append(macro(f"{pre}FpRes", sci(fp)))
+        if dd_ok:
+            out.append(macro(f"{pre}DdRes", sci(dd)))
+        out.append(macro(f"{pre}FpCell", f"${sci(fp)}$" if fp_ok else fail))
+        out.append(
+            macro(
+                f"{pre}DdCell",
+                bold_math(sci(dd), eta == 0.0) if dd_ok else fail,
+            )
+        )
+        if fp_ok and dd_ok:
+            gain = math.log10(fp / dd)
+            out.append(macro(f"{pre}Gain", f"{gain:.1f}"))
+            out.append(macro(f"{pre}GainCell", f"$10^{{{gain:.1f}}}\\times$"))
+            if eta > 0.0:
+                gains.setdefault(rkey, []).append(gain)
+        else:
+            out.append(macro(f"{pre}GainCell", "---"))
+    for rkey, g in gains.items():
+        out.append(macro(f"Dd{rkey}GainMin", f"{min(g):.1f}"))
+        out.append(macro(f"Dd{rkey}GainMax", f"{max(g):.1f}"))
+    return out
+
+
+def truthy_int(v: str) -> bool:
+    return v.strip().lower() in ("1", "true")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", type=Path, default=Path("results"))
@@ -473,6 +688,8 @@ def main() -> None:
     lines += multisaddle_macros(csv_dir)
     lines += ocineb_macros(csv_dir)
     lines += gpridge_macros(csv_dir)
+    lines += spectral_macros(csv_dir)
+    lines += dd64_macros(csv_dir)
     lines.append(macro("ArchiveCsvCount", str(len(list(csv_dir.glob("*.csv"))))))
     lines.append(
         macro(
