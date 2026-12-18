@@ -163,8 +163,9 @@ def irc_macros(csv_dir: Path, mlip_log: Path | None) -> list[str]:
     if cart is not None:
         cd_r = min(float(cart["dmat_plus_to_r"]), float(cart["dmat_minus_to_r"]))
         cd_p = min(float(cart["dmat_plus_to_p"]), float(cart["dmat_minus_to_p"]))
-        out.append(macro("ClaisenIrcCartMinDr", f"{cd_r:.2f}"))
-        out.append(macro("ClaisenIrcCartMinDp", f"{cd_p:.2f}"))
+        # Lower bounds: truncate so the quoted "d >= x" stays true.
+        out.append(macro("ClaisenIrcCartMinDr", f"{math.floor(100 * cd_r) / 100:.2f}"))
+        out.append(macro("ClaisenIrcCartMinDp", f"{math.floor(100 * cd_p) / 100:.2f}"))
         out.append(
             macro(
                 "ClaisenIrcCartPlateauE",

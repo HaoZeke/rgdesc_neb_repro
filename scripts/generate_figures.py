@@ -705,7 +705,7 @@ def write_macros(
         f"\\newcommand{{\\NebErrors}}{{{summary['neb_errors']}}}",
         f"\\newcommand{{\\XtbTotalRuns}}{{{summary['xtb_total_runs']}}}",
         f"\\newcommand{{\\XtbConvergedRuns}}{{{summary['xtb_converged_runs']}}}",
-        f"\\newcommand{{\\GpridgeMinSparsityPct}}{{{100.0 * summary['gpridge_min_sparsity_ratio']:.1f}}}",
+        f"\\newcommand{{\\GpridgeMinSparsityPct}}{{{int(1000.0 * summary['gpridge_min_sparsity_ratio']) / 10:.1f}}}",
     ]
     soap320 = scaling[
         (scaling["descriptor"] == "soap")
