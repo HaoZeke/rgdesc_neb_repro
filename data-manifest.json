@@ -300,8 +300,8 @@
     },
     {
       "path": "figures/fig_ocineb_gpridge_ladder.pdf",
-      "bytes": 30315,
-      "sha256": "7b10667b2eb2e40814d3cb5e6484c83d22aa01477ee81f233087f89bca8fc5b4"
+      "bytes": 26613,
+      "sha256": "54d8e7a49d31632b51076dbbeacdb8da04afe6a51ae0883f3177d556b00935b2"
     },
     {
       "path": "figures/fig_pullback_conditioning.pdf",
@@ -380,8 +380,8 @@
     },
     {
       "path": "figures_native/fig_ocineb_gpridge_ladder.pdf.provenance.json",
-      "bytes": 1035,
-      "sha256": "68d8fbf957674477116355f7a030c3ce6963de65b6681d2683adea030bccf1fe"
+      "bytes": 877,
+      "sha256": "9de9a46ad48d0b8b72f2b4fec6a19dbe156c1989eeab3077bfe772a5d0affd8b"
     },
     {
       "path": "figures_native/fig_pullback_conditioning.pdf.provenance.json",

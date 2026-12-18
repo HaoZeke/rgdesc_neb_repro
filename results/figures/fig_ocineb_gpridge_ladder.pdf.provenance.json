@@ -1,15 +1,14 @@
 {
- "command": "rgpycrumbs descriptor plt-ladder results/csv/mlip_neb.csv results/csv/mlip_ocineb.csv results/csv/gpridge_baker_ref.csv results/csv/gpridge_sparse_soap.csv --descriptors-csv results/csv/gpridge_descriptors_all_uma.csv -o results/figures/fig_ocineb_gpridge_ladder.pdf",
+ "command": "rgpycrumbs descriptor plt-ladder results/csv/mlip_neb.csv results/csv/mlip_ocineb.csv results/csv/gpridge_baker_ref.csv results/csv/gpridge_sparse_soap.csv -o results/figures/fig_ocineb_gpridge_ladder.pdf",
  "inputs": {
   "gpridge_baker_ref.csv": "6ceeb2d5ee312df7c8a7fd81dc2d97a317ba0a9d8f96ec171e1ddcac6757d4f2",
-  "gpridge_descriptors_all_uma.csv": "a8375de4812ee118378728235daccc66c03036b009e505a24343f8c12653eb31",
   "gpridge_sparse_soap.csv": "740cb55ab10eb59aac09ade8828ebbb6f83349321bf11a711e3d98a81bf43fe4",
   "mlip_neb.csv": "062cdfb9f1b1561f4ce5bfb496891cf7f3226f99cc823bc81ade9c05adde105a",
   "mlip_ocineb.csv": "cdef5a0667dac23dec46b97751297f14c96ddc126952053c3879c684cb623033"
  },
  "output": {
   "file": "fig_ocineb_gpridge_ladder.pdf",
-  "sha256": "130e03dc7853c3aee6c6a8106a090435e646ddba94494630eb6e532f3bd3b67f"
+  "sha256": "54d8e7a49d31632b51076dbbeacdb8da04afe6a51ae0883f3177d556b00935b2"
  },
  "tools": {
   "chemparseplot": "1.17.2",
