@@ -131,10 +131,10 @@ wildcard_constraints:
     label="|".join(BAKER_LABELS),
 
 
-# rgpot's umaexport environment takes torch, scipy and fairchem from PyPI with
-# no conda C++ runtime, and the scipy wheel needs a libstdc++ newer than an
-# EL9 system has (CXXABI_1.3.15). The exporter runs with the libstdc++ and
-# libgcc_s of the umaenginebld environment (conda-forge, same rgpot lock) in
+# rgpot's umaexport and gpridge's petmad-assets environments take scipy from
+# PyPI with no conda C++ runtime, and the scipy wheel needs a libstdc++ newer
+# than an EL9 system has (CXXABI_1.3.15). Both run with the libstdc++ and
+# libgcc_s of the umaenginebld environment (conda-forge, rgpot's lock) in
 # front, and with nothing else from that environment.
 CXXRT = f"{MLIP}/cxxrt"
 
@@ -293,6 +293,7 @@ rule petmad_model:
     input:
         f"{GPRIDGE}/.pinned",
         env_prefix_file("gpridge", PETMAD_ENV),
+        f"{CXXRT}/.linked",
     output:
         model=PETMAD_PT,
         sha=f"{PETMAD_PT}.sha256",
@@ -306,6 +307,7 @@ rule petmad_model:
         """
         top=$PWD
         mkdir -p $(dirname {output.model})
+        export LD_LIBRARY_PATH="$top/{CXXRT}${{LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}"
         cd {GPRIDGE}
         {params.pixi} run --frozen -e {params.env} python -c "
 import upet
@@ -351,7 +353,7 @@ rule mlip_reference:
           python "$top/{input.script}" --backend uma --rgpot . --structure "$con" \
           --charge {params.charge} --spin {params.spin} --model {params.model} --task {params.task} \
           --dtype {params.dtype} --out "$tmp/uma.json")
-        (cd {GPRIDGE} && OMP_NUM_THREADS=1 {params.pixi} run --frozen -e {PETMAD_ENV} \
+        (cd {GPRIDGE} && LD_LIBRARY_PATH="$top/{CXXRT}${{LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}" OMP_NUM_THREADS=1 {params.pixi} run --frozen -e {PETMAD_ENV} \
           python "$top/{input.script}" --backend petmad --structure "$con" \
           --model-path "$top/{input.petmad}" --out "$tmp/petmad.json")
         python -c "

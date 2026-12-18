@@ -91,7 +91,7 @@ set-resources:
     runtime: 120
     mem_mb: attempt * 16000
     # eb-local builds on node-local NVMe only
-    slurm_extra: "'--constraint=scratch-node'"
+    constraint: scratch-node
   build_bench:
     runtime: 60
     mem_mb: attempt * 8000
