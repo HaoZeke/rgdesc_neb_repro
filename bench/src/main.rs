@@ -4007,10 +4007,10 @@ fn run_multisaddle_lj7_akmc(results_dir: &Path) -> Result<(), Box<dyn Error>> {
 /// `cartesian_kabsch_deflated`, that deflates the Kabsch-aligned Cartesian
 /// displacement x_ts - x0 instead of a pulled-back SOAP direction.
 fn run_multisaddle_lj7_seeds(results_dir: &Path) -> Result<(), Box<dyn Error>> {
-    let mut gen = SplitMix64(0x5eed_1a7e_0000_0001);
+    let mut seed_rng = SplitMix64(0x5eed_1a7e_0000_0001);
     let mut seeds = vec![LJ7_SEED];
     while seeds.len() < 32 {
-        seeds.push(gen.next_u64());
+        seeds.push(seed_rng.next_u64());
     }
     lj7_multisaddle(
         results_dir,
