@@ -131,6 +131,28 @@ wildcard_constraints:
     label="|".join(BAKER_LABELS),
 
 
+# rgpot's umaexport environment takes torch, scipy and fairchem from PyPI with
+# no conda C++ runtime, and the scipy wheel needs a libstdc++ newer than an
+# EL9 system has (CXXABI_1.3.15). The exporter runs with the libstdc++ and
+# libgcc_s of the umaenginebld environment (conda-forge, same rgpot lock) in
+# front, and with nothing else from that environment.
+CXXRT = f"{MLIP}/cxxrt"
+
+
+rule cxx_runtime:
+    input:
+        env_prefix_file("rgpot", ENGINE_ENV),
+    output:
+        touch(f"{CXXRT}/.linked"),
+    shell:
+        """
+        eng="$(cat {input})"
+        mkdir -p {CXXRT}
+        for l in libstdc++.so.6 libgcc_s.so.1; do ln -sfn "$eng/lib/$l" {CXXRT}/$l; done
+        ls -l {CXXRT}
+        """
+
+
 rule pixi_env:
     """Install one environment from the pixi.lock of a pinned checkout."""
     input:
@@ -204,6 +226,7 @@ rule fetch_uma:
     input:
         f"{RGPOT}/.pinned",
         env_prefix_file("rgpot", EXPORT_ENV),
+        f"{CXXRT}/.linked",
         script="scripts/mlip/fetch_uma.py",
     output:
         f"{MLIP}/uma/checkpoint.json",
@@ -213,6 +236,7 @@ rule fetch_uma:
         model=MLIP_CFG["uma"]["model"],
     shell:
         """
+        export LD_LIBRARY_PATH="$PWD/{CXXRT}${{LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}"
         cd {RGPOT}
         {params.pixi} run --frozen -e {params.env} python ../../{input.script} \
           --rgpot . --model {params.model} --out ../../{output}
@@ -228,6 +252,7 @@ rule uma_package:
     input:
         f"{RGPOT}/.pinned",
         env_prefix_file("rgpot", EXPORT_ENV),
+        f"{CXXRT}/.linked",
         ckpt=f"{MLIP}/uma/checkpoint.json",
         baker=f"{BAKER}/.verified",
     output:
@@ -249,6 +274,7 @@ rule uma_package:
         top=$PWD
         scratch="$top/{MLIP}/uma/_scratch/{wildcards.label}"
         rm -rf "$scratch"; mkdir -p "$scratch/inductor"
+        export LD_LIBRARY_PATH="$top/{CXXRT}${{LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}"
         cd {RGPOT}
         HF_HUB_OFFLINE=1 TMPDIR="$scratch" TORCHINDUCTOR_CACHE_DIR="$scratch/inductor" \
         OMP_NUM_THREADS={threads} MKL_NUM_THREADS={threads} \
@@ -299,6 +325,7 @@ rule mlip_reference:
     input:
         env_prefix_file("rgpot", EXPORT_ENV),
         env_prefix_file("gpridge", PETMAD_ENV),
+        f"{CXXRT}/.linked",
         ckpt=f"{MLIP}/uma/checkpoint.json",
         baker=f"{BAKER}/.verified",
         petmad=PETMAD_PT,
@@ -320,7 +347,7 @@ rule mlip_reference:
         top=$PWD
         con="$top/{BAKER}/endpoints-irc/{params.label}/{params.endpoint}.con"
         tmp="$top/{MLIP}/reference"; mkdir -p "$tmp"
-        (cd {RGPOT} && HF_HUB_OFFLINE=1 OMP_NUM_THREADS=1 {params.pixi} run --frozen -e {EXPORT_ENV} \
+        (cd {RGPOT} && LD_LIBRARY_PATH="$top/{CXXRT}${{LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}" HF_HUB_OFFLINE=1 OMP_NUM_THREADS=1 {params.pixi} run --frozen -e {EXPORT_ENV} \
           python "$top/{input.script}" --backend uma --rgpot . --structure "$con" \
           --charge {params.charge} --spin {params.spin} --model {params.model} --task {params.task} \
           --dtype {params.dtype} --out "$tmp/uma.json")

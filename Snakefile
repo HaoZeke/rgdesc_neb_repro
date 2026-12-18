@@ -36,7 +36,7 @@ UP = "upstream"
 WORK = "work"
 BENCH_BIN = "bench/target/release/rgdesc-neb-bench"
 
-localrules: all, fetch, fetch_upstream, summarize, merge_gpridge, pixi_env, baker_data, fetch_uma, petmad_model
+localrules: all, fetch, fetch_upstream, summarize, merge_gpridge, pixi_env, cxx_runtime, baker_data, fetch_uma, petmad_model
 
 include: "workflow/rules/mlip.smk"
 
