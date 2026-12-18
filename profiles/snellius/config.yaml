@@ -3,7 +3,7 @@
 # The coordinator runs as a one-core job on the staging partition
 # (profiles/snellius/coordinator.sbatch), where the network is open: the
 # localrules (pinned checkouts, the pixi environments, the UMA checkpoint, the
-# PET-MAD export, the Baker data) run there. Every other rule is a Slurm job.
+# PET-MAD export, the Baker data, the eager smoke reference) run there. Every other rule is a Slurm job.
 #
 # A genoa job is charged for at least 24 cores (a node is 192 cores and
 # 336 GiB, shared by up to eight jobs), so single-thread rules are packed
@@ -11,10 +11,14 @@
 #   builds  the four compile jobs (engines, bench harness, gpridge, upstream
 #           unit tests) in one allocation;
 #   uma     the 24 UMA package traces, one core each;
-#   stages  the benchmark stages, the GPRidge shards, spectral, dd64 and the
-#           MLIP smoke test, whichever of them are ready together.
-# A group job asks for the sum of the threads and memory of the jobs it runs
-# side by side and for the longest of their runtimes.
+#   light   the stages that need no MLIP engine (scaling, pullback, NEB,
+#           sparse SOAP, xTB), spectral and dd64;
+#   mlip    the MLIP stages, the six GPRidge shards and the smoke test.
+# Snakemake submits a group job once every job in it has its inputs from
+# outside the group, so the groups follow the dependency levels: the light
+# stages start as soon as the bench harness is built, without waiting for
+# the UMA packages. A group job asks for the sum of the threads and memory of
+# the jobs it runs side by side and for the longest of their runtimes.
 #
 # Everything that loads a UMA package runs on genoa: a package is compiled
 # for the CPU that traced it (AVX-512 on genoa; rome has none).
@@ -46,27 +50,27 @@ groups:
   build_mlip_engines: builds
   test_upstream: builds
   uma_package: uma
-  mlip_reference: uma
-  bench_scaling: stages
-  bench_pullback: stages
-  bench_neb: stages
-  bench_gpridge: stages
-  bench_xtb: stages
-  bench_mlip: stages
-  bench_ocineb: stages
-  bench_rgmin: stages
-  bench_tangent_ablation: stages
-  bench_multisaddle: stages
-  bench_sota_audit: stages
-  gpridge_shard: stages
-  spectral: stages
-  dd64: stages
-  mlip_smoke: stages
+  bench_scaling: light
+  bench_pullback: light
+  bench_neb: light
+  bench_gpridge: light
+  bench_xtb: light
+  spectral: light
+  dd64: light
+  bench_mlip: mlip
+  bench_ocineb: mlip
+  bench_rgmin: mlip
+  bench_tangent_ablation: mlip
+  bench_multisaddle: mlip
+  bench_sota_audit: mlip
+  gpridge_shard: mlip
+  mlip_smoke: mlip
 
 group-components:
   builds: 4
-  uma: 25
-  stages: 25
+  uma: 24
+  light: 7
+  mlip: 13
 
 set-threads:
   site_toolchain: 8
@@ -75,7 +79,6 @@ set-threads:
   build_mlip_engines: 16
   test_upstream: 8
   uma_package: 1
-  mlip_reference: 1
   bench_mlip: 4
   bench_ocineb: 4
   bench_rgmin: 4
@@ -106,9 +109,6 @@ set-resources:
     mem_mb: attempt * 12000
   uma_package:
     runtime: 120
-    mem_mb: attempt * 8000
-  mlip_reference:
-    runtime: 60
     mem_mb: attempt * 8000
   mlip_smoke:
     runtime: 30
