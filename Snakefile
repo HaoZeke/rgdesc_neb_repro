@@ -318,9 +318,9 @@ rule spectral:
 
 rule dd64:
     input:
+        TOOLCHAIN,
         manifest=f"{WORK}/dd64/manifest.tsv",
         rgsafemath=f"{UP}/rgsafemath/.pinned",
-        TOOLCHAIN,
         gpridge=f"{UP}/gpridge/build/gprn",
         src="bench/dd64/rgsafemath_dd64_cond.cpp",
     output:
