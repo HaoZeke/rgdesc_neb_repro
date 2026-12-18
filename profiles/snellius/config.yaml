@@ -1,0 +1,141 @@
+# Snakemake Slurm profile for Snellius (SURF).
+#
+# The coordinator runs as a one-core job on the staging partition
+# (profiles/snellius/coordinator.sbatch), where the network is open: the
+# localrules (pinned checkouts, the pixi environments, the UMA checkpoint, the
+# PET-MAD export, the Baker data) run there. Every other rule is a Slurm job.
+#
+# A genoa job is charged for at least 24 cores (a node is 192 cores and
+# 336 GiB, shared by up to eight jobs), so single-thread rules are packed
+# into group jobs instead of one job each:
+#   builds  the four compile jobs (engines, bench harness, gpridge, upstream
+#           unit tests) in one allocation;
+#   uma     the 24 UMA package traces, one core each;
+#   stages  the benchmark stages, the GPRidge shards, spectral, dd64 and the
+#           MLIP smoke test, whichever of them are ready together.
+# A group job asks for the sum of the threads and memory of the jobs it runs
+# side by side and for the longest of their runtimes.
+#
+# Everything that loads a UMA package runs on genoa: a package is compiled
+# for the CPU that traced it (AVX-512 on genoa; rome has none).
+executor: slurm
+jobs: 40
+latency-wait: 60
+restart-times: 1
+rerun-incomplete: true
+printshellcmds: true
+keep-going: true
+max-jobs-per-second: 1
+max-status-checks-per-second: 0.1
+slurm-init-seconds-before-status: 40
+slurm-jobname-prefix: rgdescneb
+slurm-logdir: results/slurm-logs
+slurm-keep-successful-logs: true
+local-cores: 1
+configfile: config/site-snellius.yaml
+
+default-resources:
+  slurm_partition: genoa
+  runtime: 60
+  mem_mb: attempt * 2000
+  tasks: 1
+
+groups:
+  build_bench: builds
+  build_gpridge: builds
+  build_mlip_engines: builds
+  test_upstream: builds
+  uma_package: uma
+  mlip_reference: uma
+  bench_scaling: stages
+  bench_pullback: stages
+  bench_neb: stages
+  bench_gpridge: stages
+  bench_xtb: stages
+  bench_mlip: stages
+  bench_ocineb: stages
+  bench_rgmin: stages
+  bench_tangent_ablation: stages
+  bench_multisaddle: stages
+  bench_sota_audit: stages
+  gpridge_shard: stages
+  spectral: stages
+  dd64: stages
+  mlip_smoke: stages
+
+group-components:
+  builds: 4
+  uma: 25
+  stages: 25
+
+set-threads:
+  build_bench: 8
+  build_gpridge: 8
+  build_mlip_engines: 16
+  test_upstream: 8
+  uma_package: 1
+  mlip_reference: 1
+  bench_mlip: 4
+  bench_ocineb: 4
+  bench_rgmin: 4
+  bench_tangent_ablation: 4
+  bench_multisaddle: 4
+  bench_sota_audit: 4
+  gpridge_shard: 2
+  spectral: 4
+  figures: 4
+
+set-resources:
+  build_bench:
+    runtime: 60
+    mem_mb: attempt * 8000
+  build_gpridge:
+    runtime: 180
+    mem_mb: attempt * 16000
+  build_mlip_engines:
+    runtime: 120
+    mem_mb: attempt * 24000
+  test_upstream:
+    runtime: 120
+    mem_mb: attempt * 12000
+  uma_package:
+    runtime: 120
+    mem_mb: attempt * 8000
+  mlip_reference:
+    runtime: 60
+    mem_mb: attempt * 8000
+  mlip_smoke:
+    runtime: 30
+    mem_mb: attempt * 4000
+  bench_mlip:
+    runtime: 360
+    mem_mb: attempt * 4000
+  bench_ocineb:
+    runtime: 360
+    mem_mb: attempt * 4000
+  bench_rgmin:
+    runtime: 240
+    mem_mb: attempt * 4000
+  bench_tangent_ablation:
+    runtime: 240
+    mem_mb: attempt * 4000
+  bench_multisaddle:
+    runtime: 240
+    mem_mb: attempt * 4000
+  bench_sota_audit:
+    runtime: 360
+    mem_mb: attempt * 4000
+  bench_xtb:
+    runtime: 120
+  gpridge_shard:
+    runtime: 240
+    mem_mb: attempt * 4000
+  spectral:
+    runtime: 120
+    mem_mb: attempt * 4000
+  dd64:
+    runtime: 60
+    mem_mb: attempt * 4000
+  figures:
+    runtime: 180
+    mem_mb: attempt * 8000

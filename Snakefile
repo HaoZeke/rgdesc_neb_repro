@@ -17,9 +17,12 @@ One workflow produces every table, path, figure and macro the paper quotes:
 6. ``summarize`` and ``figures`` write the summary, the figures and both macro
    files.
 
-Site paths (MLIP engines, xtb, toolchains) come from a site config, e.g.
-``--configfile config/site-terra.yaml``; the Slurm resources per rule come
-from the profile, e.g. ``--profile profiles/terra``.
+The MLIP engines, the UMA packages, the PET-MAD model and the Baker-24 data
+are built and fetched by ``workflow/rules/mlip.smk`` from the pinned rgpot and
+gpridge revisions. A site config (``config/site-<host>.yaml``) names only what
+is site-specific: the pixi executable and the shell line that puts compilers,
+Rust and capnp on PATH. The Slurm resources and job packing per rule come from
+the profile, e.g. ``--profile profiles/snellius``.
 """
 
 import os
@@ -27,12 +30,19 @@ import os
 from snakemake.exceptions import WorkflowError
 
 configfile: "config/pins.yaml"
+configfile: "config/mlip.yaml"
 
 UP = "upstream"
 WORK = "work"
 BENCH_BIN = "bench/target/release/rgdesc-neb-bench"
 
-localrules: all, fetch, fetch_upstream, summarize, merge_gpridge
+localrules: all, fetch, fetch_upstream, summarize, merge_gpridge, bench_lock, pixi_env, baker_data, fetch_uma, petmad_model
+
+include: "workflow/rules/mlip.smk"
+
+# Stages that load the rgpot engines (UMA packages of the focal reactions and
+# PET-MAD); xtb needs only the xtb binary of the engine environment.
+MLIP_STAGES = {"mlip", "ocineb", "rgmin", "tangent_ablation", "multisaddle", "sota_audit"}
 
 # Outputs each benchmark stage writes (besides results/paths/*.con).
 STAGES = {
@@ -83,29 +93,19 @@ FIGURES = [
 STAGE_OUTPUTS = [f"results/{o}" for outs in STAGES.values() for o in outs]
 
 
-def site(key):
-    """A site path from the site config, or an error naming the key."""
-    if key not in config:
-        raise WorkflowError(f"site config has no '{key}'; pass --configfile config/site-<host>.yaml")
-    return os.path.expanduser(config[key])
+def stage_env(stage, threads):
+    """Exports for one stage: the MLIP runtime where the stage loads it."""
+    if stage in MLIP_STAGES or stage == "xtb":
+        return mlip_env().format(threads=threads)
+    return f"export RAYON_NUM_THREADS=1 OMP_NUM_THREADS={threads} OPENBLAS_NUM_THREADS={threads}"
 
 
-def mlip_env():
-    """Shell exports for the MLIP engines, xtb and the capnp compiler."""
-    prefix, torch = site("mlip_prefix"), site("torch_env")
-    sp = f"{torch}/lib/python3.12/site-packages"
-    ld = ":".join([
-        f"{prefix}/lib", f"{torch}/lib", f"{sp}/torch/lib",
-        f"{sp}/metatomic/torch/torch-2.8/lib", f"{sp}/metatensor/torch/torch-2.8/lib",
-        f"{sp}/metatensor/core/lib",
-    ])
-    return (
-        f'export RGPOT_UMA_SO="{prefix}/lib/libuma_engine.so" '
-        f'RGPOT_METATOMIC_SO="{prefix}/lib/libmetatomic_engine.so" '
-        f'RGPOT_CAPNP="$(command -v capnp)" XTB_BIN="{site("xtb_bin")}" '
-        f'LD_LIBRARY_PATH="{ld}:${{{{LD_LIBRARY_PATH:-}}}}" '
-        "RAYON_NUM_THREADS=1 OMP_NUM_THREADS={threads} MKL_NUM_THREADS={threads} OPENBLAS_NUM_THREADS={threads}"
-    )
+def stage_inputs(stage):
+    if stage in MLIP_STAGES:
+        return MLIP_RUNTIME + uma_packages(FOCAL)
+    if stage == "xtb":
+        return [env_prefix_file("rgpot", ENGINE_ENV)]
+    return []
 
 
 rule all:
@@ -119,6 +119,8 @@ rule all:
         expand("results/figures/{f}.pdf", f=FIGURES),
         "results/macros.tex",
         "results/derived_macros.tex",
+        "results/checks/mlip_smoke.json",
+        "results/checks/unit_tests.ok",
 
 
 rule fetch_upstream:
@@ -143,11 +145,30 @@ rule test_upstream:
     output:
         touch("results/checks/unit_tests.ok"),
     threads: 8
+    params:
+        toolchain=lambda wc: toolchain(),
     shell:
         """
+        {params.toolchain}
         export CARGO_BUILD_JOBS={threads}
         (cd {UP}/rgmin && cargo test --release --features descriptor)
         (cd {UP}/rgsaddle && cargo test --release --features descriptor,readcon)
+        """
+
+
+rule bench_lock:
+    """Resolve bench/Cargo.lock once against the pinned checkouts (network)."""
+    input:
+        ancient("bench/Cargo.toml"),
+        ancient(expand(f"{UP}/{{name}}/.pinned", name=["rgdesc", "rgmin", "rgsaddle"])),
+    output:
+        "bench/Cargo.lock",
+    params:
+        toolchain=lambda wc: toolchain(),
+    shell:
+        """
+        {params.toolchain}
+        cd bench && cargo generate-lockfile && cargo fetch --locked
         """
 
 
@@ -162,10 +183,10 @@ rule build_bench:
         sources="results/checks/bench_sources.sha256",
     threads: 4
     params:
-        env=lambda wc, threads: mlip_env().format(threads=threads),
+        toolchain=lambda wc: toolchain(),
     shell:
         """
-        {params.env}
+        {params.toolchain}
         cd bench && CARGO_BUILD_JOBS={threads} cargo build --release --locked --bin rgdesc-neb-bench
         cargo tree -i rgmin --depth 0; cargo tree -i rgsaddle --depth 0; cargo tree -i rgdesc-core --depth 0
         cd ..
@@ -183,6 +204,7 @@ for _stage, _outs in STAGES.items():
         name:
             f"bench_{_stage}"
         input:
+            stage_inputs(_stage),
             bin=BENCH_BIN,
         output:
             [f"results/{o}" for o in _outs],
@@ -191,7 +213,7 @@ for _stage, _outs in STAGES.items():
         threads: 1
         params:
             stage=_stage,
-            env=lambda wc, threads: mlip_env().format(threads=threads),
+            env=lambda wc, threads, _s=_stage: stage_env(_s, threads),
         shell:
             """
             {params.env}
@@ -207,22 +229,24 @@ rule build_gpridge:
     output:
         gprn=f"{UP}/gpridge/build/gprn",
         tests=touch(f"{UP}/gpridge/build/.tests.ok"),
-    threads: 2
+    log:
+        "results/stage_logs/build_gpridge.log",
+    threads: 8
     params:
-        mm=lambda wc: site("gpridge_conda_prefix"),
-        cp=lambda wc: site("capnproto_prefix"),
+        toolchain=lambda wc: toolchain(),
     shell:
         """
-        export PATH="{params.cp}/bin:{params.mm}/bin:$PATH" CARGO_BUILD_JOBS={threads}
-        export PKG_CONFIG_PATH="{params.cp}/lib/pkgconfig:{params.cp}/share/pkgconfig:{params.mm}/lib/pkgconfig${{PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}}"
+        {params.toolchain}
+        export CARGO_BUILD_JOBS={threads}
         cd {UP}/gpridge
+        exec > ../../{log} 2>&1
         meson setup --wipe build -Dbuildtype=release -Dwith_drivers=enabled -Dwith_tests=true \
           -Duse_rgmin=enabled -Duse_rgdesc=enabled -Duse_capnp=true -Duse_hdf5=false -Duse_mpi=false \
           -Duse_openblas=false -Dlinalg_backend=eigen \
-          "-Dcpp_link_args=-Wl,--allow-multiple-definition -L{params.mm}/lib -Wl,-rpath,{params.mm}/lib -L{params.cp}/lib -Wl,-rpath,{params.cp}/lib"
-        for p in rgmin rgsaddle rgdesc; do echo "$p $(git -C subprojects/$p rev-parse HEAD)"; done
+          "-Dcpp_link_args=-Wl,--allow-multiple-definition"
+        for p in rgmin rgsaddle rgdesc rgpot; do echo "$p $(git -C subprojects/$p rev-parse HEAD)"; done
         ninja -C build -j {threads} gprn tests/test_spectral_matern_pullback_kernel tests/test_rgdesc_environment tests/test_atomic_environment_model
-        export LD_LIBRARY_PATH="$PWD/build:{params.cp}/lib:{params.mm}/lib"
+        export LD_LIBRARY_PATH="$PWD/build${{LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}"
         for d in build/subprojects/* build/subprojects/rgpot/CppCore; do [ -d "$d" ] && LD_LIBRARY_PATH="$PWD/$d:$LD_LIBRARY_PATH"; done
         build/tests/test_spectral_matern_pullback_kernel
         build/tests/test_rgdesc_environment
@@ -233,6 +257,8 @@ rule build_gpridge:
 
 rule gpridge_shard:
     input:
+        MLIP_RUNTIME,
+        lambda wc: uma_packages(BAKER_LABELS[12 * int(wc.half):12 * (int(wc.half) + 1)]),
         gprn=f"{UP}/gpridge/build/gprn",
         tests=f"{UP}/gpridge/build/.tests.ok",
         script="scripts/bench_gpridge_descriptors.py",
@@ -250,7 +276,7 @@ rule gpridge_shard:
         [ -n "$RG" ] || {{ echo "no librgsaddle.so under {UP}/gpridge/build" >&2; exit 1; }}
         RX=$(python -c "import sys; sys.path.insert(0, 'scripts'); from bench_gpridge_descriptors import DEFAULT_REACTIONS as R; h = int('{wildcards.half}'); print(' '.join(R[12 * h:12 * (h + 1)]))")
         /usr/bin/time -v python -u scripts/bench_gpridge_descriptors.py --gprn {input.gprn} --rgsaddle-so "$RG" \
-          --uma-so "$RGPOT_UMA_SO" --nimages 7 --threads {threads} --timeout 240 \
+          --uma-so "$RGPOT_UMA_SO" --uma-dir "$UMA_BAKER_DIR" --baker-dir "$BAKER_ROOT" --nimages 7 --threads {threads} --timeout 240 \
           --reactions $RX --arms {wildcards.arm} \
           --out-csv {output} --paths-out results/paths --workdir {WORK}/gpr_b24_{wildcards.arm}_{wildcards.half} > {log} 2>&1
         """
@@ -292,8 +318,11 @@ rule dd64:
         src="bench/dd64/rgsafemath_dd64_cond.cpp",
     output:
         "results/csv/rgsafemath_conditioning.csv",
+    params:
+        toolchain=lambda wc: toolchain(),
     shell:
         """
+        {params.toolchain}
         EIGEN=$(ls -d {UP}/gpridge/subprojects/eigen-3.4.0)
         ${{CXX:-g++}} -O3 -std=c++20 -ffp-contract=off -I{UP}/rgsafemath/include -I"$EIGEN" {input.src} -o {WORK}/dd64/rgsafemath_dd64_cond
         (cd {WORK}/dd64 && ./rgsafemath_dd64_cond manifest.tsv ../../{output})
@@ -324,12 +353,13 @@ rule figures:
         "results/derived_macros.tex",
     threads: 4
     params:
-        xtb=lambda wc: site("xtb_bin"),
+        eng=env_prefix_file("rgpot", ENGINE_ENV),
     shell:
         """
+        xtb="$(cat {params.eng})/bin/xtb"
         export MPLBACKEND=Agg RGPYCRUMBS_NO_CITE=1 CHEMPARSEPLOT_NO_CITE=1
         rm -rf results/corpus/readcon.db
-        python scripts/generate_figures.py --results results --xtb {params.xtb}
+        python scripts/generate_figures.py --results results --xtb "$xtb"
         python scripts/generate_advanced_figures.py --results results
         python scripts/derived_macros.py --results results
         """
