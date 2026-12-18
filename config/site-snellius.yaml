@@ -1,0 +1,58 @@
+# Site settings for Snellius (SURF). Used with --profile profiles/snellius.
+#
+# pixi: the login image ships pixi 0.72; the pinned rgpot and gpridge
+# lockfiles and this repository need 0.86, kept as a second binary.
+pixi: ~/.local/bin/pixi-0.86
+
+# Compilers, Rust, meson and ninja come from EESSI 2026.06, which Snellius
+# mounts. Cap'n Proto is not in EESSI (Snellius has it only in its own 2026
+# site tree), so the site_toolchain rule installs config/easyconfigs/CapnProto-1.4.0-GCCcore-15.2.0.eb with
+# eb-local (stackhands) into the EESSI-extend prefix (~/eessi by default), on
+# a genoa node, the CPU target the builds run on. eb-local dev then loads all
+# of them with EasyBuild's RPATH compiler wrappers in front, so gprn,
+# librgsaddle, the bench harness and the dd64 driver record their library
+# paths and run in later jobs with no module loaded.
+eb_local_bin: ~/.local/bin/eb-local
+# eb-local builds only in a job's node-local mount; this site file names
+# Snellius's (/scratch-node, given to jobs with --constraint=scratch-node).
+eb_local_config: profiles/snellius/eb-local.toml
+eb_local:
+  - config/easyconfigs/CapnProto-1.4.0-GCCcore-15.2.0.eb
+#
+# The EESSI curl and cargo do not find the system CA bundle at the Debian
+# path; SSL_CERT_FILE and CARGO_HTTP_CAINFO name the RHEL one. XALT wraps the
+# linker on Snellius and stalls link steps; it is switched off for builds.
+# EESSI's init is not clean under `set -u`, which Snakemake shells set.
+toolchain: >-
+  export SSL_CERT_FILE=/etc/pki/tls/certs/ca-bundle.crt
+  CARGO_HTTP_CAINFO=/etc/pki/tls/certs/ca-bundle.crt XALT_EXECUTABLE_TRACKING=no;
+  unset LD_PRELOAD;
+  set +u;
+  eval "$("$HOME/.local/bin/eb-local" dev Rust/1.95.0-GCCcore-15.2.0 CapnProto/1.4.0-GCCcore-15.2.0
+  Meson/1.10.2-GCCcore-15.2.0 Ninja/1.13.2-GCCcore-15.2.0 pkgconf/2.5.1-GCCcore-15.2.0)";
+  set -u
+
+# EESSI's zstd ships a non-PIC libzstd.a that GPRidge's Rust archives cannot
+# link; rule gpridge_toolchain installs a shared-only one, and build_gpridge
+# alone loads it (extra_toolchain below), so it replaces EESSI's zstd there
+# and nowhere else.
+gpridge_eb_local:
+  - config/easyconfigs/zstd-1.5.7-GCCcore-15.2.0-shared.eb
+
+# Lines run after `toolchain` in one rule only.
+#   build_gpridge: LLVM for libclang, which bindgen in rgmin's highs-sys
+#     build script loads (LIBCLANG_PATH), then the shared-only zstd above,
+#     last, so LLVM's own zstd dependency does not replace it.
+#   test_upstream: SciPy-bundle, whose numpy and scipy rgmin's L-BFGS-B tests
+#     compare against.
+extra_toolchain:
+  build_gpridge: >-
+    set +u;
+    eval "$("$HOME/.local/bin/eb-local" dev LLVM/21.1.8-GCCcore-15.2.0 zstd/1.5.7-GCCcore-15.2.0-shared)";
+    export LIBCLANG_PATH="$EBROOTLLVM/lib";
+    set -u
+  test_upstream: >-
+    set +u;
+    eval "$("$HOME/.local/bin/eb-local" dev SciPy-bundle/2026.05-gfbf-2026.1 LLVM/21.1.8-GCCcore-15.2.0)";
+    export LIBCLANG_PATH="$EBROOTLLVM/lib";
+    set -u

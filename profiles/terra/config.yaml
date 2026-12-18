@@ -1,6 +1,9 @@
-# Snakemake Slurm cluster profile
+# Snakemake Slurm profile for rg.terra: one node, 32 cores, about 22 GB
+# schedulable. Each job asks for the memory it needs on a first attempt and
+# twice that on the retry; stages log their peak resident set through
+# /usr/bin/time -v so these numbers follow measurements.
 executor: slurm
-jobs: 8
+jobs: 16
 latency-wait: 30
 restart-times: 1
 rerun-incomplete: true
@@ -11,17 +14,61 @@ slurm-init-seconds-before-status: 5
 slurm-jobname-prefix: rgdescneb
 slurm-logdir: results/slurm-logs
 slurm-keep-successful-logs: true
+configfile: config/site-terra.yaml
 
 default-resources:
-  slurm_partition: long
-  runtime: 30
-  mem_mb: 4000
+  slurm_partition: cpu
+  runtime: 60
+  mem_mb: attempt * 2000
   tasks: 1
   cpus_per_task: 1
-  gpu: 0
+
+set-threads:
+  build_bench: 4
+  build_gpridge: 2
+  test_upstream: 8
+  gpridge_shard: 2
+  spectral: 4
+  figures: 4
 
 set-resources:
   build_bench:
-    runtime: 20
-    mem_mb: 8000
-    cpus_per_task: 8
+    runtime: 60
+    mem_mb: attempt * 8000
+  build_gpridge:
+    runtime: 180
+    mem_mb: attempt * 8000
+  test_upstream:
+    runtime: 120
+    mem_mb: attempt * 8000
+  bench_scaling:
+    mem_mb: attempt * 2000
+  bench_mlip:
+    runtime: 360
+    mem_mb: attempt * 3000
+  bench_ocineb:
+    runtime: 360
+    mem_mb: attempt * 3000
+  bench_rgmin:
+    runtime: 240
+    mem_mb: attempt * 3000
+  bench_tangent_ablation:
+    runtime: 240
+    mem_mb: attempt * 3000
+  bench_multisaddle:
+    runtime: 240
+    mem_mb: attempt * 3000
+  bench_sota_audit:
+    runtime: 360
+    mem_mb: attempt * 3000
+  bench_xtb:
+    runtime: 120
+  gpridge_shard:
+    runtime: 240
+    mem_mb: attempt * 3000
+  spectral:
+    runtime: 120
+    mem_mb: attempt * 4000
+  figures:
+    runtime: 180
+    mem_mb: attempt * 6000

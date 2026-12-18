@@ -12,6 +12,9 @@ fetch = "snakemake fetch --profile profiles/local"
 figures = "snakemake figures --profile profiles/local"
 bench-elja = "snakemake all --profile profiles/elja"
 bench-terra = "snakemake all --profile profiles/terra"
+verify-terra = "snakemake test_upstream --profile profiles/terra"
+bench-snellius = "sbatch profiles/snellius/run.sbatch all"
+verify-snellius = "sbatch profiles/snellius/run.sbatch test_upstream mlip_smoke"
 full-local = "snakemake all --profile profiles/local"
 publish-hf = "python scripts/publish_data.py rgoswami/rgdesc-neb-repro results"
 pack-zenodo = "python scripts/pack_zenodo.py"
@@ -33,8 +36,8 @@ snakemake-executor-plugin-slurm = "*"
 huggingface_hub = ">=0.30"
 
 [pypi-dependencies]
-chemparseplot = { version = ">=1.16.0", extras = ["plot", "neb"] }
-rgpycrumbs = ">=1.16.1"
+chemparseplot = { version = "==1.17.2", extras = ["plot", "neb"] }
+rgpycrumbs = "==1.17.2"
 jax = ">=0.4.30"
 readcon = ">=0.23"
 xyzrender = ">=0.3.8"

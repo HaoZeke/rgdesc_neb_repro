@@ -102,6 +102,26 @@ The full DAG compiles `bench/` (`rgdesc-neb-bench`) and executes scaling,
 pullback conditioning, NEB, OCI-NEB, GFN2-xTB, and MLIP stages. Treat the full
 workflow as a cluster job rather than a laptop check.
 
+The DAG also builds what the MLIP stages load, from pinned sources: the rgpot
+UMA and Metatomic engines (rgpot pinned in `config/pins.yaml`), one UMA-S-1.1
+AOTI package per Baker-24 reaction from the Hugging Face checkpoint, the
+PET-MAD v1.5.0 model, and the Baker-24 data (checked against
+`config/baker24.sha256`). `mlip_smoke` checks both engines against the eager
+models before any stage runs. The UMA checkpoint is gated: the run needs a
+Hugging Face token in `~/.cache/huggingface/token` on the cluster, never in
+the repository.
+
+On Snellius the whole DAG runs in one genoa allocation:
+
+```console
+(module purge; unset LD_LIBRARY_PATH; sbatch profiles/snellius/run.sbatch all)
+```
+
+[`docs/running-on-a-new-site.md`](docs/running-on-a-new-site.md) covers the
+prerequisites, the site config and profile for a new cluster (Snellius and
+Liza are worked examples), the token, and the measured wall time and memory
+of each rule.
+
 ## Publication figures
 
 All 17 publication PDFs live under `results/figures/`. Sixteen of them also
