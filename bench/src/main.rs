@@ -4038,6 +4038,109 @@ fn metric_dot(in_metric: bool, g: &DescriptorPrecon, a: &Array1<f64>, b: &Array1
     }
 }
 
+/// Orthonormal rigid translations and rotations of a free cluster at x, one
+/// per row (fewer when the cluster is linear).
+fn rigid_modes(x: ArrayView1<'_, f64>) -> Array2<f64> {
+    let n = x.len() / 3;
+    let mut c = [0.0; 3];
+    for i in 0..n {
+        for k in 0..3 {
+            c[k] += x[3 * i + k] / n as f64;
+        }
+    }
+    let mut raw: Vec<Array1<f64>> = Vec::with_capacity(6);
+    for k in 0..3 {
+        let mut t = Array1::<f64>::zeros(3 * n);
+        for i in 0..n {
+            t[3 * i + k] = 1.0;
+        }
+        raw.push(t);
+    }
+    for axis in 0..3 {
+        let mut r = Array1::<f64>::zeros(3 * n);
+        for i in 0..n {
+            let d = [x[3 * i] - c[0], x[3 * i + 1] - c[1], x[3 * i + 2] - c[2]];
+            // e_axis x d
+            let w = match axis {
+                0 => [0.0, -d[2], d[1]],
+                1 => [d[2], 0.0, -d[0]],
+                _ => [-d[1], d[0], 0.0],
+            };
+            r[3 * i] = w[0];
+            r[3 * i + 1] = w[1];
+            r[3 * i + 2] = w[2];
+        }
+        raw.push(r);
+    }
+    let mut basis: Vec<Array1<f64>> = Vec::with_capacity(6);
+    for mut v in raw {
+        for b in &basis {
+            let c = v.dot(b);
+            v = &v - &(b * c);
+        }
+        let nv = v.dot(&v).sqrt();
+        if nv > 1e-8 {
+            basis.push(v / nv);
+        }
+    }
+    let mut out = Array2::<f64>::zeros((basis.len(), 3 * n));
+    for (row, b) in basis.iter().enumerate() {
+        out.row_mut(row).assign(b);
+    }
+    out
+}
+
+/// Eigenvalues and eigenvectors (columns) of a small symmetric matrix by
+/// cyclic Jacobi.
+fn jacobi_eigh(a: &Array2<f64>) -> (Array1<f64>, Array2<f64>) {
+    let n = a.nrows();
+    let mut m = a.clone();
+    let mut v = Array2::<f64>::eye(n);
+    let scale: f64 = m.iter().map(|x| x * x).sum::<f64>().max(1e-300);
+    for _ in 0..100 {
+        let mut off = 0.0;
+        for i in 0..n {
+            for j in (i + 1)..n {
+                off += m[[i, j]] * m[[i, j]];
+            }
+        }
+        if off < 1e-30 * scale {
+            break;
+        }
+        for p in 0..n {
+            for q in (p + 1)..n {
+                if m[[p, q]].abs() < 1e-300 {
+                    continue;
+                }
+                let theta = (m[[q, q]] - m[[p, p]]) / (2.0 * m[[p, q]]);
+                let t = if theta == 0.0 {
+                    1.0
+                } else {
+                    theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt())
+                };
+                let c = 1.0 / (t * t + 1.0).sqrt();
+                let s = t * c;
+                for k in 0..n {
+                    let (mkp, mkq) = (m[[k, p]], m[[k, q]]);
+                    m[[k, p]] = c * mkp - s * mkq;
+                    m[[k, q]] = s * mkp + c * mkq;
+                }
+                for k in 0..n {
+                    let (mpk, mqk) = (m[[p, k]], m[[q, k]]);
+                    m[[p, k]] = c * mpk - s * mqk;
+                    m[[q, k]] = s * mpk + c * mqk;
+                }
+                for k in 0..n {
+                    let (vkp, vkq) = (v[[k, p]], v[[k, q]]);
+                    v[[k, p]] = c * vkp - s * vkq;
+                    v[[k, q]] = s * vkp + c * vkq;
+                }
+            }
+        }
+    }
+    (Array1::from_iter((0..n).map(|i| m[[i, i]])), v)
+}
+
 /// Lower Cholesky factor of a symmetric positive-definite matrix.
 fn cholesky_lower(a: &Array2<f64>) -> Option<Array2<f64>> {
     let n = a.nrows();
@@ -4134,8 +4237,15 @@ impl<S: PointSurface> PointSurface for WhitenedSurface<'_, S> {
 
     fn excluded_modes(&self, y: ArrayView1<'_, f64>) -> Result<Array2<f64>, SaddleError> {
         let x = self.to_cartesian(y);
-        let modes = self.inner.excluded_modes(x.view())?;
+        // Rigid translations and rotations at x, plus any the surface names.
         // A Cartesian direction r is the direction L^T r in y.
+        let inner = self.inner.excluded_modes(x.view())?;
+        let rigid = rigid_modes(x.view());
+        let mut modes = Array2::<f64>::zeros((rigid.nrows() + inner.nrows(), x.len()));
+        modes.slice_mut(ndarray::s![..rigid.nrows(), ..]).assign(&rigid);
+        if inner.nrows() > 0 {
+            modes.slice_mut(ndarray::s![rigid.nrows().., ..]).assign(&inner);
+        }
         Ok(modes.dot(&self.l))
     }
 }
@@ -4337,6 +4447,36 @@ fn lj7_multisaddle(
         .with_max_actions(40);
     let fixed_lj = vec![false; n_atoms];
 
+    // The metric dimer measures steps in G. A y-step of length s moves the
+    // atoms by up to s / sqrt(lam_min) and a y-gradient bound b bounds the
+    // Cartesian gradient by b sqrt(lam_max), over the internal eigenvectors of
+    // G (rigid motion is excluded from the search). Scaling the step cap and
+    // finite-difference step by sqrt(lam_min) and the force tolerance by
+    // 1/sqrt(lam_max) keeps every Cartesian limit of mm_cfg.
+    let (g_evals, g_evecs) = jacobi_eigh(&precon_x0.to_dense());
+    let rigid_x0 = rigid_modes(x0_d5h.view());
+    let internal: Vec<f64> = (0..n_dof)
+        .filter(|&k| {
+            let v = g_evecs.column(k);
+            let overlap: f64 = rigid_x0.rows().into_iter().map(|r| r.dot(&v).powi(2)).sum();
+            overlap < 0.5
+        })
+        .map(|k| g_evals[k])
+        .collect();
+    let lam_min = internal.iter().copied().fold(f64::INFINITY, f64::min);
+    let lam_max = internal.iter().copied().fold(0.0, f64::max);
+    eprintln!(
+        "  [multisaddle] G at x0: {} internal eigenvalues in [{lam_min:.4e}, {lam_max:.4e}], all {:?}",
+        internal.len(),
+        g_evals.iter().map(|v| format!("{v:.3e}")).collect::<Vec<_>>()
+    );
+    let mm_cfg_metric = MinModeConfig::default()
+        .with_kind(MinModeKind::Lanczos)
+        .with_force_tol(1e-3 / lam_max.sqrt())
+        .with_max_move(0.12 * lam_min.sqrt())
+        .with_dr(1e-3 * lam_min.sqrt())
+        .with_krylov_dim(14);
+
     for &seed in seeds {
     for &policy in policies {
         let mut rng = SplitMix64(seed);
@@ -4418,7 +4558,7 @@ fn lj7_multisaddle(
                     .sqrt()
                     .max(1e-12);
                 y_mode /= yn;
-                let mut sess = MinModeSession::new(mm_cfg.clone(), y_init, y_mode)?;
+                let mut sess = MinModeSession::new(mm_cfg_metric.clone(), y_init, y_mode)?;
                 let rep = sess.run(&ws, 140)?;
                 let x_fin = ws.to_cartesian(sess.position());
                 (rep, x_fin)
