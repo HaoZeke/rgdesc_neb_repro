@@ -326,6 +326,12 @@ class PrecomputedChartGeometry:
         return K, derivs
 
 
+# Extra starting length scales, as log offsets from the median chart
+# distance: x1/16, x1/4, x1, x4, x16. Two starts near the median alone left
+# pullback fits on rank-deficient charts at their starting point.
+ELL_START_OFFSETS = tuple(np.log(f) for f in (1 / 16, 1 / 4, 1.0, 4.0, 16.0))
+
+
 def fit_nlml_hyperparameters(
     geom: PrecomputedChartGeometry,
     kind: str,
@@ -401,6 +407,10 @@ def fit_nlml_hyperparameters(
             np.array([log_var_y, log_ell0, np.log(sf2_res0), log_rell0], dtype=float),
             np.array([log_var_y, log_ell0 + np.log(2.0), res_sf2_floor + np.log(2.0), log_rell0], dtype=float),
         ]
+        starts += [
+            np.array([log_var_y, log_ell0 + m, res_sf2_floor + np.log(2.0), log_rell0], dtype=float)
+            for m in ELL_START_OFFSETS
+        ]
         if warm_start is not None:
             # The residual model contains the unregularized pullback as its
             # sigma_perp^2 -> 0 limit, so start it at that model's optimum with
@@ -419,6 +429,7 @@ def fit_nlml_hyperparameters(
             np.array([log_var_y, log_ell0], dtype=float),
             np.array([log_var_y, log_ell0 + np.log(2.0)], dtype=float),
         ]
+        starts += [np.array([log_var_y, log_ell0 + m], dtype=float) for m in ELL_START_OFFSETS]
 
     def nlml_and_grad(theta: np.ndarray) -> tuple[float, np.ndarray]:
         sf2 = float(np.exp(theta[0]))
@@ -466,6 +477,12 @@ def fit_nlml_hyperparameters(
 
     assert best_res is not None
     theta_opt = best_res.x
+    # Which parameters ended within 1e-6 (log units) of a bound.
+    at_bound = [
+        name
+        for name, v, (lo, hi) in zip(("sf2", "ell", "residual_sf2", "residual_ell"), theta_opt, bounds)
+        if v - lo < 1e-6 or hi - v < 1e-6
+    ]
     sf2_opt = float(np.exp(theta_opt[0]))
     ell_opt = float(np.exp(theta_opt[1]))
     rsf2_opt = float(np.exp(theta_opt[2])) if with_residual else 0.0
@@ -482,6 +499,9 @@ def fit_nlml_hyperparameters(
         "residual_ell": rell_opt,
         "lam_max_grad": float(lam_max_grad),
         "residual_sf2_floor": float(np.exp(res_sf2_floor)) if with_residual else 0.0,
+        "opt_success": bool(best_res.success),
+        "opt_nit": int(best_res.nit),
+        "at_bound": "+".join(at_bound),
     }
 
 
@@ -733,6 +753,9 @@ def _run_benchmarks(paths_dir: Path, csv_dir: Path) -> tuple[pd.DataFrame, pd.Da
                 "best_ell": fit["ell"],
                 "residual_sf2": fit["residual_sf2"],
                 "residual_ell": fit["residual_ell"],
+                "opt_success": fit["opt_success"],
+                "opt_nit": fit["opt_nit"],
+                "at_bound": fit["at_bound"],
                 "jac_rank": geom.jac_rank,
                 "chart_dim": geom.chart_dim,
                 "chart_scale": geom.chart_scale,
@@ -917,6 +940,9 @@ def _run_cutoff_study(paths_dir: Path, csv_dir: Path) -> pd.DataFrame:
                 "residual_sf2": fit["residual_sf2"],
                 "residual_sf2_floor": fit["residual_sf2_floor"],
                 "residual_ell": fit["residual_ell"],
+                "opt_success": fit["opt_success"],
+                "opt_nit": fit["opt_nit"],
+                "at_bound": fit["at_bound"],
                 **diag,
                 **loo,
             }
