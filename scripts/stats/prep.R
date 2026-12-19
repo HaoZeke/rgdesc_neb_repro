@@ -94,8 +94,16 @@ prep_band <- function(csv_dir, atoms) {
   keep <- c("system", "descriptor", "converged", "force_calls", "barrier", "saddle_index", "scheme")
   parts <- list(ci |> mutate(saddle_index = as.character(saddle_index)) |> select(any_of(keep)))
   if (!is.null(oci)) {
-    parts[[2]] <- oci |> mutate(scheme = "OCI-NEB", saddle_index = as.character(saddle_index)) |>
-      select(any_of(keep))
+    # A Riemannian band can hand off to a Euclidean climbing-image search or to
+    # one run in the band's own metric. The Cartesian run is the reference of both.
+    metric <- grepl("_metric_ocineb$", oci$method)
+    oci <- oci |> mutate(scheme = ifelse(metric, "Metric OCI-NEB", "OCI-NEB"),
+                         saddle_index = as.character(saddle_index))
+    parts[[2]] <- oci |> select(any_of(keep))
+    if (any(metric)) {
+      parts[[3]] <- oci |> filter(method == "cartesian_ocineb") |>
+        mutate(scheme = "Metric OCI-NEB") |> select(any_of(keep))
+    }
   }
   d <- bind_rows(parts) |>
     mutate(task = system, task_system = system,
@@ -104,7 +112,7 @@ prep_band <- function(csv_dir, atoms) {
   d <- add_covariates(d, atoms)
   lv <- c("Cartesian", setdiff(intersect(names(PAL_CHART), unique(d$chart)), "Cartesian"))
   d |> mutate(chart = factor(chart, levels = lv),
-              scheme = factor(scheme, levels = intersect(c("CI-NEB", "OCI-NEB"), unique(scheme))),
+              scheme = factor(scheme, levels = intersect(c("CI-NEB", "OCI-NEB", "Metric OCI-NEB"), unique(scheme))),
               mlip = factor(mlip, levels = intersect(c("UMA-S-1.1", "PET-MAD"), unique(mlip))),
               task = factor(task), calls = as.integer(round(force_calls)))
 }

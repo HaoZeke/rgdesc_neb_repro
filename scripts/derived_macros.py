@@ -100,6 +100,8 @@ def mlip_macros(csv_dir: Path) -> list[str]:
     for r in cert:
         riem_by_sys.setdefault(r["system"], []).append(float(r["barrier"]))
     cart_concerted = 0
+    matched_pairs = 0
+    riem_fewer = 0
     for r in cart_rows:
         if not (truthy(r["converged"]) and r["saddle_index"] == "1"):
             continue
@@ -108,7 +110,14 @@ def mlip_macros(csv_dir: Path) -> list[str]:
             ref_b = refs[len(refs) // 2]
             if abs(float(r["barrier"]) - ref_b) <= 0.05:
                 cart_concerted += 1
+                # Matched comparisons: both bands certify the same saddle.
+                for c in cert:
+                    if c["system"] == r["system"]:
+                        matched_pairs += 1
+                        riem_fewer += int(c["force_calls"]) < int(r["force_calls"])
     out.append(macro("MlipCartConcertedConv", str(cart_concerted)))
+    out.append(macro("MlipRiemMatchedPairs", str(matched_pairs)))
+    out.append(macro("MlipRiemFewerCalls", str(riem_fewer)))
     # Curvature range of the certified concerted Claisen TS across the three charts.
     for key, system in [
         ("UmaClaisen", "uma_17_claisen"),
@@ -696,6 +705,10 @@ def irc_macros(csv_dir: Path, mlip_log: Path | None) -> list[str]:
     d_r = max(min(float(r["dmat_plus_to_r"]), float(r["dmat_minus_to_r"])) for r in oas)
     d_p = max(min(float(r["dmat_plus_to_p"]), float(r["dmat_minus_to_p"])) for r in oas)
     out.append(macro("ClaisenIrcOasMaxDr", f"{d_r:.3f}"))
+    # Weakest (least negative) lowest curvature among the Riemannian saddles.
+    out.append(
+        macro("ClaisenIrcOasLam", f"{max(float(r['lambda0']) for r in oas):.1f}")
+    )
     out.append(macro("ClaisenIrcOasMaxDp", f"{d_p:.3f}"))
     out.append(
         macro(
@@ -729,6 +742,12 @@ def irc_macros(csv_dir: Path, mlip_log: Path | None) -> list[str]:
         )
         out.append(macro("ClaisenIrcCartCthreeOfive", f"{float(cart['c3_o5_ts']):.2f}"))
         out.append(macro("ClaisenIrcCartTsMaxF", f"{float(cart['ts_max_force']):.3f}"))
+        out.append(macro("ClaisenIrcCartLam", f"{float(cart['lambda0']):.3f}"))
+        span = max(
+            abs(float(cart["e_plus_eV"]) - float(cart["e_ts_eV"])),
+            abs(float(cart["e_minus_eV"]) - float(cart["e_ts_eV"])),
+        )
+        out.append(macro("ClaisenIrcCartBranchSpanMeV", f"{math.ceil(1000 * span):d}"))
     ends = claisen_endpoint_energies(mlip_log)
     if ends is not None:
         out.append(macro("UmaClaisenReactantE", f"{ends[0]:.2f}"))
@@ -800,6 +819,28 @@ def rgmin_macros(csv_dir: Path) -> list[str]:
                 f"{names.get(backend, backend)} {TASK_TEX[system]}",
             )
         )
+    # Cost on the tasks where both solvers end in the same minimum (final
+    # energies within 5 meV), and the count of tasks where they do not.
+    evals = {
+        solver: {(r["backend"], r["system"]): int(r["evals"]) for r in by[solver]}
+        for solver in ("lbfgs_euclidean", "rlbfgs_soap_manifold")
+    }
+    same = [key for dmev, key in deltas if abs(dmev) <= 5.0]
+    lower = [key for dmev, key in deltas if dmev < -5.0]
+    out.append(macro("RgminSoapSameMinTasks", str(len(same))))
+    out.append(macro("RgminSoapLowerMinTasks", str(len(lower))))
+    out.append(
+        macro(
+            "RgminSoapSameMinEvals",
+            str(sum(evals["rlbfgs_soap_manifold"][k] for k in same)),
+        )
+    )
+    out.append(
+        macro(
+            "RgminEuclSameMinEvals",
+            str(sum(evals["lbfgs_euclidean"][k] for k in same)),
+        )
+    )
     return out
 
 
@@ -1053,6 +1094,26 @@ def multisaddle_seed_macros(csv_dir: Path) -> list[str]:
 
     # The metric dimer's iteration budget, the bench default (RGDESC_MDIMER_ITERS).
     out.append(macro("MsSeedMdimIters", "400"))
+    # At the Cartesian dimer's own budget the metric dimer certifies nothing.
+    sweep = csv_dir / "metric_dimer_sweep.csv"
+    if sweep.is_file():
+        for r in rows(sweep):
+            if (r["step_scale"], r["iterations"], r["policy"]) == (
+                "min",
+                "140",
+                "metric_dimer",
+            ):
+                out.append(
+                    macro(
+                        "MsSeedMdimMatchedHits", f"{float(r['mean_index1_hits']):.1f}"
+                    )
+                )
+                out.append(
+                    macro(
+                        "MsSeedMdimMatchedCalls",
+                        f"{int(float(r['mean_force_calls'])):,}",
+                    )
+                )
     for policy, stem in stems.items():
         if any((s, policy) not in per for s in seeds):
             continue

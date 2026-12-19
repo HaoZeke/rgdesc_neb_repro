@@ -27,7 +27,8 @@ level_token <- c(
   "Improved + EW-high" = "Improved", "Improved + DNEB" = "Dneb", "Improved + EW-low" = "EwLow",
   "Improved + uniform" = "Uniform", "Bisector + EW-high" = "Bisector", "Spline + EW-high" = "Spline",
   "Pairwise" = "Pair", "SOAP residual (SE)" = "Se", "SOAP residual (Matern-5/2)" = "Matern",
-  "CI-NEB" = "Ci", "OCI-NEB" = "Oci", "UMA-S-1.1" = "Uma", "PET-MAD" = "Pet",
+  "CI-NEB" = "Ci", "OCI-NEB" = "Oci", "Metric OCI-NEB" = "MetricOci",
+  "UMA-S-1.1" = "Uma", "PET-MAD" = "Pet",
   "GFN2-xTB" = "Xtb", "Model surfaces" = "Model", "all" = ""
 )
 
