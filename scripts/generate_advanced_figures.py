@@ -68,6 +68,7 @@ from chemparseplot.plot.neb import (
     plot_structure_strip,
     project_to_sd,
 )
+from chemparseplot.plot.neb_map import MapReference, fit_neb_map, plot_neb_map
 from chemparseplot.plot.palette import RUHI_COLORS, RUHI_CYCLE
 from chemparseplot.plot.reaction import align_reaction, changed_bonds, plot_bonding_atlas
 from chemparseplot.plot.surrogate import rmsd_gradients
@@ -528,6 +529,91 @@ def plot_mlip_claisen_strip(paths_dir: Path, out_path: Path) -> None:
     label_panels([ax_p1, ax_p2], journal=NAT_COMP_SCI, fontweight="bold")
     save_figure(fig, out_path)
     plt.close(fig)
+
+
+def plot_reaction_map(
+    paths_dir: Path,
+    out_path: Path,
+    band: str,
+    others: list[str],
+    title: str,
+    reference: tuple[str, str] | None = None,
+) -> None:
+    """RMSD map, energy relief and structures of one converged band.
+
+    The plate is ``chemparseplot.plot.neb_map.plot_neb_map`` (MethodsX 2026,
+    doi:10.1016/j.mex.2026.103851). ``band`` is the path that is drawn; the
+    images of the ``others`` add energies and projected gradients to the
+    gradient-informed Matern fit. ``reference`` names a label and a band whose
+    highest interior image is marked on the map and shown beside the path. A
+    band that ends on a different saddle belongs in ``reference`` and not in
+    ``others``: its images project close to the drawn path at other energies.
+    """
+    band_path = paths_dir / band
+    if not band_path.exists():
+        return
+    final = _read_con(band_path)
+    r_pos = final[0]["positions"].reshape(-1)
+    p_pos = final[-1]["positions"].reshape(-1)
+    root_n = np.sqrt(len(final[0]["atoms"]))
+
+    def distances(pos: np.ndarray) -> tuple[float, float]:
+        return (
+            float(np.linalg.norm(pos - r_pos) / root_n),
+            float(np.linalg.norm(pos - p_pos) / root_n),
+        )
+
+    def key(frame: dict) -> tuple[int, int]:
+        rr, rp = distances(frame["positions"].reshape(-1))
+        return (int(round(rr * 500)), int(round(rp * 500)))
+
+    rows = [(frame, 1) for frame in final]
+    seen = {key(frame) for frame in final}
+    for name in others:
+        path = paths_dir / name
+        if not path.exists():
+            continue
+        for frame in _read_con(path):
+            k = key(frame)
+            if k in seen:
+                continue
+            seen.add(k)
+            rows.append((frame, 0))
+
+    pos = np.asarray([frame["positions"].reshape(-1) for frame, _ in rows], dtype=float)
+    grad = np.asarray([-frame["forces"].reshape(-1) for frame, _ in rows], dtype=float)
+    energy = np.asarray([frame["energy"] for frame, _ in rows], dtype=float)
+    steps = np.asarray([step for _, step in rows])
+    rr = np.linalg.norm(pos - r_pos, axis=1) / root_n
+    rp = np.linalg.norm(pos - p_pos, axis=1) / root_n
+    grad_r, grad_p = rmsd_gradients(pos, grad, r_pos, p_pos)
+
+    references = ()
+    if reference is not None and (paths_dir / reference[1]).exists():
+        ref_frames = _read_con(paths_dir / reference[1])
+        ref_e = np.asarray([frame["energy"] for frame in ref_frames], dtype=float)
+        top = 1 + int(np.argmax(ref_e[1:-1]))
+        ref_r, ref_p = distances(ref_frames[top]["positions"].reshape(-1))
+        label = f"{reference[0]} ({ref_e[top] - ref_e[0]:.2f} eV)"
+        references = (MapReference(label, ref_r, ref_p, ref_frames[top]["atoms"]),)
+
+    data = fit_neb_map(
+        rr,
+        rp,
+        energy,
+        steps=steps,
+        grad_r=grad_r,
+        grad_p=grad_p,
+        references=references,
+        method="grad_matern",
+    )
+    # The plate carries its own type sizes; the journal preset of this script
+    # is set aside while it is drawn.
+    with matplotlib.rc_context():
+        matplotlib.rcdefaults()
+        fig = plot_neb_map(data, [frame["atoms"] for frame in final], title=title, show_height=True)
+        fig.savefig(out_path, dpi=300)
+        plt.close(fig)
 
 
 # =============================================================================
@@ -1570,6 +1656,31 @@ def main() -> None:
         plot_benchmark_profiles(mlip, ocineb, gpridge, fig_dir / "fig_benchmark_profiles.pdf")
         plot_mlip_claisen_strip(paths_dir, fig_dir / "fig_mlip_claisen_strip.pdf")
         plot_claisen_landscape(paths_dir, csv_dir, fig_dir / "fig_claisen_landscape.pdf")
+        plot_reaction_map(
+            paths_dir,
+            fig_dir / "fig_claisen_map.pdf",
+            "uma_17_claisen_soap_lbfgs_idpp.con",
+            [
+                "uma_17_claisen_ace_lbfgs_idpp.con",
+                "uma_17_claisen_morse_pair_lbfgs_idpp.con",
+                "uma_17_claisen_riemannian_soap_ocineb_idpp.con",
+            ],
+            "Claisen rearrangement, SOAP metric",
+            reference=("Cartesian saddle", "uma_17_claisen_cartesian_cineb_idpp.con"),
+        )
+        plot_reaction_map(
+            paths_dir,
+            fig_dir / "fig_dielsalder_map.pdf",
+            "uma_09_parentdielsalder_soap_lbfgs_idpp.con",
+            [
+                "uma_09_parentdielsalder_ace_lbfgs_idpp.con",
+                "uma_09_parentdielsalder_morse_pair_lbfgs_idpp.con",
+                "uma_09_parentdielsalder_cartesian_cineb_idpp.con",
+                "uma_09_parentdielsalder_riemannian_soap_ocineb_idpp.con",
+                "uma_09_parentdielsalder_cartesian_ocineb_idpp.con",
+            ],
+            "Diels–Alder cycloaddition, SOAP metric",
+        )
         plot_mlip_bonding_atlas(paths_dir, fig_dir / "fig_mlip_bonding_atlas.pdf")
         if gpridge is not None:
             plot_ocineb_gpridge_ladder(
