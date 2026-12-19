@@ -4029,6 +4029,15 @@ fn run_multisaddle_lj7_seeds(results_dir: &Path) -> Result<(), Box<dyn Error>> {
     )
 }
 
+/// a.b, or a^T G b when `in_metric`.
+fn metric_dot(in_metric: bool, g: &DescriptorPrecon, a: &Array1<f64>, b: &Array1<f64>) -> f64 {
+    if in_metric {
+        dot2(a.as_slice().unwrap(), g.apply(b.view()).as_slice().unwrap())
+    } else {
+        dot2(a.as_slice().unwrap(), b.as_slice().unwrap())
+    }
+}
+
 /// Lower Cholesky factor of a symmetric positive-definite matrix.
 fn cholesky_lower(a: &Array2<f64>) -> Option<Array2<f64>> {
     let n = a.nrows();
@@ -4235,8 +4244,9 @@ fn lj7_multisaddle(
     // ------------------------------------------------------------------------
     // Part B: Multi-Saddle Single-Ended Basin Escape on LJ7 (D5h minimum)
     //         2x2 factorial ablation for eOn / aKMC / AMSEL:
-    //         {Cartesian, Riemannian G_lambda^{-1}} x {undeflated, SOAP-deflated}
-    //         (36 launches x 4 policies)
+    //         {Cartesian, Riemannian G_lambda^{-1}} x {undeflated, SOAP-deflated},
+    //         36 launches per policy; the seeded stage adds a Kabsch control
+    //         and the metric dimers.
     // ------------------------------------------------------------------------
     let mut w_ms = File::create(csv_dir.join(file_name))?;
     if seed_column {
@@ -4367,10 +4377,20 @@ fn lj7_multisaddle(
                     rhs
                 };
                 if use_deflation {
-                    // Project out already-discovered SOAP mechanism directions (Gram-Schmidt)
+                    // Project out already-discovered mechanism directions
+                    // (Gram-Schmidt), in G for the metric policies so the
+                    // deflation uses the same inner product as the launch.
+                    let undeflated = sol.clone();
                     for (_, _, prev_d) in &catalog {
-                        let c = dot2(sol.as_slice().unwrap(), prev_d.as_slice().unwrap());
+                        let c = metric_dot(use_metric, &precon_x0, &sol, prev_d);
                         sol = &sol - &(prev_d * c);
+                    }
+                    // Once the stored directions span the internal space the
+                    // remainder is roundoff; launch undeflated instead.
+                    let left = metric_dot(use_metric, &precon_x0, &sol, &sol).sqrt();
+                    let full = metric_dot(use_metric, &precon_x0, &undeflated, &undeflated).sqrt();
+                    if left < 1e-6 * full.max(1e-300) {
+                        sol = undeflated;
                     }
                 }
                 if let Some(sl) = sol.as_slice_mut() {
@@ -4456,12 +4476,13 @@ fn lj7_multisaddle(
                     if let Some(sl) = esc.as_slice_mut() {
                         rigid_ws.project(sl, &rigid_req);
                     }
-                    // Orthonormalize against existing catalog escape directions
+                    // Orthonormalize against existing catalog escape directions,
+                    // in G for the metric policies.
                     for (_, _, prev_d) in &catalog {
-                        let c = dot2(esc.as_slice().unwrap(), prev_d.as_slice().unwrap());
+                        let c = metric_dot(use_metric, &precon_x0, &esc, prev_d);
                         esc = &esc - &(prev_d * c);
                     }
-                    let en = dot2(esc.as_slice().unwrap(), esc.as_slice().unwrap()).sqrt();
+                    let en = metric_dot(use_metric, &precon_x0, &esc, &esc).sqrt();
                     if en > 1e-8 {
                         esc /= en;
                         catalog.push((barrier, p_ts_glob, esc));
