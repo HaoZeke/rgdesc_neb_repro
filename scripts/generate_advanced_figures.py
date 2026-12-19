@@ -571,7 +571,7 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
     ]
 
     # chemparseplot's documented layout: a square landscape over a short strip.
-    fig = plt.figure(figsize=(NAT_COMP_SCI.width("double"), cm(12.6)), layout="constrained")
+    fig = plt.figure(figsize=(NAT_COMP_SCI.width("double"), cm(10.6)), layout="constrained")
     fig.get_layout_engine().set(h_pad=0.03, w_pad=0.03, hspace=0.02, wspace=0.08)
     gs = GridSpec(2, 2, figure=fig, height_ratios=[3.2, 1.0])
     top_axes = []
@@ -642,6 +642,7 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
             auto_thin=True,
             max_surface_points=48,
             show_variance_contours=False,
+            variance_threshold=0.05,
         )
         ax.set_aspect("auto")
         ax.set_box_aspect(1.0)
@@ -716,7 +717,7 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
             framealpha=0.85,
             edgecolor="none",
             fontsize=5.6,
-            loc="upper right",
+            loc="lower left",
             handlelength=2.0,
             borderaxespad=0.4,
         )
@@ -758,7 +759,7 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
             labels=strip_labels,
             xyzrender_config="paton",
             rotation=rot_str,
-            zoom=0.42,
+            zoom=0.6,
             show_dividers=True,
             divider_color="#B8C2C8",
             divider_style=":",
