@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+from decimal import ROUND_HALF_UP, Decimal
 import json
 import math
 import re
@@ -573,8 +574,11 @@ def irc_si_table_macros(csv_dir: Path, mlip_log: Path | None) -> list[str]:
         out.append(macro(f"ClaisenIrcOas{stem}", "--".join(vals)))
     ends = claisen_endpoint_energies(mlip_log)
     if ends is not None:
-        out.append(macro("UmaClaisenReactantEFull", f"{ends[0]:.3f}"))
-        out.append(macro("UmaClaisenProductEFull", f"{ends[1]:.3f}"))
+        # The log prints four decimals; round the printed value half away from
+        # zero so a trailing 5 does not depend on its binary representation.
+        for name, value in zip(("Reactant", "Product"), ends, strict=True):
+            mev = Decimal(repr(value)).quantize(Decimal("0.001"), ROUND_HALF_UP)
+            out.append(macro(f"UmaClaisen{name}EFull", f"{mev}"))
     return out
 
 
