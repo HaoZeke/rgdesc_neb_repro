@@ -4470,10 +4470,24 @@ fn lj7_multisaddle(
         internal.len(),
         g_evals.iter().map(|v| format!("{v:.3e}")).collect::<Vec<_>>()
     );
+    // The step cap is a length in y. RGDESC_MDIMER_STEP picks the G
+    // eigenvalue whose square root converts the Cartesian cap into y: min
+    // keeps every Cartesian step within the cap, max lets the softest
+    // direction move furthest, geo sits between. RGDESC_MDIMER_ITERS sets
+    // the iteration budget (140, as for the Euclidean dimer).
+    let step_lam = match std::env::var("RGDESC_MDIMER_STEP").as_deref() {
+        Ok("max") => lam_max,
+        Ok("geo") => (lam_min * lam_max).sqrt(),
+        _ => lam_min,
+    };
+    let mdimer_iters: usize = std::env::var("RGDESC_MDIMER_ITERS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(140);
     let mm_cfg_metric = MinModeConfig::default()
         .with_kind(MinModeKind::Lanczos)
         .with_force_tol(1e-3 / lam_max.sqrt())
-        .with_max_move(0.12 * lam_min.sqrt())
+        .with_max_move(0.12 * step_lam.sqrt())
         .with_dr(1e-3 * lam_min.sqrt())
         .with_krylov_dim(14);
 
@@ -4559,7 +4573,7 @@ fn lj7_multisaddle(
                     .max(1e-12);
                 y_mode /= yn;
                 let mut sess = MinModeSession::new(mm_cfg_metric.clone(), y_init, y_mode)?;
-                let rep = sess.run(&ws, 140)?;
+                let rep = sess.run(&ws, mdimer_iters)?;
                 let x_fin = ws.to_cartesian(sess.position());
                 (rep, x_fin)
             } else {
