@@ -1,7 +1,8 @@
 # Site settings for rg.terra. The MLIP engines, models and their torch
 # environment are built by the workflow (workflow/rules/mlip.smk); a site only
 # says how to reach pixi and its compiler, Rust and capnp toolchain.
-pixi: ~/.pixi/bin/pixi
+# pixi.toml needs pixi >= 0.86; the default install on this host is older.
+pixi: ~/.local/bin/pixi-0.86
 # gpridge, the bench harness and the dd64 driver build with the conda
 # toolchain of cookbook-ml-mm and the capnproto pixi prefix; meson reads
 # LDFLAGS for the run paths the old build rule passed by hand.
