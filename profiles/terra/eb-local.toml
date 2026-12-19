@@ -1,16 +1,11 @@
 # eb-local site file for rg.terra, read by the site_toolchain rule through
-# EB_LOCAL_CONFIG (config/site-terra.yaml, eb_local_config). Written with
-#   eb-local site show slurm --set node_local_root=/tmp --set node_local_fstype=btrfs \
-#     --set shared_scratch=/mnt/no-shared-scratch --set partition=cpu
-# Terra is one node: /tmp is on its local btrfs disk, and Slurm creates no
-# per-job directory, so the driving job makes /tmp/$USER.$SLURM_JOB_ID itself.
-# There is no parallel file system to avoid; shared_scratch names a path that
-# does not exist.
+# EB_LOCAL_CONFIG (config/site-terra.yaml, eb_local_config).
+# Terra is one machine whose Slurm isolates jobs by cgroup but gives them no
+# node-local mount of their own, so builds use eb-local's private local
+# workspaces on this machine's disk ($TMPDIR when it is a local disk, else the
+# user cache) rather than a per-job mount.
 [storage]
-node_local_root = "/tmp"
-node_local_mount = "%u.%j"
-node_local_fstype = "btrfs"
-shared_scratch = ["/mnt/no-shared-scratch"]
+mode = "local"
 
 [build]
 allocation_hint = "salloc -p cpu -n 16 -t 02:00:00"
