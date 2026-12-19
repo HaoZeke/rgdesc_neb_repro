@@ -4022,9 +4022,113 @@ fn run_multisaddle_lj7_seeds(results_dir: &Path) -> Result<(), Box<dyn Error>> {
             "cartesian_kabsch_deflated",
             "riemannian_g_inv",
             "riemannian_deflated",
+            "metric_dimer",
+            "metric_dimer_deflated",
         ],
         true,
     )
+}
+
+/// Lower Cholesky factor of a symmetric positive-definite matrix.
+fn cholesky_lower(a: &Array2<f64>) -> Option<Array2<f64>> {
+    let n = a.nrows();
+    let mut l = Array2::<f64>::zeros((n, n));
+    for j in 0..n {
+        let mut d = a[[j, j]];
+        for k in 0..j {
+            d -= l[[j, k]] * l[[j, k]];
+        }
+        if !(d > 0.0) || !d.is_finite() {
+            return None;
+        }
+        let djj = d.sqrt();
+        l[[j, j]] = djj;
+        for i in (j + 1)..n {
+            let mut v = a[[i, j]];
+            for k in 0..j {
+                v -= l[[i, k]] * l[[j, k]];
+            }
+            l[[i, j]] = v / djj;
+        }
+    }
+    Some(l)
+}
+
+/// Solve L z = b for lower-triangular L.
+fn solve_lower(l: &Array2<f64>, b: ArrayView1<'_, f64>) -> Array1<f64> {
+    let n = b.len();
+    let mut z = Array1::<f64>::zeros(n);
+    for i in 0..n {
+        let mut v = b[i];
+        for k in 0..i {
+            v -= l[[i, k]] * z[k];
+        }
+        z[i] = v / l[[i, i]];
+    }
+    z
+}
+
+/// Solve L^T z = b for lower-triangular L.
+fn solve_lower_t(l: &Array2<f64>, b: ArrayView1<'_, f64>) -> Array1<f64> {
+    let n = b.len();
+    let mut z = Array1::<f64>::zeros(n);
+    for i in (0..n).rev() {
+        let mut v = b[i];
+        for k in (i + 1)..n {
+            v -= l[[k, i]] * z[k];
+        }
+        z[i] = v / l[[i, i]];
+    }
+    z
+}
+
+/// A Cartesian surface seen in whitened coordinates y = L^T (x - x0), with
+/// G = L L^T a fixed metric. Euclidean lengths in y are G-lengths in x, the
+/// gradient is L^{-1} g and the Hessian L^{-1} H L^{-T}, whose inertia
+/// equals that of H (Sylvester), so a Euclidean min-mode search here is a
+/// G-metric search with the same saddles and Morse indices.
+struct WhitenedSurface<'a, S> {
+    inner: &'a S,
+    x0: Array1<f64>,
+    l: Array2<f64>,
+}
+
+impl<'a, S> WhitenedSurface<'a, S> {
+    fn new(inner: &'a S, x0: Array1<f64>, l: Array2<f64>) -> Self {
+        Self { inner, x0, l }
+    }
+
+    fn to_cartesian(&self, y: ArrayView1<'_, f64>) -> Array1<f64> {
+        &self.x0 + &solve_lower_t(&self.l, y)
+    }
+}
+
+impl<S: PointSurface> PointSurface for WhitenedSurface<'_, S> {
+    fn eval(&self, y: ArrayView1<'_, f64>) -> Result<(f64, Array1<f64>), SaddleError> {
+        let x = self.to_cartesian(y);
+        let (e, g) = self.inner.eval(x.view())?;
+        Ok((e, solve_lower(&self.l, g.view())))
+    }
+
+    fn hessian_vector(
+        &self,
+        y: ArrayView1<'_, f64>,
+        v: ArrayView1<'_, f64>,
+    ) -> Result<Option<Array1<f64>>, SaddleError> {
+        let x = self.to_cartesian(y);
+        let u = solve_lower_t(&self.l, v);
+        Ok(self
+            .inner
+            .hessian_vector(x.view(), u.view())?
+            .map(|hu| solve_lower(&self.l, hu.view())))
+    }
+
+    fn excluded_modes(&self, y: ArrayView1<'_, f64>) -> Result<Array2<f64>, SaddleError> {
+        let x = self.to_cartesian(y);
+        let modes = self.inner.excluded_modes(x.view())?;
+        // A Cartesian direction r is the direction L^T r in y.
+        Ok(modes.dot(&self.l))
+    }
 }
 
 /// Rotation-and-translation alignment of `x` onto `reference` (Horn's
@@ -4207,6 +4311,9 @@ fn lj7_multisaddle(
         broken_rotation: [false; 3],
     };
 
+    // G = L L^T at the minimum, for the policies whose dimer runs in G.
+    let l_chol = cholesky_lower(&precon_x0.to_dense()).ok_or("metric Cholesky failed")?;
+
     let n_launches = 36usize;
     let push_amp = 0.38_f64;
     let mm_cfg = MinModeConfig::default()
@@ -4226,10 +4333,14 @@ fn lj7_multisaddle(
         let mut cum_calls = 0usize;
         // Catalog of discovered mechanisms: (barrier_dE, soap_vector, pulled_back_escape_dir)
         let mut catalog: Vec<(f64, Array1<f64>, Array1<f64>)> = Vec::new();
-        let use_metric = matches!(policy, "riemannian_g_inv" | "riemannian_deflated");
+        let whitened = matches!(policy, "metric_dimer" | "metric_dimer_deflated");
+        let use_metric = whitened || matches!(policy, "riemannian_g_inv" | "riemannian_deflated");
         let use_deflation = matches!(
             policy,
-            "cartesian_deflated" | "cartesian_kabsch_deflated" | "riemannian_deflated"
+            "cartesian_deflated"
+                | "cartesian_kabsch_deflated"
+                | "riemannian_deflated"
+                | "metric_dimer_deflated"
         );
 
         for launch in 1..=n_launches {
@@ -4275,14 +4386,33 @@ fn lj7_multisaddle(
 
             let counter = CountingSurface::new(LjClusterSurface);
             let t0 = Instant::now();
-            let mut sess = MinModeSession::new(mm_cfg.clone(), x_init, mode_init)?;
-            let rep = sess.run(&counter, 140)?;
+            // The metric dimers run the same min-mode search in coordinates
+            // y = L^T (x - x0) with G = L L^T, so the dimer measures lengths,
+            // curvature and the lowest mode in G; the launch is the same
+            // Cartesian push as the matching Riemannian policy.
+            let (rep, x_fin) = if whitened {
+                let ws = WhitenedSurface::new(&counter, x0_d5h.clone(), l_chol.clone());
+                let y_init = l_chol.t().dot(&(&dir * push_amp));
+                let mut y_mode = l_chol.t().dot(&dir);
+                let yn = dot2(y_mode.as_slice().unwrap(), y_mode.as_slice().unwrap())
+                    .sqrt()
+                    .max(1e-12);
+                y_mode /= yn;
+                let mut sess = MinModeSession::new(mm_cfg.clone(), y_init, y_mode)?;
+                let rep = sess.run(&ws, 140)?;
+                let x_fin = ws.to_cartesian(sess.position());
+                (rep, x_fin)
+            } else {
+                let mut sess = MinModeSession::new(mm_cfg.clone(), x_init, mode_init)?;
+                let rep = sess.run(&counter, 140)?;
+                let x_fin = sess.position().to_owned();
+                (rep, x_fin)
+            };
             let wall_ms = t0.elapsed().as_secs_f64() * 1e3;
             let calls = counter.calls();
             cum_calls += calls;
 
             let conv = rep.status == MinModeStatus::Converged;
-            let x_fin = sess.position().to_owned();
             let (e_fin, _) = pt_lj.eval(x_fin.view())?;
             let barrier = e_fin - e0_d5h;
 
