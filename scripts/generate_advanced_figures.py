@@ -1195,7 +1195,7 @@ def plot_multisaddle_akmc(
     ms_df: pd.DataFrame | None,
     out_path: Path,
 ) -> None:
-    """Two-panel figure: Sylvester Morse-index & Hessian conditioning + LJ7 multi-saddle aKMC/AMSEL discovery."""
+    """Two-panel figure: Sylvester Morse-index & Hessian conditioning + LJ7 multi-saddle aKMC discovery."""
     fig, (ax_l, ax_r) = journal_figure(
         NAT_COMP_SCI, "double", nrows=1, ncols=2, height=cm(7.8)
     )
@@ -1238,7 +1238,7 @@ def plot_multisaddle_akmc(
         ax_l.set_yticklabels([pretty_syl.get(s, s) for s in syl_df["system"]])
         ax_l.set_ylim(-0.55, len(y) - 0.15)
         ax_l.set_xlabel(r"Positive-subspace Hessian condition number $\kappa_+$ (log)")
-        ax_l.set_title("Sylvester index preservation & conditioning (UMA)")
+        ax_l.set_title("Index preservation and conditioning (UMA)")
         ax_l.legend(
             frameon=False,
             loc="upper right",
@@ -1253,10 +1253,10 @@ def plot_multisaddle_akmc(
     # Panel b: Multi-saddle basin escape discovery curve on LJ7 (D5h -> competing exit saddles)
     if ms_df is not None and not ms_df.empty:
         pol_meta = [
-            ("riemannian_deflated", r"Riem. $G_\lambda^{-1}$ + SOAP deflation (AMSEL)", TEAL, "-", 2.1),
-            ("cartesian_deflated", "Cartesian + SOAP deflation (control)", INDIGO, ":", 1.85),
+            ("riemannian_deflated", r"Riem. $G_\lambda^{-1}$ + SOAP deflation", TEAL, "-", 2.1),
+            ("cartesian_deflated", "Cartesian + SOAP deflation", INDIGO, ":", 1.85),
             ("riemannian_g_inv", r"Riem. $G_\lambda^{-1}$ shaped pushes", COPPER, "-.", 1.85),
-            ("cartesian_random", "Cartesian isotropic pushes (eOn baseline)", SLATE, "--", 1.7),
+            ("cartesian_random", "Cartesian random launches", SLATE, "--", 1.7),
         ]
         for pkey, plbl, pcol, pls, plw in pol_meta:
             sub = ms_df[ms_df["policy"] == pkey].sort_values("launch_idx")
@@ -1267,7 +1267,7 @@ def plot_multisaddle_akmc(
             ax_r.step(cx, cy, where="post", color=pcol, linestyle=pls, linewidth=plw, label=plbl)
         ax_r.set_xlabel(r"Cumulative Lanczos force evaluations ($\times 10^3$)")
         ax_r.set_ylabel("Unique certified index-1 saddles found")
-        ax_r.set_title(r"Multi-saddle basin discovery ($\mathrm{LJ}_7\ D_{5h}$, 36 launches)")
+        ax_r.set_title(r"$\mathrm{LJ}_7\ D_{5h}$ multi-saddle search, one seed")
         ax_r.legend(frameon=False, loc="lower right", fontsize=5.8)
         ax_r.grid(True, alpha=0.22, linewidth=0.4)
 
