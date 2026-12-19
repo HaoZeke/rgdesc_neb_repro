@@ -2,7 +2,7 @@
   "version": "1.3.0",
   "dataset": "rgoswami/rgdesc-neb-repro",
   "dataset_visibility": "public",
-  "dataset_revision": "2d231ec51474943aaf1f81273f923a6afa46b197",
+  "dataset_revision": "323351e48931f702d7bfd368db0bf589f543da41",
   "dataset_revision_note": "Populated automatically by scripts/publish_data.py upon uploading to the private Hugging Face dataset rgoswami/rgdesc-neb-repro; re-run python3 scripts/pack_zenodo.py afterwards so the archive records the pinned revision OID.",
   "license": {
     "code": "MIT",
@@ -103,12 +103,12 @@
     }
   ],
   "summary": {
-    "total_files": 449,
-    "total_bytes": 5851562,
+    "total_files": 451,
+    "total_bytes": 6442485,
     "trajectories_con": 286,
     "readcon_db_files": 0,
     "csv_tables": 27,
-    "figures_pdf": 27,
+    "figures_pdf": 29,
     "figure_provenance_json": 16,
     "check_reports_json": 7,
     "macros_tex": 1,
@@ -117,7 +117,7 @@
       "checks": 8,
       "csv": 27,
       "derived_macros.tex": 1,
-      "figures": 43,
+      "figures": 45,
       "figures_native": 16,
       "macros.tex": 1,
       "paths": 286,
@@ -489,12 +489,12 @@
     {
       "path": "csv/metric_theory_basins.csv",
       "bytes": 68,
-      "sha256": "906597a9989857a37ed2ad89640bfb23375cc1da4fab765164324636cd57bc9d"
+      "sha256": "54e97797e9a0ac8fb514d7c674e83bb65f909acaf42c3a3ccac8c64aa33b0bac"
     },
     {
       "path": "csv/metric_theory_critical_points.csv",
-      "bytes": 1061,
-      "sha256": "cfeb309828391c6dd9762a56493d1461d5e5d22652c76e8242cf4092f394ed07"
+      "bytes": 1065,
+      "sha256": "00e89c61a07be2db1668cec0eeb11bcb4cea0c5c7a21da11ee85cc52e5b0cd79"
     },
     {
       "path": "csv/mlip_neb.csv",
@@ -578,13 +578,13 @@
     },
     {
       "path": "derived_macros.tex",
-      "bytes": 72447,
-      "sha256": "3fab52ecce627e809b1d8e776081013ce56e86c65231f6c3541ba5ed8b8b1a21"
+      "bytes": 73654,
+      "sha256": "f9bb7685d12997be88d648904159c049e96c8e349ba4918bf331f454fe1c188e"
     },
     {
       "path": "figures/fig_benchmark_profiles.pdf",
-      "bytes": 42993,
-      "sha256": "0f5d2f5eefde2852a95e39bcaff05a8e1f5c32a20bf0cf8226f9d39b83e2363f"
+      "bytes": 43009,
+      "sha256": "93c791c8b0ef96e64e9629ef2b511f0ed106e73fa7f143d8849f2ab37a2ef62e"
     },
     {
       "path": "figures/fig_benchmark_profiles.pdf.provenance.json",
@@ -593,13 +593,18 @@
     },
     {
       "path": "figures/fig_claisen_landscape.pdf",
-      "bytes": 171124,
-      "sha256": "4d1524268a7aa57399c6c7b7b963ef753ef6ea79888daf4553501e06e5e1ad61"
+      "bytes": 229634,
+      "sha256": "b69130888200a3c1d8d8078235092b40da847fe738ac32f2b021638ee9250d39"
     },
     {
       "path": "figures/fig_claisen_landscape.pdf.provenance.json",
       "bytes": 731,
       "sha256": "3481b3a755e99118af98b701093893e9da76889a36154b845300a1a9c0d67634"
+    },
+    {
+      "path": "figures/fig_claisen_map.pdf",
+      "bytes": 237439,
+      "sha256": "f7576ac5400f72230f4c7e29bbabe54eb3b15c4509a2e2b7206919d058f93d7c"
     },
     {
       "path": "figures/fig_descriptor_scaling.pdf",
@@ -610,6 +615,11 @@
       "path": "figures/fig_descriptor_scaling.pdf.provenance.json",
       "bytes": 513,
       "sha256": "6fac100d332db11f38340e4f9e07f561c50c47c365121e3a94c79205fe5316b7"
+    },
+    {
+      "path": "figures/fig_dielsalder_map.pdf",
+      "bytes": 239877,
+      "sha256": "2d211738d24b1c4c59e71b8d4c151357700aa1ef6d721e81018cfff8d1738ff3"
     },
     {
       "path": "figures/fig_gpridge_sparse_soap.pdf",
@@ -623,8 +633,8 @@
     },
     {
       "path": "figures/fig_metric_theory.pdf",
-      "bytes": 139399,
-      "sha256": "eea822ac7c8772625b0ef22a1e1955acbdd11ab4034f54a547a4d614ea0b9471"
+      "bytes": 189655,
+      "sha256": "1accc675003c77e852a2e16eb05233ba6cf13477bce5825f5a0a493ee2aa2a42"
     },
     {
       "path": "figures/fig_mlip_baker.pdf",
@@ -638,8 +648,8 @@
     },
     {
       "path": "figures/fig_mlip_bonding_atlas.pdf",
-      "bytes": 86229,
-      "sha256": "a15d1a4513178b9a5892a332ebfbed3fc7370d83a6a4e749d2ef9ee9917ad3e2"
+      "bytes": 86245,
+      "sha256": "3baa2ba27c0fccadbca45771674a63812335a7a556e67b14e710717fd3ffeaf0"
     },
     {
       "path": "figures/fig_mlip_bonding_atlas.pdf.provenance.json",
@@ -648,13 +658,13 @@
     },
     {
       "path": "figures/fig_mlip_claisen_strip.pdf",
-      "bytes": 77763,
-      "sha256": "fab7b319980900f60f44d0af7defc4dd40435d3c56523895d1a6060f48f38f2b"
+      "bytes": 77779,
+      "sha256": "653c2afaee07dd6fd9ab3e1d6d3503f7010c6ba33c09076589b1303502fab07d"
     },
     {
       "path": "figures/fig_multisaddle_akmc.pdf",
-      "bytes": 42964,
-      "sha256": "e04e7f4059bd1bfcfd5c22af93a93a30784091d5981f63c1a59ab6a1875faa0f"
+      "bytes": 42296,
+      "sha256": "54aff43977ad4982877be23cd4d387bf505f72686e72399fee211bf44a79cf0a"
     },
     {
       "path": "figures/fig_multisaddle_akmc.pdf.provenance.json",
@@ -673,8 +683,8 @@
     },
     {
       "path": "figures/fig_ocineb_gpridge_ladder.pdf",
-      "bytes": 43257,
-      "sha256": "ec6214eedd8c85c0fa07378768aaa788719fb8875fb3d899ab221dd05bb0f7a5"
+      "bytes": 43273,
+      "sha256": "6ea4ba7fb9fa4f3f1b1b2082616ff8d71da3641f8883fe7419ec7e4000d76fcb"
     },
     {
       "path": "figures/fig_ocineb_gpridge_ladder.pdf.provenance.json",
@@ -683,8 +693,8 @@
     },
     {
       "path": "figures/fig_operations.pdf",
-      "bytes": 54177,
-      "sha256": "52146ffdd29498ac7eea2091506c4e48b04bffd86068cd81ac460289b79b2ca0"
+      "bytes": 58379,
+      "sha256": "9f53a34234ba0e3134068021da40c351230a89206ef426324918f278991c96b0"
     },
     {
       "path": "figures/fig_pullback_conditioning.pdf",
@@ -698,8 +708,8 @@
     },
     {
       "path": "figures/fig_rgmin_relax.pdf",
-      "bytes": 30670,
-      "sha256": "5a2199f74c49a1473f3373ab044523bc6fea6f7c16b98b50d4b288928d22c650"
+      "bytes": 30686,
+      "sha256": "1b28e13a933b8aac4be4c38f5e63ff85cf17173f19bef86b7e0581b713699417"
     },
     {
       "path": "figures/fig_rgmin_relax.pdf.provenance.json",
@@ -758,8 +768,8 @@
     },
     {
       "path": "figures/fig_tangent_ablation.pdf",
-      "bytes": 29744,
-      "sha256": "5fbfb7e057898d105f8122662ac8de6dee57d86b3943d3a5ea0e58dd02d9f8e1"
+      "bytes": 29760,
+      "sha256": "9393d606054306c4dfad6877e818bfbab8bd301ba5aa0293d1cef9f40109d36e"
     },
     {
       "path": "figures/fig_tangent_ablation.pdf.provenance.json",
@@ -879,7 +889,7 @@
     {
       "path": "macros.tex",
       "bytes": 14537,
-      "sha256": "48b7f240e8f508b7a94e7f6ccb0ddd4bf6957ae291ad21ea07b32c9fe002af49"
+      "sha256": "24d4e5607fa26822e4f35e6a75a8ce263832ac2f84e6586873ba29cdc70658de"
     },
     {
       "path": "paths/cu100_hop_cartesian_cineb_linear.con",
