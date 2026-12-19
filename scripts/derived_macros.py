@@ -1106,7 +1106,26 @@ def spectral_cutoff_macros(csv_dir: Path) -> list[str]:
         if vs.endswith("Spec"):
             ratio = float(r["residual_sf2"]) / float(r["residual_sf2_floor"])
             out.append(macro(f"Cut{ss}{vs}FloorRatio", f"{ratio:.1f}"))
+        # Hyperparameters the optimizer left on a bound, as math for the text.
+        names = [b for b in re.split(r"[;|, ]+", r.get("at_bound", "")) if b]
+        out.append(
+            macro(
+                f"Cut{ss}{vs}AtBound",
+                ", ".join(f"\\({BOUND_SYMBOL.get(b, b)}\\)" for b in names) or "none",
+            )
+        )
+    ok = sum(r.get("opt_success", "").strip().lower() == "true" for r in data)
+    out.append(macro("CutFitsConverged", str(ok)))
+    out.append(macro("CutFits", str(len(data))))
     return out
+
+
+BOUND_SYMBOL = {
+    "sf2": r"\sigma_f^2",
+    "ell": r"\ell",
+    "residual_sf2": r"\sigma_{\perp}^2",
+    "residual_ell": r"\ell_{\perp}",
+}
 
 
 def ocineb_macros(csv_dir: Path) -> list[str]:
