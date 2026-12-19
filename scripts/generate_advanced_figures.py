@@ -612,7 +612,16 @@ def plot_reaction_map(
     with matplotlib.rc_context():
         matplotlib.rcdefaults()
         fig = plot_neb_map(data, [frame["atoms"] for frame in final], title=title, show_height=True)
-        fig.savefig(out_path, dpi=300)
+        # The relief, the field and its contours go into the PDF as images;
+        # the band, the markers and the text stay vector. This keeps each
+        # plate a small file.
+        for ax in fig.axes:
+            if ax.name == "3d":
+                ax.set_rasterized(True)
+                continue
+            for artist in (*ax.images, *ax.collections):
+                artist.set_rasterized(True)
+        fig.savefig(out_path, dpi=76)
         plt.close(fig)
 
 
