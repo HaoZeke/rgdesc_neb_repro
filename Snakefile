@@ -97,6 +97,10 @@ THEORY_TABLES = [
 ]
 STAGE_OUTPUTS = [f"results/{o}" for outs in STAGES.values() for o in outs]
 
+# GNU time records each stage's peak memory and wall time in its log. Hosts
+# without it (Arch ships no /usr/bin/time by default) run the stage bare.
+TIMEV = "/usr/bin/time -v" if os.access("/usr/bin/time", os.X_OK) else ""
+
 
 def stage_env(stage, threads):
     """Exports for one stage: the MLIP runtime where the stage loads it."""
@@ -263,8 +267,8 @@ for _stage, _outs in STAGES.items():
             """
             {params.env}
             export TMPDIR="{WORK}/tmp_{params.stage}"; mkdir -p "$TMPDIR"
-            /usr/bin/time -v {input.bin} --stage {params.stage} --out results > {log} 2>&1
-            grep -E 'Maximum resident|Elapsed' {log}
+            {TIMEV} {input.bin} --stage {params.stage} --out results > {log} 2>&1
+            grep -E 'Maximum resident|Elapsed' {log} || true
             """
 
 
@@ -328,7 +332,7 @@ rule gpridge_shard:
         RG=$(ls -1 "$PWD"/{UP}/gpridge/build/librgsaddle.so "$PWD"/{UP}/gpridge/build/subprojects/rgsaddle*/librgsaddle.so 2>/dev/null | head -n 1 || true)
         [ -n "$RG" ] || {{ echo "no librgsaddle.so under {UP}/gpridge/build" >&2; exit 1; }}
         RX=$(python -c "import sys; sys.path.insert(0, 'scripts'); from bench_gpridge_descriptors import DEFAULT_REACTIONS as R; h = int('{wildcards.half}'); print(' '.join(R[12 * h:12 * (h + 1)]))")
-        /usr/bin/time -v python -u scripts/bench_gpridge_descriptors.py --gprn "$PWD/{input.gprn}" --rgsaddle-so "$RG" \
+        {TIMEV} python -u scripts/bench_gpridge_descriptors.py --gprn "$PWD/{input.gprn}" --rgsaddle-so "$RG" \
           --uma-so "$RGPOT_UMA_SO" --uma-dir "$UMA_BAKER_DIR" --baker-dir "$BAKER_ROOT" --nimages 7 --threads {threads} --timeout 240 \
           --reactions $RX --arms {wildcards.arm} \
           --out-csv {output} --paths-out results/paths --workdir {WORK}/gpr_b24_{wildcards.arm}_{wildcards.half} > {log} 2>&1

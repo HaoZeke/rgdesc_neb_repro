@@ -271,7 +271,7 @@ rule build_mlip_engines:
         """
         cd {RGPOT}
         rm -rf build-engines
-        /usr/bin/time -v {params.pixi} run --frozen -e {params.env} bash -euo pipefail -c '
+        {TIMEV} {params.pixi} run --frozen -e {params.env} bash -euo pipefail -c '
           PURELIB=$(python -c "import sysconfig; print(sysconfig.get_paths()[\\"purelib\\"])")
           export CMAKE_PREFIX_PATH="$PURELIB/torch/share/cmake${{CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}}"
           export LD_LIBRARY_PATH="$PURELIB/torch/lib${{LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}"
@@ -347,7 +347,7 @@ rule uma_package:
         cd {RGPOT}
         HF_HUB_OFFLINE=1 TMPDIR="$scratch" TORCHINDUCTOR_CACHE_DIR="$scratch/inductor" \
         OMP_NUM_THREADS={threads} MKL_NUM_THREADS={threads} \
-        /usr/bin/time -v {params.pixi} run --frozen -e {params.env} python scripts/export_uma_aoti.py \
+        {TIMEV} {params.pixi} run --frozen -e {params.env} python scripts/export_uma_aoti.py \
           --model {params.model} --task {params.task} --dtype {params.dtype} \
           --atoms "$top/{BAKER}/reference_saddles/{wildcards.label}.xyz" \
           --charge {params.charge} --spin {params.spin} --label {wildcards.label} \
