@@ -627,6 +627,7 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
         gr_arr, gp_arr = rmsd_gradients(pos_arr, grad_arr, r_pos, p_pos)
         basis = compute_projection_basis(rr_arr, rp_arr)
 
+        s_fit, _ = project_to_sd(rr_arr, rp_arr, basis)
         plot_landscape_surface(
             ax,
             rr_arr,
@@ -642,7 +643,9 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
             auto_thin=True,
             max_surface_points=48,
             show_variance_contours=False,
-            variance_threshold=0.05,
+            # Fade cells farther from every observation than 15% of the
+            # progress span: the surface there is the prior, not data.
+            fade_distance_above=0.15 * float(np.ptp(s_fit)),
         )
         ax.set_aspect("auto")
         ax.set_box_aspect(1.0)
