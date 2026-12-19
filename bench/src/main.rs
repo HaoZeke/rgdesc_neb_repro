@@ -3981,12 +3981,387 @@ fn run_multisaddle_minmode_benchmarks(results_dir: &Path) -> Result<(), Box<dyn 
         );
     }
 
+    run_multisaddle_lj7_akmc(results_dir)?;
+    Ok(())
+}
+
+/// Seed of the single-seed LJ7 table quoted in the paper.
+const LJ7_SEED: u64 = 0x1234_5678_9abc_def0;
+
+fn run_multisaddle_lj7_akmc(results_dir: &Path) -> Result<(), Box<dyn Error>> {
+    lj7_multisaddle(
+        results_dir,
+        "multisaddle_lj7_akmc.csv",
+        &[LJ7_SEED],
+        &[
+            "cartesian_random",
+            "cartesian_deflated",
+            "riemannian_g_inv",
+            "riemannian_deflated",
+        ],
+        false,
+    )
+}
+
+/// The LJ7 ablation over 32 seeds (the paper's seed first) with a fifth policy,
+/// `cartesian_kabsch_deflated`, that deflates the Kabsch-aligned Cartesian
+/// displacement x_ts - x0 instead of a pulled-back SOAP direction.
+fn run_multisaddle_lj7_seeds(results_dir: &Path) -> Result<(), Box<dyn Error>> {
+    let mut seed_rng = SplitMix64(0x5eed_1a7e_0000_0001);
+    let mut seeds = vec![LJ7_SEED];
+    while seeds.len() < 32 {
+        seeds.push(seed_rng.next_u64());
+    }
+    lj7_multisaddle(
+        results_dir,
+        "multisaddle_lj7_seeds.csv",
+        &seeds,
+        &[
+            "cartesian_random",
+            "cartesian_deflated",
+            "cartesian_kabsch_deflated",
+            "riemannian_g_inv",
+            "riemannian_deflated",
+            "metric_dimer",
+            "metric_dimer_deflated",
+        ],
+        true,
+    )
+}
+
+/// a.b, or a^T G b when `in_metric`.
+fn metric_dot(in_metric: bool, g: &DescriptorPrecon, a: &Array1<f64>, b: &Array1<f64>) -> f64 {
+    if in_metric {
+        dot2(a.as_slice().unwrap(), g.apply(b.view()).as_slice().unwrap())
+    } else {
+        dot2(a.as_slice().unwrap(), b.as_slice().unwrap())
+    }
+}
+
+/// Orthonormal rigid translations and rotations of a free cluster at x, one
+/// per row (fewer when the cluster is linear).
+fn rigid_modes(x: ArrayView1<'_, f64>) -> Array2<f64> {
+    let n = x.len() / 3;
+    let mut c = [0.0; 3];
+    for i in 0..n {
+        for k in 0..3 {
+            c[k] += x[3 * i + k] / n as f64;
+        }
+    }
+    let mut raw: Vec<Array1<f64>> = Vec::with_capacity(6);
+    for k in 0..3 {
+        let mut t = Array1::<f64>::zeros(3 * n);
+        for i in 0..n {
+            t[3 * i + k] = 1.0;
+        }
+        raw.push(t);
+    }
+    for axis in 0..3 {
+        let mut r = Array1::<f64>::zeros(3 * n);
+        for i in 0..n {
+            let d = [x[3 * i] - c[0], x[3 * i + 1] - c[1], x[3 * i + 2] - c[2]];
+            // e_axis x d
+            let w = match axis {
+                0 => [0.0, -d[2], d[1]],
+                1 => [d[2], 0.0, -d[0]],
+                _ => [-d[1], d[0], 0.0],
+            };
+            r[3 * i] = w[0];
+            r[3 * i + 1] = w[1];
+            r[3 * i + 2] = w[2];
+        }
+        raw.push(r);
+    }
+    let mut basis: Vec<Array1<f64>> = Vec::with_capacity(6);
+    for mut v in raw {
+        for b in &basis {
+            let c = v.dot(b);
+            v = &v - &(b * c);
+        }
+        let nv = v.dot(&v).sqrt();
+        if nv > 1e-8 {
+            basis.push(v / nv);
+        }
+    }
+    let mut out = Array2::<f64>::zeros((basis.len(), 3 * n));
+    for (row, b) in basis.iter().enumerate() {
+        out.row_mut(row).assign(b);
+    }
+    out
+}
+
+/// Eigenvalues and eigenvectors (columns) of a small symmetric matrix by
+/// cyclic Jacobi.
+fn jacobi_eigh(a: &Array2<f64>) -> (Array1<f64>, Array2<f64>) {
+    let n = a.nrows();
+    let mut m = a.clone();
+    let mut v = Array2::<f64>::eye(n);
+    let scale: f64 = m.iter().map(|x| x * x).sum::<f64>().max(1e-300);
+    for _ in 0..100 {
+        let mut off = 0.0;
+        for i in 0..n {
+            for j in (i + 1)..n {
+                off += m[[i, j]] * m[[i, j]];
+            }
+        }
+        if off < 1e-30 * scale {
+            break;
+        }
+        for p in 0..n {
+            for q in (p + 1)..n {
+                if m[[p, q]].abs() < 1e-300 {
+                    continue;
+                }
+                let theta = (m[[q, q]] - m[[p, p]]) / (2.0 * m[[p, q]]);
+                let t = if theta == 0.0 {
+                    1.0
+                } else {
+                    theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt())
+                };
+                let c = 1.0 / (t * t + 1.0).sqrt();
+                let s = t * c;
+                for k in 0..n {
+                    let (mkp, mkq) = (m[[k, p]], m[[k, q]]);
+                    m[[k, p]] = c * mkp - s * mkq;
+                    m[[k, q]] = s * mkp + c * mkq;
+                }
+                for k in 0..n {
+                    let (mpk, mqk) = (m[[p, k]], m[[q, k]]);
+                    m[[p, k]] = c * mpk - s * mqk;
+                    m[[q, k]] = s * mpk + c * mqk;
+                }
+                for k in 0..n {
+                    let (vkp, vkq) = (v[[k, p]], v[[k, q]]);
+                    v[[k, p]] = c * vkp - s * vkq;
+                    v[[k, q]] = s * vkp + c * vkq;
+                }
+            }
+        }
+    }
+    (Array1::from_iter((0..n).map(|i| m[[i, i]])), v)
+}
+
+/// Lower Cholesky factor of a symmetric positive-definite matrix.
+fn cholesky_lower(a: &Array2<f64>) -> Option<Array2<f64>> {
+    let n = a.nrows();
+    let mut l = Array2::<f64>::zeros((n, n));
+    for j in 0..n {
+        let mut d = a[[j, j]];
+        for k in 0..j {
+            d -= l[[j, k]] * l[[j, k]];
+        }
+        if !(d > 0.0) || !d.is_finite() {
+            return None;
+        }
+        let djj = d.sqrt();
+        l[[j, j]] = djj;
+        for i in (j + 1)..n {
+            let mut v = a[[i, j]];
+            for k in 0..j {
+                v -= l[[i, k]] * l[[j, k]];
+            }
+            l[[i, j]] = v / djj;
+        }
+    }
+    Some(l)
+}
+
+/// Solve L z = b for lower-triangular L.
+fn solve_lower(l: &Array2<f64>, b: ArrayView1<'_, f64>) -> Array1<f64> {
+    let n = b.len();
+    let mut z = Array1::<f64>::zeros(n);
+    for i in 0..n {
+        let mut v = b[i];
+        for k in 0..i {
+            v -= l[[i, k]] * z[k];
+        }
+        z[i] = v / l[[i, i]];
+    }
+    z
+}
+
+/// Solve L^T z = b for lower-triangular L.
+fn solve_lower_t(l: &Array2<f64>, b: ArrayView1<'_, f64>) -> Array1<f64> {
+    let n = b.len();
+    let mut z = Array1::<f64>::zeros(n);
+    for i in (0..n).rev() {
+        let mut v = b[i];
+        for k in (i + 1)..n {
+            v -= l[[k, i]] * z[k];
+        }
+        z[i] = v / l[[i, i]];
+    }
+    z
+}
+
+/// A Cartesian surface seen in whitened coordinates y = L^T (x - x0), with
+/// G = L L^T a fixed metric. Euclidean lengths in y are G-lengths in x, the
+/// gradient is L^{-1} g and the Hessian L^{-1} H L^{-T}, whose inertia
+/// equals that of H (Sylvester), so a Euclidean min-mode search here is a
+/// G-metric search with the same saddles and Morse indices.
+struct WhitenedSurface<'a, S> {
+    inner: &'a S,
+    x0: Array1<f64>,
+    l: Array2<f64>,
+}
+
+impl<'a, S> WhitenedSurface<'a, S> {
+    fn new(inner: &'a S, x0: Array1<f64>, l: Array2<f64>) -> Self {
+        Self { inner, x0, l }
+    }
+
+    fn to_cartesian(&self, y: ArrayView1<'_, f64>) -> Array1<f64> {
+        &self.x0 + &solve_lower_t(&self.l, y)
+    }
+}
+
+impl<S: PointSurface> PointSurface for WhitenedSurface<'_, S> {
+    fn eval(&self, y: ArrayView1<'_, f64>) -> Result<(f64, Array1<f64>), SaddleError> {
+        let x = self.to_cartesian(y);
+        let (e, g) = self.inner.eval(x.view())?;
+        Ok((e, solve_lower(&self.l, g.view())))
+    }
+
+    fn hessian_vector(
+        &self,
+        y: ArrayView1<'_, f64>,
+        v: ArrayView1<'_, f64>,
+    ) -> Result<Option<Array1<f64>>, SaddleError> {
+        let x = self.to_cartesian(y);
+        let u = solve_lower_t(&self.l, v);
+        Ok(self
+            .inner
+            .hessian_vector(x.view(), u.view())?
+            .map(|hu| solve_lower(&self.l, hu.view())))
+    }
+
+    fn excluded_modes(&self, y: ArrayView1<'_, f64>) -> Result<Array2<f64>, SaddleError> {
+        let x = self.to_cartesian(y);
+        // Rigid translations and rotations at x, plus any the surface names.
+        // A Cartesian direction r is the direction L^T r in y.
+        let inner = self.inner.excluded_modes(x.view())?;
+        let rigid = rigid_modes(x.view());
+        let mut modes = Array2::<f64>::zeros((rigid.nrows() + inner.nrows(), x.len()));
+        modes.slice_mut(ndarray::s![..rigid.nrows(), ..]).assign(&rigid);
+        if inner.nrows() > 0 {
+            modes.slice_mut(ndarray::s![rigid.nrows().., ..]).assign(&inner);
+        }
+        Ok(modes.dot(&self.l))
+    }
+}
+
+/// Rotation-and-translation alignment of `x` onto `reference` (Horn's
+/// quaternion form of the Kabsch problem), returned in the reference frame.
+fn kabsch_align(x: ArrayView1<'_, f64>, reference: ArrayView1<'_, f64>) -> Array1<f64> {
+    let n = x.len() / 3;
+    let centroid = |v: ArrayView1<'_, f64>| {
+        let mut c = [0.0; 3];
+        for i in 0..n {
+            for k in 0..3 {
+                c[k] += v[3 * i + k] / n as f64;
+            }
+        }
+        c
+    };
+    let (cx, cr) = (centroid(x), centroid(reference));
+    // Cross-covariance S_ab = sum_i (x_i - cx)_a (r_i - cr)_b.
+    let mut sm = [[0.0_f64; 3]; 3];
+    for i in 0..n {
+        for a in 0..3 {
+            for b in 0..3 {
+                sm[a][b] += (x[3 * i + a] - cx[a]) * (reference[3 * i + b] - cr[b]);
+            }
+        }
+    }
+    let [[sxx, sxy, sxz], [syx, syy, syz], [szx, szy, szz]] = sm;
+    let mut q = [
+        [sxx + syy + szz, syz - szy, szx - sxz, sxy - syx],
+        [syz - szy, sxx - syy - szz, sxy + syx, szx + sxz],
+        [szx - sxz, sxy + syx, -sxx + syy - szz, syz + szy],
+        [sxy - syx, szx + sxz, syz + szy, -sxx - syy + szz],
+    ];
+    // Cyclic Jacobi for the symmetric 4x4; the eigenvector of the largest
+    // eigenvalue is the optimal unit quaternion.
+    let mut v = [[0.0_f64; 4]; 4];
+    for (i, row) in v.iter_mut().enumerate() {
+        row[i] = 1.0;
+    }
+    for _ in 0..64 {
+        let mut off = 0.0;
+        for i in 0..4 {
+            for j in (i + 1)..4 {
+                off += q[i][j] * q[i][j];
+            }
+        }
+        if off < 1e-30 {
+            break;
+        }
+        for p in 0..4 {
+            for r in (p + 1)..4 {
+                if q[p][r].abs() < 1e-300 {
+                    continue;
+                }
+                let theta = (q[r][r] - q[p][p]) / (2.0 * q[p][r]);
+                let t = theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt());
+                let t = if theta == 0.0 { 1.0 } else { t };
+                let c = 1.0 / (t * t + 1.0).sqrt();
+                let sn = t * c;
+                for k in 0..4 {
+                    let (qkp, qkr) = (q[k][p], q[k][r]);
+                    q[k][p] = c * qkp - sn * qkr;
+                    q[k][r] = sn * qkp + c * qkr;
+                }
+                for k in 0..4 {
+                    let (qpk, qrk) = (q[p][k], q[r][k]);
+                    q[p][k] = c * qpk - sn * qrk;
+                    q[r][k] = sn * qpk + c * qrk;
+                }
+                for row in v.iter_mut() {
+                    let (vkp, vkr) = (row[p], row[r]);
+                    row[p] = c * vkp - sn * vkr;
+                    row[r] = sn * vkp + c * vkr;
+                }
+            }
+        }
+    }
+    let imax = (0..4).max_by(|&a, &b| q[a][a].total_cmp(&q[b][b])).unwrap_or(0);
+    let (w, qx, qy, qz) = (v[0][imax], v[1][imax], v[2][imax], v[3][imax]);
+    let rot = [
+        [w * w + qx * qx - qy * qy - qz * qz, 2.0 * (qx * qy - w * qz), 2.0 * (qx * qz + w * qy)],
+        [2.0 * (qx * qy + w * qz), w * w - qx * qx + qy * qy - qz * qz, 2.0 * (qy * qz - w * qx)],
+        [2.0 * (qx * qz - w * qy), 2.0 * (qy * qz + w * qx), w * w - qx * qx - qy * qy + qz * qz],
+    ];
+    let mut out = Array1::<f64>::zeros(x.len());
+    for i in 0..n {
+        let d = [x[3 * i] - cx[0], x[3 * i + 1] - cx[1], x[3 * i + 2] - cx[2]];
+        for a in 0..3 {
+            out[3 * i + a] = cr[a] + rot[a][0] * d[0] + rot[a][1] * d[1] + rot[a][2] * d[2];
+        }
+    }
+    out
+}
+
+fn lj7_multisaddle(
+    results_dir: &Path,
+    file_name: &str,
+    seeds: &[u64],
+    policies: &[&str],
+    seed_column: bool,
+) -> Result<(), Box<dyn Error>> {
+    let csv_dir = results_dir.join("csv");
+    fs::create_dir_all(&csv_dir)?;
+
     // ------------------------------------------------------------------------
     // Part B: Multi-Saddle Single-Ended Basin Escape on LJ7 (D5h minimum)
-    //         for eOn / aKMC / AMSEL: Cartesian Random vs G_lambda^{-1} vs
-    //         AMSEL-Style SOAP Mechanism Deflation (36 launches x 3 policies)
+    //         2x2 factorial ablation for eOn / aKMC / AMSEL:
+    //         {Cartesian, Riemannian G_lambda^{-1}} x {undeflated, SOAP-deflated},
+    //         36 launches per policy; the seeded stage adds a Kabsch control
+    //         and the metric dimers.
     // ------------------------------------------------------------------------
-    let mut w_ms = File::create(csv_dir.join("multisaddle_lj7_akmc.csv"))?;
+    let mut w_ms = File::create(csv_dir.join(file_name))?;
+    if seed_column {
+        write!(w_ms, "seed,")?;
+    }
     writeln!(
         w_ms,
         "policy,launch_idx,converged,is_index1,n_neg,force_calls,cum_force_calls,barrier_dE,is_new_mechanism,cum_unique_mechanisms,wall_ms"
@@ -4056,6 +4431,9 @@ fn run_multisaddle_minmode_benchmarks(results_dir: &Path) -> Result<(), Box<dyn 
         broken_rotation: [false; 3],
     };
 
+    // G = L L^T at the minimum, for the policies whose dimer runs in G.
+    let l_chol = cholesky_lower(&precon_x0.to_dense()).ok_or("metric Cholesky failed")?;
+
     let n_launches = 36usize;
     let push_amp = 0.38_f64;
     let mm_cfg = MinModeConfig::default()
@@ -4069,11 +4447,68 @@ fn run_multisaddle_minmode_benchmarks(results_dir: &Path) -> Result<(), Box<dyn 
         .with_max_actions(40);
     let fixed_lj = vec![false; n_atoms];
 
-    for &policy in &["cartesian_random", "riemannian_g_inv", "riemannian_deflated"] {
-        let mut rng = SplitMix64(0x1234_5678_9abc_def0);
+    // The metric dimer measures steps in G. A y-step of length s moves the
+    // atoms by up to s / sqrt(lam_min) and a y-gradient bound b bounds the
+    // Cartesian gradient by b sqrt(lam_max), over the internal eigenvectors of
+    // G (rigid motion is excluded from the search). Scaling the step cap and
+    // finite-difference step by sqrt(lam_min) and the force tolerance by
+    // 1/sqrt(lam_max) keeps every Cartesian limit of mm_cfg.
+    let (g_evals, g_evecs) = jacobi_eigh(&precon_x0.to_dense());
+    let rigid_x0 = rigid_modes(x0_d5h.view());
+    let internal: Vec<f64> = (0..n_dof)
+        .filter(|&k| {
+            let v = g_evecs.column(k);
+            let overlap: f64 = rigid_x0.rows().into_iter().map(|r| r.dot(&v).powi(2)).sum();
+            overlap < 0.5
+        })
+        .map(|k| g_evals[k])
+        .collect();
+    let lam_min = internal.iter().copied().fold(f64::INFINITY, f64::min);
+    let lam_max = internal.iter().copied().fold(0.0, f64::max);
+    eprintln!(
+        "  [multisaddle] G at x0: {} internal eigenvalues in [{lam_min:.4e}, {lam_max:.4e}], all {:?}",
+        internal.len(),
+        g_evals.iter().map(|v| format!("{v:.3e}")).collect::<Vec<_>>()
+    );
+    // The step cap is a length in y. RGDESC_MDIMER_STEP picks the G
+    // eigenvalue whose square root converts the Cartesian cap into y: min
+    // keeps every Cartesian step within the cap, max lets the softest
+    // direction move furthest, geo sits between. RGDESC_MDIMER_ITERS sets
+    // the iteration budget. On the 32-seed LJ7 table min with 400 iterations
+    // is the only setting that finds saddles (geo and max find at most one
+    // per seed, and every setting with 140 iterations, the Euclidean dimer's
+    // budget, finds none), so it is the default.
+    let step_lam = match std::env::var("RGDESC_MDIMER_STEP").as_deref() {
+        Ok("max") => lam_max,
+        Ok("geo") => (lam_min * lam_max).sqrt(),
+        _ => lam_min,
+    };
+    let mdimer_iters: usize = std::env::var("RGDESC_MDIMER_ITERS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(400);
+    let mm_cfg_metric = MinModeConfig::default()
+        .with_kind(MinModeKind::Lanczos)
+        .with_force_tol(1e-3 / lam_max.sqrt())
+        .with_max_move(0.12 * step_lam.sqrt())
+        .with_dr(1e-3 * lam_min.sqrt())
+        .with_krylov_dim(14);
+
+    for &seed in seeds {
+    for &policy in policies {
+        let mut rng = SplitMix64(seed);
         let mut cum_calls = 0usize;
         // Catalog of discovered mechanisms: (barrier_dE, soap_vector, pulled_back_escape_dir)
         let mut catalog: Vec<(f64, Array1<f64>, Array1<f64>)> = Vec::new();
+        let whitened = matches!(policy, "metric_dimer" | "metric_dimer_deflated");
+        let use_metric = whitened || matches!(policy, "riemannian_g_inv" | "riemannian_deflated");
+        let use_deflation = matches!(
+            policy,
+            "cartesian_deflated"
+                | "cartesian_kabsch_deflated"
+                | "riemannian_deflated"
+                | "metric_dimer_deflated"
+        );
 
         for launch in 1..=n_launches {
             // Draw deterministic Gaussian-like vector in R^{21} via Box-Muller
@@ -4089,26 +4524,36 @@ fn run_multisaddle_minmode_benchmarks(results_dir: &Path) -> Result<(), Box<dyn 
             }
             rigid_ws.project(&mut zvec, &rigid_req);
 
-            let mut dir = match policy {
-                "cartesian_random" => Array1::from_vec(zvec),
-                "riemannian_g_inv" | "riemannian_deflated" => {
-                    let rhs = Array1::from_vec(zvec);
-                    let mut sol = precon_x0
+            let mut dir = {
+                let rhs = Array1::from_vec(zvec);
+                let mut sol = if use_metric {
+                    precon_x0
                         .solve(rhs.view())
-                        .ok_or("precon_x0 pcg solve failed")?;
-                    if policy == "riemannian_deflated" {
-                        // Project out already-discovered SOAP mechanism directions (Gram-Schmidt)
-                        for (_, _, prev_d) in &catalog {
-                            let c = dot2(sol.as_slice().unwrap(), prev_d.as_slice().unwrap());
-                            sol = &sol - &(prev_d * c);
-                        }
+                        .ok_or("precon_x0 pcg solve failed")?
+                } else {
+                    rhs
+                };
+                if use_deflation {
+                    // Project out already-discovered mechanism directions
+                    // (Gram-Schmidt), in G for the metric policies so the
+                    // deflation uses the same inner product as the launch.
+                    let undeflated = sol.clone();
+                    for (_, _, prev_d) in &catalog {
+                        let c = metric_dot(use_metric, &precon_x0, &sol, prev_d);
+                        sol = &sol - &(prev_d * c);
                     }
-                    if let Some(sl) = sol.as_slice_mut() {
-                        rigid_ws.project(sl, &rigid_req);
+                    // Once the stored directions span the internal space the
+                    // remainder is roundoff; launch undeflated instead.
+                    let left = metric_dot(use_metric, &precon_x0, &sol, &sol).sqrt();
+                    let full = metric_dot(use_metric, &precon_x0, &undeflated, &undeflated).sqrt();
+                    if left < 1e-6 * full.max(1e-300) {
+                        sol = undeflated;
                     }
-                    sol
                 }
-                _ => unreachable!(),
+                if let Some(sl) = sol.as_slice_mut() {
+                    rigid_ws.project(sl, &rigid_req);
+                }
+                sol
             };
             let dn = dot2(dir.as_slice().unwrap(), dir.as_slice().unwrap()).sqrt().max(1e-12);
             dir /= dn;
@@ -4118,14 +4563,33 @@ fn run_multisaddle_minmode_benchmarks(results_dir: &Path) -> Result<(), Box<dyn 
 
             let counter = CountingSurface::new(LjClusterSurface);
             let t0 = Instant::now();
-            let mut sess = MinModeSession::new(mm_cfg.clone(), x_init, mode_init)?;
-            let rep = sess.run(&counter, 140)?;
+            // The metric dimers run the same min-mode search in coordinates
+            // y = L^T (x - x0) with G = L L^T, so the dimer measures lengths,
+            // curvature and the lowest mode in G; the launch is the same
+            // Cartesian push as the matching Riemannian policy.
+            let (rep, x_fin) = if whitened {
+                let ws = WhitenedSurface::new(&counter, x0_d5h.clone(), l_chol.clone());
+                let y_init = l_chol.t().dot(&(&dir * push_amp));
+                let mut y_mode = l_chol.t().dot(&dir);
+                let yn = dot2(y_mode.as_slice().unwrap(), y_mode.as_slice().unwrap())
+                    .sqrt()
+                    .max(1e-12);
+                y_mode /= yn;
+                let mut sess = MinModeSession::new(mm_cfg_metric.clone(), y_init, y_mode)?;
+                let rep = sess.run(&ws, mdimer_iters)?;
+                let x_fin = ws.to_cartesian(sess.position());
+                (rep, x_fin)
+            } else {
+                let mut sess = MinModeSession::new(mm_cfg.clone(), x_init, mode_init)?;
+                let rep = sess.run(&counter, 140)?;
+                let x_fin = sess.position().to_owned();
+                (rep, x_fin)
+            };
             let wall_ms = t0.elapsed().as_secs_f64() * 1e3;
             let calls = counter.calls();
             cum_calls += calls;
 
             let conv = rep.status == MinModeStatus::Converged;
-            let x_fin = sess.position().to_owned();
             let (e_fin, _) = pt_lj.eval(x_fin.view())?;
             let barrier = e_fin - e0_d5h;
 
@@ -4149,22 +4613,33 @@ fn run_multisaddle_minmode_benchmarks(results_dir: &Path) -> Result<(), Box<dyn 
                 });
                 if !duplicate {
                     is_new = true;
-                    // Pull back per-atom SOAP escape vector dp = p_ts - p0 into tangent space at x0
+                    // Pull back per-atom SOAP escape vector dp = p_ts - p0 into tangent space at x0:
+                    // Euclidean J_0^T dp for cartesian_deflated, G_lambda^{-1} J_0^T dp for riemannian_deflated.
+                    // cartesian_kabsch_deflated: the Kabsch-aligned displacement x_ts - x0.
+                    let mut esc = if policy == "cartesian_kabsch_deflated" {
+                        &kabsch_align(x_fin.view(), x0_d5h.view()) - &x0_d5h
+                    } else {
                     let (p_ts_pa, _) = eval_soap_peratom(x_fin.as_slice().unwrap())?;
                     let dp = &p_ts_pa - &p0;
                     let jt_dp = j0.t().dot(&dp);
-                    let mut esc = precon_x0
-                        .solve(jt_dp.view())
-                        .ok_or("precon_x0 pcg solve failed")?;
+                    if use_metric {
+                        precon_x0
+                            .solve(jt_dp.view())
+                            .ok_or("precon_x0 pcg solve failed")?
+                    } else {
+                        jt_dp
+                    }
+                    };
                     if let Some(sl) = esc.as_slice_mut() {
                         rigid_ws.project(sl, &rigid_req);
                     }
-                    // Orthonormalize against existing catalog escape directions
+                    // Orthonormalize against existing catalog escape directions,
+                    // in G for the metric policies.
                     for (_, _, prev_d) in &catalog {
-                        let c = dot2(esc.as_slice().unwrap(), prev_d.as_slice().unwrap());
+                        let c = metric_dot(use_metric, &precon_x0, &esc, prev_d);
                         esc = &esc - &(prev_d * c);
                     }
-                    let en = dot2(esc.as_slice().unwrap(), esc.as_slice().unwrap()).sqrt();
+                    let en = metric_dot(use_metric, &precon_x0, &esc, &esc).sqrt();
                     if en > 1e-8 {
                         esc /= en;
                         catalog.push((barrier, p_ts_glob, esc));
@@ -4174,6 +4649,9 @@ fn run_multisaddle_minmode_benchmarks(results_dir: &Path) -> Result<(), Box<dyn 
                 }
             }
 
+            if seed_column {
+                write!(w_ms, "{seed:#018x},")?;
+            }
             writeln!(
                 w_ms,
                 "{policy},{launch},{conv},{is_idx1},{n_neg},{calls},{cum_calls},{barrier:.6},{is_new},{},{wall_ms:.2}",
@@ -4181,9 +4659,10 @@ fn run_multisaddle_minmode_benchmarks(results_dir: &Path) -> Result<(), Box<dyn 
             )?;
         }
         eprintln!(
-            "  [multisaddle {policy}] unique_index1={} total_calls={cum_calls}",
+            "  [multisaddle {policy} seed {seed:#018x}] unique_index1={} total_calls={cum_calls}",
             catalog.len()
         );
+    }
     }
 
     Ok(())
@@ -4594,6 +5073,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     if stage == "multisaddle" || stage == "modular_all" || stage == "all" {
         eprintln!("[multisaddle] Running Sylvester Morse-index verification & LJ7 multi-saddle aKMC/AMSEL discovery...");
         run_multisaddle_minmode_benchmarks(&results_dir)?;
+    }
+    if stage == "multisaddle_lj7_seeds" {
+        eprintln!("[multisaddle_lj7_seeds] LJ7 multi-saddle ablation over 32 seeds with a Kabsch displacement deflation control...");
+        run_multisaddle_lj7_seeds(&results_dir)?;
+    }
+    if stage == "multisaddle_lj7" {
+        eprintln!("[multisaddle_lj7] Running LJ7 2x2 factorial multi-saddle aKMC/AMSEL discovery...");
+        run_multisaddle_lj7_akmc(&results_dir)?;
     }
     if stage == "sota_audit" || stage == "all" {
         eprintln!("[sota_audit] Running 0..180 deg rotation-invariance sweep & Claisen IRC connectivity verification...");

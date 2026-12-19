@@ -63,14 +63,12 @@ from chemparseplot.plot.journal import (
 from chemparseplot.plot.neb import (
     compute_projection_basis,
     landscape_colorbar,
-    mark_saddle_point,
-    plot_landscape_path_overlay,
     plot_landscape_surface,
     plot_neb_profile,
     plot_structure_strip,
     project_to_sd,
 )
-from chemparseplot.plot.palette import RUHI_CYCLE
+from chemparseplot.plot.palette import RUHI_COLORS, RUHI_CYCLE
 from chemparseplot.plot.reaction import align_reaction, changed_bonds, plot_bonding_atlas
 from chemparseplot.plot.surrogate import rmsd_gradients
 
@@ -542,38 +540,40 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
     systems = [
         (
             "uma_17_claisen",
-            r"Claisen (14 at., UMA): Grad-Matérn $(s, d)$",
+            "Claisen [3,3], UMA-S-1.1",
             [
                 ("soap", "uma_17_claisen_soap_lbfgs_idpp.con", TEAL, "Riem. SOAP (1.342 eV)"),
                 ("cart", "uma_17_claisen_cartesian_cineb_idpp.con", CORAL, "Cart. CI-NEB (spur. 2.264 eV)"),
                 ("ace", "uma_17_claisen_ace_lbfgs_idpp.con", INDIGO, "Riem. ACE"),
-                ("soap_oci", "uma_17_claisen_riemannian_soap_ocineb_idpp.con", COPPER, "Riem. SOAP + OCI-NEB"),
             ],
             [
                 "uma_17_claisen_morse_pair_lbfgs_idpp.con",
+                "uma_17_claisen_riemannian_soap_ocineb_idpp.con",
                 "uma_17_claisen_cartesian_ocineb_idpp.con",
             ],
             "15x,20y,0z",
         ),
         (
             "uma_09_parentdielsalder",
-            r"Diels–Alder (16 at., UMA): Grad-Matérn $(s, d)$",
+            "Diels–Alder [4+2], UMA-S-1.1",
             [
                 ("soap", "uma_09_parentdielsalder_soap_lbfgs_idpp.con", TEAL, "Riem. SOAP (0.871 eV)"),
-                ("cart", "uma_09_parentdielsalder_cartesian_cineb_idpp.con", SLATE, "Cartesian CI-NEB"),
-                ("soap_oci", "uma_09_parentdielsalder_riemannian_soap_ocineb_idpp.con", COPPER, "Riem. SOAP + OCI-NEB (204)"),
-                ("cart_oci", "uma_09_parentdielsalder_cartesian_ocineb_idpp.con", "#6A4C93", "Cart. OCI-NEB (160)"),
+                ("cart", "uma_09_parentdielsalder_cartesian_cineb_idpp.con", CORAL, "Cart. CI-NEB"),
             ],
             [
                 "uma_09_parentdielsalder_ace_lbfgs_idpp.con",
                 "uma_09_parentdielsalder_morse_pair_lbfgs_idpp.con",
+                "uma_09_parentdielsalder_riemannian_soap_ocineb_idpp.con",
+                "uma_09_parentdielsalder_cartesian_ocineb_idpp.con",
             ],
             "25x,-15y,0z",
         ),
     ]
 
-    fig = plt.figure(figsize=(NAT_COMP_SCI.width("double"), cm(11.6)), layout="constrained")
-    gs = GridSpec(2, 2, figure=fig, height_ratios=[2.15, 0.92], hspace=0.14, wspace=0.18)
+    # chemparseplot's documented layout: a square landscape over a short strip.
+    fig = plt.figure(figsize=(NAT_COMP_SCI.width("double"), cm(10.6)), layout="constrained")
+    fig.get_layout_engine().set(h_pad=0.03, w_pad=0.03, hspace=0.02, wspace=0.08)
+    gs = GridSpec(2, 2, figure=fig, height_ratios=[3.2, 1.0])
     top_axes = []
 
     for col_i, (sys_key, title, band_specs, extra_cons, rot_str) in enumerate(systems):
@@ -627,8 +627,8 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
         gr_arr, gp_arr = rmsd_gradients(pos_arr, grad_arr, r_pos, p_pos)
         basis = compute_projection_basis(rr_arr, rp_arr)
 
-        # Authentic documented MethodsX 2026 Gradient-Informed Matern GP landscape surface!
-        surf = plot_landscape_surface(
+        s_fit, _ = project_to_sd(rr_arr, rp_arr, basis)
+        plot_landscape_surface(
             ax,
             rr_arr,
             rp_arr,
@@ -642,34 +642,20 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
             basis=basis,
             auto_thin=True,
             max_surface_points=48,
-            show_variance_contours=True,
-            fade_variance_above=0.65,
+            show_variance_contours=False,
+            # Fade cells farther from every observation than 15% of the
+            # progress span: the surface there is the prior, not data.
+            fade_distance_above=0.15 * float(np.ptp(s_fit)),
         )
-        # Override equal/box aspect so wide double-column valley panels fill cleanly
-        ax.set_box_aspect(None)
         ax.set_aspect("auto")
-        for txt in list(ax.texts):
-            txt.set_fontsize(5.0)
-            txt.set_alpha(0.75)
+        ax.set_box_aspect(1.0)
 
         # Tighten y-limits around observed valley so contours and paths dominate
         s_obs, d_obs = project_to_sd(rr_arr, rp_arr, basis)
         s_span = max(0.3, float(s_obs.max() - s_obs.min()))
         d_span = max(0.25, float(d_obs.max() - d_obs.min()))
         ax.set_xlim(float(s_obs.min()) - 0.08 * s_span, float(s_obs.max()) + 0.08 * s_span)
-        ax.set_ylim(float(d_obs.min()) - 0.35 * d_span, float(d_obs.max()) + 0.72 * d_span)
-
-        # Also plot faint climbing-image optimization traces from live stage-ocineb CSV
-        trace_csv = csv_dir / f"{sys_key}_landscape_trace.csv"
-        tdf = pd.read_csv(trace_csv) if trace_csv.exists() else None
-        if tdf is not None and not tdf.empty:
-            for mname, mcol in (("cartesian_cineb", CORAL), ("riemannian_soap_cineb", TEAL)):
-                sub = tdf[(tdf["method"] == mname) & (tdf["is_ci"] == 1)]
-                if not sub.empty:
-                    ts_s, ts_d = project_to_sd(
-                        sub["rmsd_r"].to_numpy(), sub["rmsd_p"].to_numpy(), basis
-                    )
-                    ax.plot(ts_s, ts_d, color=mcol, alpha=0.55, linewidth=0.9, linestyle=":", zorder=4)
+        ax.set_ylim(float(d_obs.min()) - 0.25 * d_span, float(d_obs.max()) + 0.25 * d_span)
 
         # Overlay final converged bands in the shared (s, d) reaction-valley frame
         soap_pk_idx = 0
@@ -698,7 +684,16 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
             pk = int(np.argmax(be))
             if tag == "soap":
                 soap_pk_idx = pk
-                mark_saddle_point(ax, s_b[pk], d_b[pk], label=None)
+                ax.scatter(
+                    [s_b[pk]],
+                    [d_b[pk]],
+                    marker="*",
+                    s=95,
+                    c=RUHI_COLORS["sunshine"],
+                    edgecolors="black",
+                    linewidths=0.7,
+                    zorder=9,
+                )
             elif tag == "cart":
                 cart_pk_idx = pk
                 if sys_key == "uma_17_claisen":
@@ -713,22 +708,21 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
                         zorder=8,
                     )
 
-        landscape_colorbar(ax, r"$\Delta E$ (eV)")
-        ax.set_title(title, fontsize=7.0, pad=6, loc="right")
+        cb = landscape_colorbar(ax, r"$\Delta E$ (eV)")
+        cb.ax.tick_params(labelsize=6.0)
+        cb.set_label(r"$\Delta E$ (eV)", fontsize=6.6)
+        ax.set_title(title, fontsize=7.0, pad=4, loc="center")
         ax.set_xlabel(r"Reaction progress $s$ ($\mathrm{\AA}$ RMSD)", fontsize=6.6)
         ax.set_ylabel(r"Valley deviation $d$ ($\mathrm{\AA}$ RMSD)", fontsize=6.6)
         ax.tick_params(labelsize=6.0)
         leg = ax.legend(
             frameon=True,
-            facecolor="white",
-            framealpha=0.92,
-            edgecolor="#D5DCE0",
-            linewidth=0.45,
-            fontsize=5.2,
-            loc="upper left",
-            ncol=2,
-            columnspacing=0.8,
-            handlelength=1.4,
+            framealpha=0.85,
+            edgecolor="none",
+            fontsize=5.6,
+            loc="lower left",
+            handlelength=2.0,
+            borderaxespad=0.4,
         )
         leg.set_zorder(20)
 
@@ -743,10 +737,10 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
                 soap_frs[-1]["atoms"],
             ]
             strip_labels = [
-                "R\n0.00 eV",
-                f"SOAP TS\n+{soap_frs[soap_pk_idx]['energy'] - e0:.2f} eV",
-                f"Cart. spur.\n+{cart_frs[cart_pk_idx]['energy'] - cart_frs[0]['energy']:.2f} eV",
-                f"P\n{soap_frs[-1]['energy'] - e0:+.2f} eV",
+                "R\n0.00",
+                f"TS\n+{soap_frs[soap_pk_idx]['energy'] - e0:.2f}",
+                f"Cart.\n+{cart_frs[cart_pk_idx]['energy'] - cart_frs[0]['energy']:.2f}",
+                f"P\n{soap_frs[-1]['energy'] - e0:+.2f}",
             ]
         else:
             pre_idx = max(1, soap_pk_idx - 1)
@@ -757,10 +751,10 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
                 soap_frs[-1]["atoms"],
             ]
             strip_labels = [
-                "R\n0.00 eV",
-                f"Pre-TS\n+{soap_frs[pre_idx]['energy'] - e0:.2f} eV",
-                f"TS\n+{soap_frs[soap_pk_idx]['energy'] - e0:.2f} eV",
-                f"P\n{soap_frs[-1]['energy'] - e0:+.2f} eV",
+                "R\n0.00",
+                f"Pre-TS\n+{soap_frs[pre_idx]['energy'] - e0:.2f}",
+                f"TS\n+{soap_frs[soap_pk_idx]['energy'] - e0:.2f}",
+                f"P\n{soap_frs[-1]['energy'] - e0:+.2f}",
             ]
         plot_structure_strip(
             ax_strip,
@@ -768,9 +762,11 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
             labels=strip_labels,
             xyzrender_config="paton",
             rotation=rot_str,
-            zoom=0.34,
+            zoom=0.6,
             show_dividers=True,
-            label_fontsize=5.4,
+            divider_color="#B8C2C8",
+            divider_style=":",
+            label_fontsize=6.0,
         )
         ax_strip.set_box_aspect(None)
         ax_strip.set_aspect("auto")
@@ -1231,6 +1227,7 @@ def plot_multisaddle_akmc(
     if ms_df is not None and not ms_df.empty:
         pol_meta = [
             ("riemannian_deflated", r"Riem. $G_\lambda^{-1}$ + SOAP deflation (AMSEL)", TEAL, "-", 2.1),
+            ("cartesian_deflated", "Cartesian + SOAP deflation (control)", INDIGO, ":", 1.85),
             ("riemannian_g_inv", r"Riem. $G_\lambda^{-1}$ shaped pushes", COPPER, "-.", 1.85),
             ("cartesian_random", "Cartesian isotropic pushes (eOn baseline)", SLATE, "--", 1.7),
         ]
@@ -1368,6 +1365,7 @@ def append_ocineb_gpridge_macros(
     if ms_df is not None and not ms_df.empty:
         for pkey, prefix in [
             ("cartesian_random", "MsCart"),
+            ("cartesian_deflated", "MsCartDefl"),
             ("riemannian_g_inv", "MsRiem"),
             ("riemannian_deflated", "MsDefl"),
         ]:
@@ -1439,11 +1437,13 @@ def append_ocineb_gpridge_macros(
             ("uma_17_claisen", "cart_matern52", "SpecClaisenCart"),
             ("uma_17_claisen", "se_pullback_raw", "SpecClaisenSe"),
             ("uma_17_claisen", "matern52_pullback_raw", "SpecClaisenRawMFive"),
+            ("uma_17_claisen", "matern72_pullback_raw", "SpecClaisenRawMSeven"),
             ("uma_17_claisen", "matern52_spectral", "SpecClaisenMFive"),
             ("uma_17_claisen", "matern72_spectral", "SpecClaisenMSeven"),
             ("uma_09_parentdielsalder", "cart_matern52", "SpecDaCart"),
             ("uma_09_parentdielsalder", "se_pullback_raw", "SpecDaSe"),
             ("uma_09_parentdielsalder", "matern52_pullback_raw", "SpecDaRawMFive"),
+            ("uma_09_parentdielsalder", "matern72_pullback_raw", "SpecDaRawMSeven"),
             ("uma_09_parentdielsalder", "matern52_spectral", "SpecDaMFive"),
             ("uma_09_parentdielsalder", "matern72_spectral", "SpecDaMSeven"),
         ]

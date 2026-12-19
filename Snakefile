@@ -63,6 +63,8 @@ STAGES = {
     "tangent_ablation": ["csv/descriptor_tangent_ablation.csv"],
     "multisaddle": ["csv/sylvester_minmode_verify.csv", "csv/multisaddle_lj7_akmc.csv"],
     "sota_audit": ["csv/rotation_invariance_sweep.csv", "csv/claisen_irc_verify.csv"],
+    # The LJ7 ablation over 32 seeds with the Kabsch displacement control.
+    "multisaddle_lj7_seeds": ["csv/multisaddle_lj7_seeds.csv"],
 }
 GPR_TABLES = [
     "results/csv/gpridge_descriptors_all_uma.csv",
@@ -74,6 +76,7 @@ SPECTRAL_TABLES = [
     "results/csv/spectral_kernel_rff.csv",
 ]
 FIGURES = [
+    "fig_operations",
     "fig_descriptor_scaling",
     "fig_pullback_conditioning",
     "fig_gpridge_sparse_soap",
@@ -88,7 +91,15 @@ FIGURES = [
     "fig_multisaddle_akmc",
     "fig_spectral_kernel",
 ]
+THEORY_TABLES = [
+    "results/csv/metric_theory_critical_points.csv",
+    "results/csv/metric_theory_basins.csv",
+]
 STAGE_OUTPUTS = [f"results/{o}" for outs in STAGES.values() for o in outs]
+
+# GNU time records each stage's peak memory and wall time in its log. Hosts
+# without it (Arch ships no /usr/bin/time by default) run the stage bare.
+TIMEV = "/usr/bin/time -v" if os.access("/usr/bin/time", os.X_OK) else ""
 
 
 def stage_env(stage, threads):
@@ -133,9 +144,11 @@ rule all:
         GPR_TABLES,
         SPECTRAL_TABLES,
         "results/csv/rgsafemath_conditioning.csv",
+        "results/csv/spectral_kernel_cutoff.csv",
         "results/checks/bench_sources.sha256",
         "results/checks/phase1_summary.json",
         expand("results/figures/{f}.pdf", f=FIGURES),
+        "results/figures/fig_metric_theory.pdf",
         "results/macros.tex",
         expand("results/figures/{f}.pdf", f=STATS_FIGURES),
         "results/stats_macros.tex",
@@ -254,8 +267,8 @@ for _stage, _outs in STAGES.items():
             """
             {params.env}
             export TMPDIR="{WORK}/tmp_{params.stage}"; mkdir -p "$TMPDIR"
-            /usr/bin/time -v {input.bin} --stage {params.stage} --out results > {log} 2>&1
-            grep -E 'Maximum resident|Elapsed' {log}
+            {TIMEV} {input.bin} --stage {params.stage} --out results > {log} 2>&1
+            grep -E 'Maximum resident|Elapsed' {log} || true
             """
 
 
@@ -319,7 +332,7 @@ rule gpridge_shard:
         RG=$(ls -1 "$PWD"/{UP}/gpridge/build/librgsaddle.so "$PWD"/{UP}/gpridge/build/subprojects/rgsaddle*/librgsaddle.so 2>/dev/null | head -n 1 || true)
         [ -n "$RG" ] || {{ echo "no librgsaddle.so under {UP}/gpridge/build" >&2; exit 1; }}
         RX=$(python -c "import sys; sys.path.insert(0, 'scripts'); from bench_gpridge_descriptors import DEFAULT_REACTIONS as R; h = int('{wildcards.half}'); print(' '.join(R[12 * h:12 * (h + 1)]))")
-        /usr/bin/time -v python -u scripts/bench_gpridge_descriptors.py --gprn "$PWD/{input.gprn}" --rgsaddle-so "$RG" \
+        {TIMEV} python -u scripts/bench_gpridge_descriptors.py --gprn "$PWD/{input.gprn}" --rgsaddle-so "$RG" \
           --uma-so "$RGPOT_UMA_SO" --uma-dir "$UMA_BAKER_DIR" --baker-dir "$BAKER_ROOT" --nimages 7 --threads {threads} --timeout 240 \
           --reactions $RX --arms {wildcards.arm} \
           --out-csv {output} --paths-out results/paths --workdir {WORK}/gpr_b24_{wildcards.arm}_{wildcards.half} > {log} 2>&1
@@ -357,12 +370,30 @@ rule spectral:
         """
 
 
+# Pullback and spectral Matern kernels on a pair-cutoff chart that loses
+# horizontal rank, where the Cartesian residual has signal to carry.
+rule spectral_cutoff:
+    input:
+        "scripts/bench_spectral_kernel.py",
+    output:
+        "results/csv/spectral_kernel_cutoff.csv",
+    benchmark:
+        "results/benchmarks/spectral_cutoff.tsv",
+    threads: 4
+    shell:
+        """
+        export OMP_NUM_THREADS={threads}
+        cd scripts && python bench_spectral_kernel.py --results ../results --cutoff-study
+        """
+
+
 rule dd64:
     input:
         TOOLCHAIN,
         manifest=f"{WORK}/dd64/manifest.tsv",
         rgsafemath=f"{UP}/rgsafemath/.pinned",
-        gpridge=f"{UP}/gpridge/build/gprn",
+        # Only GPRidge's pinned Eigen subproject is compiled against, not gprn.
+        gpridge=f"{UP}/gpridge/.pinned",
         src="bench/dd64/rgsafemath_dd64_cond.cpp",
     output:
         "results/csv/rgsafemath_conditioning.csv",
@@ -373,6 +404,7 @@ rule dd64:
     shell:
         """
         {params.toolchain}
+        (cd {UP}/gpridge && meson subprojects download eigen >/dev/null)
         EIGEN=$(ls -d {UP}/gpridge/subprojects/eigen-3.4.0)
         ${{CXX:-g++}} -O3 -std=c++20 -ffp-contract=off -I{UP}/rgsafemath/include -I"$EIGEN" {input.src} -o {WORK}/dd64/rgsafemath_dd64_cond
         (cd {WORK}/dd64 && ./rgsafemath_dd64_cond manifest.tsv ../../{output})
@@ -397,6 +429,8 @@ rule figures:
         "results/csv/rgsafemath_conditioning.csv",
         "results/csv/gpridge_baker_ref.csv",
         "results/checks/phase1_summary.json",
+        THEORY_TABLES,
+        "results/csv/spectral_kernel_cutoff.csv",
     output:
         # bench_spectral_kernel.py draws fig_spectral_kernel in rule spectral;
         # listing it here too made Snakemake delete it before this rule ran.
@@ -415,8 +449,20 @@ rule figures:
         rm -rf results/corpus/readcon.db
         python scripts/generate_figures.py --results results --xtb "$xtb" --no-stats
         python scripts/generate_advanced_figures.py --results results
+        python scripts/fig_operations.py --results results
         python scripts/derived_macros.py --results results
         """
+
+
+# Proposition 1 on the Mueller--Brown surface: stationary points, Morse
+# indices and basins under the Euclidean and the pullback metric.
+rule theory_figure:
+    output:
+        THEORY_TABLES,
+        "results/figures/fig_metric_theory.pdf",
+    threads: 4
+    shell:
+        "python scripts/fig_metric_theory.py --results results"
 
 
 
@@ -434,8 +480,14 @@ rule stats:
         "results/stats/loo.csv",
         "results/stats_macros.tex",
     threads: 24
+    params:
+        # R with brms/rstan: from the site (config stats_env) or from PATH.
+        env=lambda wc: config.get("stats_env", ":"),
     shell:
-        "Rscript scripts/stats/run_all.R . $(( {threads} / 4 > 0 ? {threads} / 4 : 1 ))"
+        """
+        {params.env}
+        Rscript scripts/stats/run_all.R . $(( {threads} / 4 > 0 ? {threads} / 4 : 1 ))
+        """
 
 
 rule fetch:

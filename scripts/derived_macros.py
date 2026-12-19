@@ -94,6 +94,21 @@ def mlip_macros(csv_dir: Path) -> list[str]:
     uma_cert = [r for r in cert if r["system"].startswith("uma_")]
     out.append(macro("MlipUmaRiemCertified", str(len(uma_cert))))
     out.append(macro("MlipUmaRiemAll", str(len(uma_riem))))
+    # Count Cartesian runs converging to the concerted/reference saddle (within 0.05 eV of Riemannian median).
+    cart_rows = [r for r in data if r["method"] == "cartesian_cineb"]
+    riem_by_sys: dict[str, list[float]] = {}
+    for r in cert:
+        riem_by_sys.setdefault(r["system"], []).append(float(r["barrier"]))
+    cart_concerted = 0
+    for r in cart_rows:
+        if not (truthy(r["converged"]) and r["saddle_index"] == "1"):
+            continue
+        refs = sorted(riem_by_sys.get(r["system"], []))
+        if refs:
+            ref_b = refs[len(refs) // 2]
+            if abs(float(r["barrier"]) - ref_b) <= 0.05:
+                cart_concerted += 1
+    out.append(macro("MlipCartConcertedConv", str(cart_concerted)))
     # Curvature range of the certified concerted Claisen TS across the three charts.
     for key, system in [
         ("UmaClaisen", "uma_17_claisen"),
@@ -337,35 +352,106 @@ def rotation_si_table_macros(csv_dir: Path) -> list[str]:
 
 NEB_SI_MODEL_ROWS = [
     # (label, method text, descriptor text, csv, keys (system, method, optimizer, init, descriptor))
-    ("HCN model", "Cart. (L-BFGS / arc)", "---", "neb_comparison",
-     [("hcn", "cartesian_cineb", "lbfgs", "arc", "none")]),
-    ("HCN model", "Riem. (L-BFGS / arc)", "SOAP", "neb_comparison",
-     [("hcn", "descriptor_cineb", "lbfgs", "arc", "soap")]),
-    ("HCN model", "Riem. (L-BFGS / arc)", "Morse", "neb_comparison",
-     [("hcn", "descriptor_cineb", "lbfgs", "arc", "morse_pair")]),
-    ("HCN model", "Riem. (L-BFGS / arc)", "ACE", "neb_comparison",
-     [("hcn", "descriptor_cineb", "lbfgs", "arc", "ace")]),
-    (r"$\mathrm{LJ}_7$ ($0^\circ$)", "Cart. (L-BFGS / IDPP)", "---", "neb_comparison",
-     [("lj7_clean", "cartesian_cineb", "lbfgs", "idpp", "none")]),
-    (r"$\mathrm{LJ}_7$ ($0^\circ$)", "Riem. (L-BFGS / geo)", "SOAP", "neb_comparison",
-     [("lj7_clean", "descriptor_cineb", "lbfgs", "morse_geo", "soap")]),
-    (r"$\mathrm{LJ}_7$ ($45^\circ$)", "Cart. / Kabsch (L-BFGS)", "---", "neb_comparison",
-     [("lj7_rot45", "cartesian_cineb", "lbfgs", "linear", "none"),
-      ("lj7_rot45", "cartesian_kabsch", "lbfgs", "linear", "none")]),
-    (r"$\mathrm{LJ}_7$ ($45^\circ$)", "Riem. (L-BFGS / lin.)", "SOAP / Morse", "neb_comparison",
-     [("lj7_rot45", "descriptor_cineb", "lbfgs", "linear", "soap"),
-      ("lj7_rot45", "descriptor_cineb", "lbfgs", "linear", "morse_pair")]),
-    (r"$\mathrm{LJ}_7$ ($45^\circ$)", "Riem. (L-BFGS / lin.)", "ACE", "neb_comparison",
-     [("lj7_rot45", "descriptor_cineb", "lbfgs", "linear", "ace")]),
-    (r"$\mathrm{Cu}(100)$ slab", "Cart. (L-BFGS / lin.)", "---", "neb_comparison",
-     [("cu100_hop", "cartesian_cineb", "lbfgs", "linear", "none")]),
-    (r"$\mathrm{Cu}(100)$ slab", "Riem. (L-BFGS / lin.)", "SOAP / Morse", "neb_comparison",
-     [("cu100_hop", "descriptor_cineb", "lbfgs", "linear", "soap"),
-      ("cu100_hop", "descriptor_cineb", "lbfgs", "linear", "morse_pair")]),
-    (r"xTB Vinyl ($0^\circ$)", "Cart. (L-BFGS / IDPP)", "---", "xtb_neb",
-     [("xtb_vinyl_alcohol", "cartesian_cineb", "lbfgs", "idpp", "none")]),
-    (r"xTB Vinyl ($0^\circ$)", "Riem. (L-BFGS / IDPP)", "SOAP", "xtb_neb",
-     [("xtb_vinyl_alcohol", "descriptor_cineb", "lbfgs", "idpp", "soap")]),
+    (
+        "HCN model",
+        "Cart. (L-BFGS / arc)",
+        "---",
+        "neb_comparison",
+        [("hcn", "cartesian_cineb", "lbfgs", "arc", "none")],
+    ),
+    (
+        "HCN model",
+        "Riem. (L-BFGS / arc)",
+        "SOAP",
+        "neb_comparison",
+        [("hcn", "descriptor_cineb", "lbfgs", "arc", "soap")],
+    ),
+    (
+        "HCN model",
+        "Riem. (L-BFGS / arc)",
+        "Morse",
+        "neb_comparison",
+        [("hcn", "descriptor_cineb", "lbfgs", "arc", "morse_pair")],
+    ),
+    (
+        "HCN model",
+        "Riem. (L-BFGS / arc)",
+        "ACE",
+        "neb_comparison",
+        [("hcn", "descriptor_cineb", "lbfgs", "arc", "ace")],
+    ),
+    (
+        r"$\mathrm{LJ}_7$ ($0^\circ$)",
+        "Cart. (L-BFGS / IDPP)",
+        "---",
+        "neb_comparison",
+        [("lj7_clean", "cartesian_cineb", "lbfgs", "idpp", "none")],
+    ),
+    (
+        r"$\mathrm{LJ}_7$ ($0^\circ$)",
+        "Riem. (L-BFGS / geo)",
+        "SOAP",
+        "neb_comparison",
+        [("lj7_clean", "descriptor_cineb", "lbfgs", "morse_geo", "soap")],
+    ),
+    (
+        r"$\mathrm{LJ}_7$ ($45^\circ$)",
+        "Cart. / Kabsch (L-BFGS)",
+        "---",
+        "neb_comparison",
+        [
+            ("lj7_rot45", "cartesian_cineb", "lbfgs", "linear", "none"),
+            ("lj7_rot45", "cartesian_kabsch", "lbfgs", "linear", "none"),
+        ],
+    ),
+    (
+        r"$\mathrm{LJ}_7$ ($45^\circ$)",
+        "Riem. (L-BFGS / lin.)",
+        "SOAP / Morse",
+        "neb_comparison",
+        [
+            ("lj7_rot45", "descriptor_cineb", "lbfgs", "linear", "soap"),
+            ("lj7_rot45", "descriptor_cineb", "lbfgs", "linear", "morse_pair"),
+        ],
+    ),
+    (
+        r"$\mathrm{LJ}_7$ ($45^\circ$)",
+        "Riem. (L-BFGS / lin.)",
+        "ACE",
+        "neb_comparison",
+        [("lj7_rot45", "descriptor_cineb", "lbfgs", "linear", "ace")],
+    ),
+    (
+        r"$\mathrm{Cu}(100)$ slab",
+        "Cart. (L-BFGS / lin.)",
+        "---",
+        "neb_comparison",
+        [("cu100_hop", "cartesian_cineb", "lbfgs", "linear", "none")],
+    ),
+    (
+        r"$\mathrm{Cu}(100)$ slab",
+        "Riem. (L-BFGS / lin.)",
+        "SOAP / Morse",
+        "neb_comparison",
+        [
+            ("cu100_hop", "descriptor_cineb", "lbfgs", "linear", "soap"),
+            ("cu100_hop", "descriptor_cineb", "lbfgs", "linear", "morse_pair"),
+        ],
+    ),
+    (
+        r"xTB Vinyl ($0^\circ$)",
+        "Cart. (L-BFGS / IDPP)",
+        "---",
+        "xtb_neb",
+        [("xtb_vinyl_alcohol", "cartesian_cineb", "lbfgs", "idpp", "none")],
+    ),
+    (
+        r"xTB Vinyl ($0^\circ$)",
+        "Riem. (L-BFGS / IDPP)",
+        "SOAP",
+        "xtb_neb",
+        [("xtb_vinyl_alcohol", "descriptor_cineb", "lbfgs", "idpp", "soap")],
+    ),
 ]
 
 
@@ -737,12 +823,17 @@ def sylvester_macros(csv_dir: Path) -> list[str]:
             raise SystemExit(f"no sylvester_minmode_verify row for {system}")
         r = data[system]
         ratio = float(r["cond_ratio"])
+        hvp_e = int(r["hvp_eucl"])
+        hvp_r = int(r["hvp_riem"])
         out.append(macro(f"Syl{key}KEucl", f"{float(r['kappa_pos_eucl']):.2f}"))
         out.append(macro(f"Syl{key}KRiem", f"{float(r['kappa_pos_riem']):.2f}"))
         out.append(macro(f"Syl{key}Ratio", f"{ratio:.2f}"))
         out.append(
             macro(f"Syl{key}RatioCell", bold_text(f"{ratio:.2f}$\\times$", ratio > 1.0))
         )
+        out.append(macro(f"Syl{key}HvpEucl", str(hvp_e)))
+        out.append(macro(f"Syl{key}HvpRiem", str(hvp_r)))
+        out.append(macro(f"Syl{key}HvpRatio", f"{hvp_r / hvp_e:.1f}"))
         if ratio > 1.0:
             compress.append(ratio)
     out.append(macro("SylRatioMin", f"{min(compress):.1f}"))
@@ -856,6 +947,36 @@ def xtb_macros(csv_dir: Path) -> list[str]:
         first("xtb_vinyl_alcohol_rot30", "descriptor_cineb", "soap")["force_calls"]
     )
     out.append(macro("XtbVinylRotSoapCutRatio", f"{vin_cart / vin_soap:.2f}"))
+    # Kabsch-aligned failed counts and IDPP/table totals (eliminates raw literals in edtab:xtb)
+    out.append(
+        macro(
+            "XtbHcnRotKabschCalls",
+            first("xtb_hcn_rot30", "cartesian_kabsch", "none")["force_calls"],
+        )
+    )
+    out.append(
+        macro(
+            "XtbVinylRotKabschCalls",
+            first("xtb_vinyl_alcohol_rot30", "cartesian_kabsch", "none")["force_calls"],
+        )
+    )
+    idpp_cart = next(
+        r
+        for r in data
+        if (r["system"], r["method"], r["init_kind"])
+        == ("xtb_vinyl_alcohol", "cartesian_cineb", "idpp")
+    )
+    idpp_soap = next(
+        r
+        for r in data
+        if (r["system"], r["method"], r["init_kind"])
+        == ("xtb_vinyl_alcohol", "descriptor_cineb", "idpp")
+    )
+    out.append(macro("XtbVinylIdppCartCalls", idpp_cart["force_calls"]))
+    out.append(macro("XtbVinylIdppSoapCalls", idpp_soap["force_calls"]))
+    conv_all = sum(truthy(r["converged"]) for r in data)
+    out.append(macro("XtbTotalConvCount", str(conv_all)))
+    out.append(macro("XtbTotalRunCount", str(len(data))))
     # Barriers on the SOAP paths drawn in the xTB MEP figure (two decimals).
     for stem, system in [("Hcn", "xtb_hcn"), ("Vinyl", "xtb_vinyl_alcohol")]:
         r = first(system, "descriptor_cineb", "soap")
@@ -868,6 +989,7 @@ def multisaddle_macros(csv_dir: Path) -> list[str]:
     data = rows(csv_dir / "multisaddle_lj7_akmc.csv")
     stems = {
         "cartesian_random": "Cart",
+        "cartesian_deflated": "CartDefl",
         "riemannian_g_inv": "Riem",
         "riemannian_deflated": "Defl",
     }
@@ -875,6 +997,8 @@ def multisaddle_macros(csv_dir: Path) -> list[str]:
     totals = {}
     for policy, stem in stems.items():
         runs = [r for r in data if r["policy"] == policy]
+        if not runs:
+            continue
         hits = sum(truthy(r["is_index1"]) for r in runs)
         calls = sum(int(r["force_calls"]) for r in runs)
         unique = max(int(r["cum_unique_mechanisms"]) for r in runs)
@@ -883,7 +1007,131 @@ def multisaddle_macros(csv_dir: Path) -> list[str]:
         out.append(macro(f"Ms{stem}CallsPerUnique", f"{calls / unique:,.0f}"))
     cut = 100.0 * (totals["Cart"] - totals["Defl"]) / totals["Cart"]
     out.append(macro("MsDeflCallsCutPct", f"{cut:.1f}"))
+    if "CartDefl" in totals:
+        cd_cut = 100.0 * (totals["Cart"] - totals["CartDefl"]) / totals["Cart"]
+        out.append(macro("MsCartDeflCallsCutPct", f"{cd_cut:.1f}"))
     return out
+
+
+def multisaddle_seed_macros(csv_dir: Path) -> list[str]:
+    """LJ7 ablation over seeds: per-seed means, and paired differences against
+    Cartesian random launches (mean, standard error, seeds won and lost)."""
+    path = csv_dir / "multisaddle_lj7_seeds.csv"
+    if not path.exists():
+        return []
+    data = rows(path)
+    stems = {
+        "cartesian_random": "Cart",
+        "cartesian_deflated": "CartDefl",
+        "cartesian_kabsch_deflated": "Kabsch",
+        "riemannian_g_inv": "Riem",
+        "riemannian_deflated": "Defl",
+        "metric_dimer": "Mdim",
+        "metric_dimer_deflated": "MdimDefl",
+    }
+    per: dict[tuple[str, str], dict[str, float]] = {}
+    for r in data:
+        rec = per.setdefault(
+            (r["seed"], r["policy"]),
+            {"hits": 0, "calls": 0, "unique": 0, "launches": 0},
+        )
+        rec["hits"] += truthy(r["is_index1"])
+        rec["calls"] = max(rec["calls"], int(r["cum_force_calls"]))
+        rec["unique"] = max(rec["unique"], int(r["cum_unique_mechanisms"]))
+        rec["launches"] += 1
+    seeds = sorted({k[0] for k in per})
+    n = len(seeds)
+    out = [
+        macro("MsSeedCount", str(n)),
+        macro(
+            "MsSeedLaunches", str(int(per[(seeds[0], "cartesian_random")]["launches"]))
+        ),
+    ]
+
+    def mean(xs: list[float]) -> float:
+        return sum(xs) / len(xs)
+
+    # The metric dimer's iteration budget, the bench default (RGDESC_MDIMER_ITERS).
+    out.append(macro("MsSeedMdimIters", "400"))
+    for policy, stem in stems.items():
+        if any((s, policy) not in per for s in seeds):
+            continue
+        recs = [per[(s, policy)] for s in seeds]
+        out.append(macro(f"MsSeed{stem}Hits", f"{mean([r['hits'] for r in recs]):.1f}"))
+        out.append(
+            macro(f"MsSeed{stem}Unique", f"{mean([r['unique'] for r in recs]):.1f}")
+        )
+        out.append(
+            macro(f"MsSeed{stem}Calls", f"{mean([r['calls'] for r in recs]):,.0f}")
+        )
+        if policy == "cartesian_random":
+            continue
+        for key, label in (("hits", "Hit"), ("unique", "Unique"), ("calls", "Calls")):
+            d = [
+                per[(s, policy)][key] - per[(s, "cartesian_random")][key] for s in seeds
+            ]
+            m = mean(d)
+            se = (sum((x - m) ** 2 for x in d) / (n - 1)) ** 0.5 / n**0.5
+            if key == "calls":
+                out.append(macro(f"MsSeed{stem}CallsDiff", f"{m:+,.0f}"))
+                continue
+            out.append(macro(f"MsSeed{stem}{label}Diff", f"{m:+.1f}"))
+            out.append(macro(f"MsSeed{stem}{label}DiffSe", f"{se:.1f}"))
+            out.append(macro(f"MsSeed{stem}{label}Wins", str(sum(x > 0 for x in d))))
+            out.append(macro(f"MsSeed{stem}{label}Losses", str(sum(x < 0 for x in d))))
+    return out
+
+
+def spectral_cutoff_macros(csv_dir: Path) -> list[str]:
+    """Pullback and spectral kernels on the rank-deficient pair-cutoff chart."""
+    path = csv_dir / "spectral_kernel_cutoff.csv"
+    if not path.exists():
+        return []
+    data = rows(path)
+    sys_stem = {"uma_17_claisen": "Cl", "uma_09_parentdielsalder": "Da"}
+    var_stem = {
+        "matern52_pullback_raw": "FiveRaw",
+        "matern52_spectral": "FiveSpec",
+        "matern72_pullback_raw": "SevenRaw",
+        "matern72_spectral": "SevenSpec",
+    }
+    out = [macro("CutPairCutoff", f"{float(data[0]['pair_cutoff']):.1f}")]
+    seen = set()
+    for r in data:
+        ss, vs = sys_stem[r["system"]], var_stem[r["variant"]]
+        if ss not in seen:
+            seen.add(ss)
+            out.append(macro(f"Cut{ss}Rank", r["min_jac_rank"]))
+            out.append(macro(f"Cut{ss}Horiz", r["horizontal_dim"]))
+            out.append(
+                macro(f"Cut{ss}KerPct", f"{100.0 * float(r['force_ker_frac']):.0f}")
+            )
+        out.append(macro(f"Cut{ss}{vs}E", f"{float(r['loo_e_mae_meV']):.1f}"))
+        out.append(macro(f"Cut{ss}{vs}F", f"{float(r['loo_f_mae_eV_A']):.3f}"))
+        out.append(macro(f"Cut{ss}{vs}Nlml", f"{float(r['nlml']):,.1f}"))
+        if vs.endswith("Spec"):
+            ratio = float(r["residual_sf2"]) / float(r["residual_sf2_floor"])
+            out.append(macro(f"Cut{ss}{vs}FloorRatio", f"{ratio:.1f}"))
+        # Hyperparameters the optimizer left on a bound, as math for the text.
+        names = [b for b in re.split(r"[;|, ]+", r.get("at_bound", "")) if b]
+        out.append(
+            macro(
+                f"Cut{ss}{vs}AtBound",
+                ", ".join(f"\\({BOUND_SYMBOL.get(b, b)}\\)" for b in names) or "none",
+            )
+        )
+    ok = sum(r.get("opt_success", "").strip().lower() == "true" for r in data)
+    out.append(macro("CutFitsConverged", str(ok)))
+    out.append(macro("CutFits", str(len(data))))
+    return out
+
+
+BOUND_SYMBOL = {
+    "sf2": r"\sigma_f^2",
+    "ell": r"\ell",
+    "residual_sf2": r"\sigma_{\perp}^2",
+    "residual_ell": r"\ell_{\perp}",
+}
 
 
 def ocineb_macros(csv_dir: Path) -> list[str]:
@@ -1147,6 +1395,37 @@ def gpridge_macros(csv_dir: Path) -> list[str]:
                 f"GprClaisen{stem}Converged", "Yes" if truthy(r["converged"]) else "No"
             )
         )
+    # Climbing-image force verification from archived .con trajectories
+    # (gprn runs with --converged-force 0.0514221 eV/A = 0.001 Ha/Bohr and
+    # --climbing-image-converged-only true; CSV max_force_eV_A records the
+    # full-band maximum across non-climbing intermediate images).
+    tol_ev_a = 0.0514221
+    repo_root = csv_dir.parent.parent
+    ci_fmax_vals: list[float] = []
+    for r in rows(path):
+        cp = repo_root / r["con_path"]
+        if not cp.exists():
+            continue
+        metas = [
+            json.loads(ln)
+            for ln in cp.read_text().splitlines()
+            if ln.lstrip().startswith("{")
+        ]
+        if not metas:
+            continue
+        ci_idx = metas[0].get("neb_summary", {}).get("max_energy_image")
+        if ci_idx is not None and 0 <= ci_idx < len(metas) and "fmax" in metas[ci_idx]:
+            ci_fmax_vals.append(float(metas[ci_idx]["fmax"]))
+    if ci_fmax_vals:
+        out.append(macro("GprForceTol", f"{tol_ev_a:.4f}"))
+        out.append(macro("GprCiFmaxMax", f"{max(ci_fmax_vals):.4f}"))
+        out.append(
+            macro(
+                "GprCiWithinTolCount",
+                str(sum(v <= tol_ev_a for v in ci_fmax_vals)),
+            )
+        )
+        out.append(macro("GprCiTotalCount", str(len(ci_fmax_vals))))
     return out
 
 
@@ -1155,6 +1434,7 @@ SPEC_VARIANTS = [
     ("Cart", "cart_matern52"),
     ("Se", "se_pullback_raw"),
     ("RawMFive", "matern52_pullback_raw"),
+    ("RawMSeven", "matern72_pullback_raw"),
     ("MFive", "matern52_spectral"),
     ("MSeven", "matern72_spectral"),
 ]
@@ -1227,6 +1507,13 @@ def spectral_macros(csv_dir: Path) -> list[str]:
             out.append(macro(f"{pre}Dim", str(dim)))
             out.append(macro(f"{pre}Ell", f"{float(r['best_ell']):.3f}"))
             out.append(macro(f"{pre}Kappa", sci(kappa)))
+            if "kappa_raw" in r and r["kappa_raw"]:
+                kraw = float(r["kappa_raw"])
+                kraw_txt = "\\infty" if math.isinf(kraw) else sci(kraw)
+                out.append(macro(f"{pre}KappaRaw", kraw_txt))
+                out.append(macro(f"{pre}KappaRawCell", f"${kraw_txt}$"))
+            if "nlml" in r and r["nlml"]:
+                out.append(macro(f"{pre}Nlml", f"{float(r['nlml']):.2f}"))
             out.append(
                 macro(
                     f"{pre}RankCell",
@@ -1312,6 +1599,7 @@ def dd64_macros(csv_dir: Path) -> list[str]:
     kernels = {
         "SE_pullback": "Se",
         "Matern52_pullback": "RawMFive",
+        "Matern72_pullback": "RawMSeven",
         "Spectral_Matern52": "MFive",
         "Spectral_Matern72": "MSeven",
     }
@@ -1364,6 +1652,22 @@ def truthy_int(v: str) -> bool:
     return v.strip().lower() in ("1", "true")
 
 
+def theory_macros(csv_dir: Path) -> list[str]:
+    """Proposition 1 on the Mueller--Brown model (scripts/fig_metric_theory.py)."""
+    cps = csv_dir / "metric_theory_critical_points.csv"
+    basins = csv_dir / "metric_theory_basins.csv"
+    if not cps.exists() or not basins.exists():
+        return []
+    pts = rows(cps)
+    matched = sum(r["index_euclid"] == r["index_metric"] for r in pts)
+    b = rows(basins)[0]
+    return [
+        macro("TheoryCritCount", str(len(pts))),
+        macro("TheoryIndexMatched", str(matched)),
+        macro("TheoryBasinChangedPct", f"{float(b['changed_pct']):.0f}"),
+    ]
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", type=Path, default=Path("results"))
@@ -1373,6 +1677,7 @@ def main() -> None:
         "% Derived prose macros written by scripts/derived_macros.py; do not edit."
     ]
     lines += mlip_macros(csv_dir)
+    lines += theory_macros(csv_dir)
     lines += mlip_table_macros(csv_dir)
     lines += claisen_geometry_macros(args.results / "paths")
     lines += rotation_macros(csv_dir)
@@ -1386,6 +1691,8 @@ def main() -> None:
     lines += neb_macros(csv_dir)
     lines += xtb_macros(csv_dir)
     lines += multisaddle_macros(csv_dir)
+    lines += multisaddle_seed_macros(csv_dir)
+    lines += spectral_cutoff_macros(csv_dir)
     lines += ocineb_macros(csv_dir)
     lines += gpridge_macros(csv_dir)
     lines += gpridge_si_table_macros(csv_dir)

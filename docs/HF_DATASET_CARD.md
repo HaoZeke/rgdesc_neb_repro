@@ -14,7 +14,7 @@ tags:
 # Descriptor-space NEB reproducibility records (`rgoswami/rgdesc-neb-repro`)
 
 Benchmark archive for the Snakemake reproducibility
-package in `HaoZeke/rgdesc_neb_repro` (version `1.1.0`). Every path in this
+package in `HaoZeke/rgdesc_neb_repro` (version `1.2.0`). Every path in this
 dataset corresponds to a path under `results/` in the workflow repository.
 
 ## Contents
@@ -108,7 +108,7 @@ Snakemake marker files (`unit_tests.ok`), and LMDB runtime lock files
 - `rgconf`: `v0.4.0` (`OmniPotentRPC/rgconf`, commit `2d800341862fc7c0c4374119cb1fcf78b217428c`)
 - `gpridge`: `v1.2.0` (`TheochemUI/gpridge`, commit `0b1d3552abc0c271a1273d0ecc872d312eb1f69a`)
 - `chemparseplot`: `v1.17.2` (`HaoZeke/chemparseplot`, commit `279ab95549f8dda21541b83a321cfe8a4cd88d12`, DOI `10.5281/zenodo.18529752`)
-- `rgpycrumbs`: `v1.17.1` (`HaoZeke/rgpycrumbs`, commit `2b1898246ef52b94619cecbed1e903f9a4d986d8`, DOI `10.5281/zenodo.18529798`)
+- `rgpycrumbs`: `v1.17.2` (`HaoZeke/rgpycrumbs`, commit `2b1898246ef52b94619cecbed1e903f9a4d986d8`, DOI `10.5281/zenodo.18529798`)
 
 ## License
 
@@ -123,7 +123,7 @@ Snakemake marker files (`unit_tests.ok`), and LMDB runtime lock files
 @software{goswami2026rgdesc_neb_repro,
   author       = {Goswami, Rohit},
   title        = {Descriptor-space nudged elastic band benchmarks: reproducibility package},
-  version      = {1.1.0},
+  version      = {1.2.0},
   year         = {2026},
   month        = dec,
   affiliation  = {TurtleTech ehf., Reykjavik, Iceland; Science Institute, University of Iceland, VR-III, 107 Reykjavik, Iceland; SURF B.V., Amsterdam, The Netherlands},
@@ -131,4 +131,4 @@ Snakemake marker files (`unit_tests.ok`), and LMDB runtime lock files
 }
 ```
 
-Archive DOI: [10.5281/zenodo.25381439](https://doi.org/10.5281/zenodo.25381439).
+Archive DOI: [10.5281/zenodo.25403819](https://doi.org/10.5281/zenodo.25403819).

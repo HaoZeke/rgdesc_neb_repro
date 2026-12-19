@@ -1,11 +1,51 @@
-# Site settings for rg.terra. The MLIP engines, models and their torch
-# environment are built by the workflow (workflow/rules/mlip.smk); a site only
-# says how to reach pixi and its compiler, Rust and capnp toolchain.
-pixi: ~/.pixi/bin/pixi
-# gpridge, the bench harness and the dd64 driver build with the conda
-# toolchain of cookbook-ml-mm and the capnproto pixi prefix; meson reads
-# LDFLAGS for the run paths the old build rule passed by hand.
+# Site settings for rg.terra (Arch Linux, EESSI 2026.06 on /cvmfs). Used with
+# --profile profiles/terra. As on Snellius and Liza, the compilers, Rust and
+# Cap'n Proto come from EESSI through eb-local (stackhands), so binaries carry
+# run paths into /cvmfs and the user's EESSI-extend prefix; the MLIP engines,
+# models and their torch environment are built by the workflow
+# (workflow/rules/mlip.smk).
+# pixi.toml needs pixi >= 0.86; the default install on this host is older.
+pixi: ~/.local/bin/pixi-0.86
+
+eb_local_bin: ~/.local/bin/eb-local
+eb_local_config: profiles/terra/eb-local.toml
+
+# Cap'n Proto is not in EESSI: site_toolchain installs the repository's
+# easyconfig with eb-local into the EESSI-extend prefix on this node.
+eb_local:
+  - config/easyconfigs/CapnProto-1.4.0-GCCcore-15.2.0.eb
+
+# Arch keeps the CA bundle where EESSI's curl looks for it. EESSI's init must
+# run before `set -u`, which Snakemake shells set.
 toolchain: >-
-  export PATH="$HOME/.pixi/envs/capnproto/bin:$HOME/.micromamba/envs/cookbook-ml-mm/bin:$PATH"
-  PKG_CONFIG_PATH="$HOME/.pixi/envs/capnproto/lib/pkgconfig:$HOME/.pixi/envs/capnproto/share/pkgconfig:$HOME/.micromamba/envs/cookbook-ml-mm/lib/pkgconfig"
-  LDFLAGS="-L$HOME/.micromamba/envs/cookbook-ml-mm/lib -Wl,-rpath,$HOME/.micromamba/envs/cookbook-ml-mm/lib -L$HOME/.pixi/envs/capnproto/lib -Wl,-rpath,$HOME/.pixi/envs/capnproto/lib"
+  unset LD_PRELOAD;
+  set +u;
+  eval "$("$HOME/.local/bin/eb-local" dev Rust/1.95.0-GCCcore-15.2.0 CapnProto/1.4.0-GCCcore-15.2.0
+  Meson/1.10.2-GCCcore-15.2.0 Ninja/1.13.2-GCCcore-15.2.0 pkgconf/2.5.1-GCCcore-15.2.0)";
+  set -u
+
+# EESSI's zstd ships a non-PIC libzstd.a that GPRidge's Rust archives cannot
+# link; rule gpridge_toolchain installs a shared-only one, and build_gpridge
+# alone loads it (extra_toolchain below).
+gpridge_eb_local:
+  - config/easyconfigs/zstd-1.5.7-GCCcore-15.2.0-shared.eb
+
+# Lines run after `toolchain` in one rule only.
+extra_toolchain:
+  build_gpridge: >-
+    set +u;
+    eval "$("$HOME/.local/bin/eb-local" dev LLVM/21.1.8-GCCcore-15.2.0 zstd/1.5.7-GCCcore-15.2.0-shared)";
+    export LIBCLANG_PATH="$EBROOTLLVM/lib";
+    set -u
+  test_upstream: >-
+    set +u;
+    eval "$("$HOME/.local/bin/eb-local" dev SciPy-bundle/2026.05-gfbf-2026.1 LLVM/21.1.8-GCCcore-15.2.0)";
+    export LIBCLANG_PATH="$EBROOTLLVM/lib";
+    set -u
+
+# R and brms for the stats rule, from EESSI.
+stats_env: >-
+  set +u;
+  source /cvmfs/software.eessi.io/versions/2026.06/init/bash;
+  module load R-bundle-CRAN/2026.07-foss-2026.1;
+  set -u

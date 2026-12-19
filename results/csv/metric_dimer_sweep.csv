@@ -1,0 +1,13 @@
+step_scale,iterations,policy,mean_index1_hits,mean_force_calls,mean_unique_mechanisms
+min,140,metric_dimer,0.00,21234,0.00
+min,140,metric_dimer_deflated,0.00,21234,0.00
+min,400,metric_dimer,10.84,46358,1.16
+min,400,metric_dimer_deflated,10.69,46330,1.16
+geo,140,metric_dimer,0.00,23882,0.00
+geo,140,metric_dimer_deflated,0.00,23882,0.00
+geo,400,metric_dimer,0.50,57562,0.38
+geo,400,metric_dimer_deflated,0.44,57521,0.38
+max,140,metric_dimer,0.00,15932,0.00
+max,140,metric_dimer_deflated,0.00,15932,0.00
+max,400,metric_dimer,0.00,39023,0.00
+max,400,metric_dimer_deflated,0.00,39023,0.00

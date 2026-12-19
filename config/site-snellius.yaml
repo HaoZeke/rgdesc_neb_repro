@@ -56,3 +56,12 @@ extra_toolchain:
     eval "$("$HOME/.local/bin/eb-local" dev SciPy-bundle/2026.05-gfbf-2026.1 LLVM/21.1.8-GCCcore-15.2.0)";
     export LIBCLANG_PATH="$EBROOTLLVM/lib";
     set -u
+
+# R 4.6.1 with brms 2.23.0 and rstan 2.32.7 for the stats rule, from EESSI
+# 2026.06 (R-bundle-CRAN 2026.07), the versions results/stats/sessionInfo.txt
+# records. EESSI's init is not clean under `set -u`.
+stats_env: >-
+  set +u;
+  source /cvmfs/software.eessi.io/versions/2026.06/init/bash;
+  module load R-bundle-CRAN/2026.07-foss-2026.1;
+  set -u
