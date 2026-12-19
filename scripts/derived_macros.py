@@ -1026,6 +1026,8 @@ def multisaddle_seed_macros(csv_dir: Path) -> list[str]:
         "cartesian_kabsch_deflated": "Kabsch",
         "riemannian_g_inv": "Riem",
         "riemannian_deflated": "Defl",
+        "metric_dimer": "Mdim",
+        "metric_dimer_deflated": "MdimDefl",
     }
     per: dict[tuple[str, str], dict[str, float]] = {}
     for r in data:
@@ -1049,7 +1051,11 @@ def multisaddle_seed_macros(csv_dir: Path) -> list[str]:
     def mean(xs: list[float]) -> float:
         return sum(xs) / len(xs)
 
+    # The metric dimer's iteration budget, the bench default (RGDESC_MDIMER_ITERS).
+    out.append(macro("MsSeedMdimIters", "400"))
     for policy, stem in stems.items():
+        if any((s, policy) not in per for s in seeds):
+            continue
         recs = [per[(s, policy)] for s in seeds]
         out.append(macro(f"MsSeed{stem}Hits", f"{mean([r['hits'] for r in recs]):.1f}"))
         out.append(

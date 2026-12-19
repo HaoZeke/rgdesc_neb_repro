@@ -4474,7 +4474,10 @@ fn lj7_multisaddle(
     // eigenvalue whose square root converts the Cartesian cap into y: min
     // keeps every Cartesian step within the cap, max lets the softest
     // direction move furthest, geo sits between. RGDESC_MDIMER_ITERS sets
-    // the iteration budget (140, as for the Euclidean dimer).
+    // the iteration budget. On the 32-seed LJ7 table min with 400 iterations
+    // is the only setting that finds saddles (geo and max find at most one
+    // per seed, and every setting with 140 iterations, the Euclidean dimer's
+    // budget, finds none), so it is the default.
     let step_lam = match std::env::var("RGDESC_MDIMER_STEP").as_deref() {
         Ok("max") => lam_max,
         Ok("geo") => (lam_min * lam_max).sqrt(),
@@ -4483,7 +4486,7 @@ fn lj7_multisaddle(
     let mdimer_iters: usize = std::env::var("RGDESC_MDIMER_ITERS")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(140);
+        .unwrap_or(400);
     let mm_cfg_metric = MinModeConfig::default()
         .with_kind(MinModeKind::Lanczos)
         .with_force_tol(1e-3 / lam_max.sqrt())
