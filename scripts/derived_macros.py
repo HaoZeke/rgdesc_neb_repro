@@ -352,35 +352,106 @@ def rotation_si_table_macros(csv_dir: Path) -> list[str]:
 
 NEB_SI_MODEL_ROWS = [
     # (label, method text, descriptor text, csv, keys (system, method, optimizer, init, descriptor))
-    ("HCN model", "Cart. (L-BFGS / arc)", "---", "neb_comparison",
-     [("hcn", "cartesian_cineb", "lbfgs", "arc", "none")]),
-    ("HCN model", "Riem. (L-BFGS / arc)", "SOAP", "neb_comparison",
-     [("hcn", "descriptor_cineb", "lbfgs", "arc", "soap")]),
-    ("HCN model", "Riem. (L-BFGS / arc)", "Morse", "neb_comparison",
-     [("hcn", "descriptor_cineb", "lbfgs", "arc", "morse_pair")]),
-    ("HCN model", "Riem. (L-BFGS / arc)", "ACE", "neb_comparison",
-     [("hcn", "descriptor_cineb", "lbfgs", "arc", "ace")]),
-    (r"$\mathrm{LJ}_7$ ($0^\circ$)", "Cart. (L-BFGS / IDPP)", "---", "neb_comparison",
-     [("lj7_clean", "cartesian_cineb", "lbfgs", "idpp", "none")]),
-    (r"$\mathrm{LJ}_7$ ($0^\circ$)", "Riem. (L-BFGS / geo)", "SOAP", "neb_comparison",
-     [("lj7_clean", "descriptor_cineb", "lbfgs", "morse_geo", "soap")]),
-    (r"$\mathrm{LJ}_7$ ($45^\circ$)", "Cart. / Kabsch (L-BFGS)", "---", "neb_comparison",
-     [("lj7_rot45", "cartesian_cineb", "lbfgs", "linear", "none"),
-      ("lj7_rot45", "cartesian_kabsch", "lbfgs", "linear", "none")]),
-    (r"$\mathrm{LJ}_7$ ($45^\circ$)", "Riem. (L-BFGS / lin.)", "SOAP / Morse", "neb_comparison",
-     [("lj7_rot45", "descriptor_cineb", "lbfgs", "linear", "soap"),
-      ("lj7_rot45", "descriptor_cineb", "lbfgs", "linear", "morse_pair")]),
-    (r"$\mathrm{LJ}_7$ ($45^\circ$)", "Riem. (L-BFGS / lin.)", "ACE", "neb_comparison",
-     [("lj7_rot45", "descriptor_cineb", "lbfgs", "linear", "ace")]),
-    (r"$\mathrm{Cu}(100)$ slab", "Cart. (L-BFGS / lin.)", "---", "neb_comparison",
-     [("cu100_hop", "cartesian_cineb", "lbfgs", "linear", "none")]),
-    (r"$\mathrm{Cu}(100)$ slab", "Riem. (L-BFGS / lin.)", "SOAP / Morse", "neb_comparison",
-     [("cu100_hop", "descriptor_cineb", "lbfgs", "linear", "soap"),
-      ("cu100_hop", "descriptor_cineb", "lbfgs", "linear", "morse_pair")]),
-    (r"xTB Vinyl ($0^\circ$)", "Cart. (L-BFGS / IDPP)", "---", "xtb_neb",
-     [("xtb_vinyl_alcohol", "cartesian_cineb", "lbfgs", "idpp", "none")]),
-    (r"xTB Vinyl ($0^\circ$)", "Riem. (L-BFGS / IDPP)", "SOAP", "xtb_neb",
-     [("xtb_vinyl_alcohol", "descriptor_cineb", "lbfgs", "idpp", "soap")]),
+    (
+        "HCN model",
+        "Cart. (L-BFGS / arc)",
+        "---",
+        "neb_comparison",
+        [("hcn", "cartesian_cineb", "lbfgs", "arc", "none")],
+    ),
+    (
+        "HCN model",
+        "Riem. (L-BFGS / arc)",
+        "SOAP",
+        "neb_comparison",
+        [("hcn", "descriptor_cineb", "lbfgs", "arc", "soap")],
+    ),
+    (
+        "HCN model",
+        "Riem. (L-BFGS / arc)",
+        "Morse",
+        "neb_comparison",
+        [("hcn", "descriptor_cineb", "lbfgs", "arc", "morse_pair")],
+    ),
+    (
+        "HCN model",
+        "Riem. (L-BFGS / arc)",
+        "ACE",
+        "neb_comparison",
+        [("hcn", "descriptor_cineb", "lbfgs", "arc", "ace")],
+    ),
+    (
+        r"$\mathrm{LJ}_7$ ($0^\circ$)",
+        "Cart. (L-BFGS / IDPP)",
+        "---",
+        "neb_comparison",
+        [("lj7_clean", "cartesian_cineb", "lbfgs", "idpp", "none")],
+    ),
+    (
+        r"$\mathrm{LJ}_7$ ($0^\circ$)",
+        "Riem. (L-BFGS / geo)",
+        "SOAP",
+        "neb_comparison",
+        [("lj7_clean", "descriptor_cineb", "lbfgs", "morse_geo", "soap")],
+    ),
+    (
+        r"$\mathrm{LJ}_7$ ($45^\circ$)",
+        "Cart. / Kabsch (L-BFGS)",
+        "---",
+        "neb_comparison",
+        [
+            ("lj7_rot45", "cartesian_cineb", "lbfgs", "linear", "none"),
+            ("lj7_rot45", "cartesian_kabsch", "lbfgs", "linear", "none"),
+        ],
+    ),
+    (
+        r"$\mathrm{LJ}_7$ ($45^\circ$)",
+        "Riem. (L-BFGS / lin.)",
+        "SOAP / Morse",
+        "neb_comparison",
+        [
+            ("lj7_rot45", "descriptor_cineb", "lbfgs", "linear", "soap"),
+            ("lj7_rot45", "descriptor_cineb", "lbfgs", "linear", "morse_pair"),
+        ],
+    ),
+    (
+        r"$\mathrm{LJ}_7$ ($45^\circ$)",
+        "Riem. (L-BFGS / lin.)",
+        "ACE",
+        "neb_comparison",
+        [("lj7_rot45", "descriptor_cineb", "lbfgs", "linear", "ace")],
+    ),
+    (
+        r"$\mathrm{Cu}(100)$ slab",
+        "Cart. (L-BFGS / lin.)",
+        "---",
+        "neb_comparison",
+        [("cu100_hop", "cartesian_cineb", "lbfgs", "linear", "none")],
+    ),
+    (
+        r"$\mathrm{Cu}(100)$ slab",
+        "Riem. (L-BFGS / lin.)",
+        "SOAP / Morse",
+        "neb_comparison",
+        [
+            ("cu100_hop", "descriptor_cineb", "lbfgs", "linear", "soap"),
+            ("cu100_hop", "descriptor_cineb", "lbfgs", "linear", "morse_pair"),
+        ],
+    ),
+    (
+        r"xTB Vinyl ($0^\circ$)",
+        "Cart. (L-BFGS / IDPP)",
+        "---",
+        "xtb_neb",
+        [("xtb_vinyl_alcohol", "cartesian_cineb", "lbfgs", "idpp", "none")],
+    ),
+    (
+        r"xTB Vinyl ($0^\circ$)",
+        "Riem. (L-BFGS / IDPP)",
+        "SOAP",
+        "xtb_neb",
+        [("xtb_vinyl_alcohol", "descriptor_cineb", "lbfgs", "idpp", "soap")],
+    ),
 ]
 
 
@@ -959,7 +1030,8 @@ def multisaddle_seed_macros(csv_dir: Path) -> list[str]:
     per: dict[tuple[str, str], dict[str, float]] = {}
     for r in data:
         rec = per.setdefault(
-            (r["seed"], r["policy"]), {"hits": 0, "calls": 0, "unique": 0, "launches": 0}
+            (r["seed"], r["policy"]),
+            {"hits": 0, "calls": 0, "unique": 0, "launches": 0},
         )
         rec["hits"] += truthy(r["is_index1"])
         rec["calls"] = max(rec["calls"], int(r["cum_force_calls"]))
@@ -969,7 +1041,9 @@ def multisaddle_seed_macros(csv_dir: Path) -> list[str]:
     n = len(seeds)
     out = [
         macro("MsSeedCount", str(n)),
-        macro("MsSeedLaunches", str(int(per[(seeds[0], "cartesian_random")]["launches"]))),
+        macro(
+            "MsSeedLaunches", str(int(per[(seeds[0], "cartesian_random")]["launches"]))
+        ),
     ]
 
     def mean(xs: list[float]) -> float:
@@ -978,12 +1052,18 @@ def multisaddle_seed_macros(csv_dir: Path) -> list[str]:
     for policy, stem in stems.items():
         recs = [per[(s, policy)] for s in seeds]
         out.append(macro(f"MsSeed{stem}Hits", f"{mean([r['hits'] for r in recs]):.1f}"))
-        out.append(macro(f"MsSeed{stem}Unique", f"{mean([r['unique'] for r in recs]):.1f}"))
-        out.append(macro(f"MsSeed{stem}Calls", f"{mean([r['calls'] for r in recs]):,.0f}"))
+        out.append(
+            macro(f"MsSeed{stem}Unique", f"{mean([r['unique'] for r in recs]):.1f}")
+        )
+        out.append(
+            macro(f"MsSeed{stem}Calls", f"{mean([r['calls'] for r in recs]):,.0f}")
+        )
         if policy == "cartesian_random":
             continue
         for key, label in (("hits", "Hit"), ("unique", "Unique"), ("calls", "Calls")):
-            d = [per[(s, policy)][key] - per[(s, "cartesian_random")][key] for s in seeds]
+            d = [
+                per[(s, policy)][key] - per[(s, "cartesian_random")][key] for s in seeds
+            ]
             m = mean(d)
             se = (sum((x - m) ** 2 for x in d) / (n - 1)) ** 0.5 / n**0.5
             if key == "calls":
@@ -1017,7 +1097,9 @@ def spectral_cutoff_macros(csv_dir: Path) -> list[str]:
             seen.add(ss)
             out.append(macro(f"Cut{ss}Rank", r["min_jac_rank"]))
             out.append(macro(f"Cut{ss}Horiz", r["horizontal_dim"]))
-            out.append(macro(f"Cut{ss}KerPct", f"{100.0 * float(r['force_ker_frac']):.0f}"))
+            out.append(
+                macro(f"Cut{ss}KerPct", f"{100.0 * float(r['force_ker_frac']):.0f}")
+            )
         out.append(macro(f"Cut{ss}{vs}E", f"{float(r['loo_e_mae_meV']):.1f}"))
         out.append(macro(f"Cut{ss}{vs}F", f"{float(r['loo_f_mae_eV_A']):.3f}"))
         out.append(macro(f"Cut{ss}{vs}Nlml", f"{float(r['nlml']):,.1f}"))
@@ -1299,7 +1381,11 @@ def gpridge_macros(csv_dir: Path) -> list[str]:
         cp = repo_root / r["con_path"]
         if not cp.exists():
             continue
-        metas = [json.loads(ln) for ln in cp.read_text().splitlines() if ln.lstrip().startswith("{")]
+        metas = [
+            json.loads(ln)
+            for ln in cp.read_text().splitlines()
+            if ln.lstrip().startswith("{")
+        ]
         if not metas:
             continue
         ci_idx = metas[0].get("neb_summary", {}).get("max_energy_image")
