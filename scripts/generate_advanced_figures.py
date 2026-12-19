@@ -63,7 +63,6 @@ from chemparseplot.plot.journal import (
 from chemparseplot.plot.neb import (
     compute_projection_basis,
     landscape_colorbar,
-    plot_landscape_path_overlay,
     plot_landscape_surface,
     plot_neb_profile,
     plot_structure_strip,
@@ -571,9 +570,10 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
         ),
     ]
 
-    fig = plt.figure(figsize=(NAT_COMP_SCI.width("double"), cm(11.2)), layout="constrained")
-    fig.get_layout_engine().set(h_pad=0.02, hspace=0.0, wspace=0.06)
-    gs = GridSpec(2, 2, figure=fig, height_ratios=[2.3, 1.0])
+    # chemparseplot's documented layout: a square landscape over a short strip.
+    fig = plt.figure(figsize=(NAT_COMP_SCI.width("double"), cm(12.6)), layout="constrained")
+    fig.get_layout_engine().set(h_pad=0.03, w_pad=0.03, hspace=0.02, wspace=0.08)
+    gs = GridSpec(2, 2, figure=fig, height_ratios=[3.2, 1.0])
     top_axes = []
 
     for col_i, (sys_key, title, band_specs, extra_cons, rot_str) in enumerate(systems):
@@ -627,12 +627,7 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
         gr_arr, gp_arr = rmsd_gradients(pos_arr, grad_arr, r_pos, p_pos)
         basis = compute_projection_basis(rr_arr, rp_arr)
 
-        # Fade by distance to the nearest observation rather than by relative
-        # variance: a variance cut breaks a sparse band into islands, while a
-        # distance cut keeps one connected surface around the sampled valley.
-        s_fit, d_fit = project_to_sd(rr_arr, rp_arr, basis)
-        support = 0.22 * max(float(np.ptp(s_fit)), float(np.ptp(d_fit)))
-        surf = plot_landscape_surface(
+        plot_landscape_surface(
             ax,
             rr_arr,
             rp_arr,
@@ -646,47 +641,17 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
             basis=basis,
             auto_thin=True,
             max_surface_points=48,
-            show_variance_contours=True,
-            variance_label=lambda v: "",
-            fade_distance_above=support,
+            show_variance_contours=False,
         )
-        # Override equal/box aspect so wide double-column valley panels fill cleanly
-        ax.set_box_aspect(None)
         ax.set_aspect("auto")
-        for txt in list(ax.texts):
-            txt.set_fontsize(5.0)
-            txt.set_alpha(0.75)
-            # Contour labels placed outside the plotted window would print over the title.
-            txt.set_clip_on(True)
-            if hasattr(txt, "set_annotation_clip"):
-                txt.set_annotation_clip(True)
+        ax.set_box_aspect(1.0)
 
         # Tighten y-limits around observed valley so contours and paths dominate
         s_obs, d_obs = project_to_sd(rr_arr, rp_arr, basis)
         s_span = max(0.3, float(s_obs.max() - s_obs.min()))
         d_span = max(0.25, float(d_obs.max() - d_obs.min()))
         ax.set_xlim(float(s_obs.min()) - 0.08 * s_span, float(s_obs.max()) + 0.08 * s_span)
-        ax.set_ylim(float(d_obs.min()) - 0.35 * d_span, float(d_obs.max()) + 0.72 * d_span)
-        # Drop contour labels whose text box leaves the plotted window; they
-        # would print over the panel title.
-        renderer = fig.canvas.get_renderer()
-        box = ax.get_window_extent(renderer)
-        for txt in list(ax.texts):
-            tb = txt.get_window_extent(renderer)
-            if tb.x0 < box.x0 or tb.x1 > box.x1 or tb.y0 < box.y0 or tb.y1 > box.y1:
-                txt.remove()
-
-        # Also plot faint climbing-image optimization traces from live stage-ocineb CSV
-        trace_csv = csv_dir / f"{sys_key}_landscape_trace.csv"
-        tdf = pd.read_csv(trace_csv) if trace_csv.exists() else None
-        if tdf is not None and not tdf.empty:
-            for mname, mcol in (("cartesian_cineb", CORAL), ("riemannian_soap_cineb", TEAL)):
-                sub = tdf[(tdf["method"] == mname) & (tdf["is_ci"] == 1)]
-                if not sub.empty:
-                    ts_s, ts_d = project_to_sd(
-                        sub["rmsd_r"].to_numpy(), sub["rmsd_p"].to_numpy(), basis
-                    )
-                    ax.plot(ts_s, ts_d, color=mcol, alpha=0.55, linewidth=0.9, linestyle=":", zorder=4)
+        ax.set_ylim(float(d_obs.min()) - 0.25 * d_span, float(d_obs.max()) + 0.25 * d_span)
 
         # Overlay final converged bands in the shared (s, d) reaction-valley frame
         soap_pk_idx = 0
@@ -739,21 +704,21 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
                         zorder=8,
                     )
 
-        landscape_colorbar(ax, r"$\Delta E$ (eV)")
-        ax.set_title(title, fontsize=7.0, pad=16, loc="center")
+        cb = landscape_colorbar(ax, r"$\Delta E$ (eV)")
+        cb.ax.tick_params(labelsize=6.0)
+        cb.set_label(r"$\Delta E$ (eV)", fontsize=6.6)
+        ax.set_title(title, fontsize=7.0, pad=4, loc="center")
         ax.set_xlabel(r"Reaction progress $s$ ($\mathrm{\AA}$ RMSD)", fontsize=6.6)
         ax.set_ylabel(r"Valley deviation $d$ ($\mathrm{\AA}$ RMSD)", fontsize=6.6)
         ax.tick_params(labelsize=6.0)
-        # Above the axes, under the title, so the legend never covers the surface.
         leg = ax.legend(
-            frameon=False,
+            frameon=True,
+            framealpha=0.85,
+            edgecolor="none",
             fontsize=5.6,
-            loc="lower center",
-            bbox_to_anchor=(0.5, 1.0),
-            ncol=3,
-            columnspacing=1.0,
-            handlelength=1.8,
-            borderaxespad=0.2,
+            loc="upper right",
+            handlelength=2.0,
+            borderaxespad=0.4,
         )
         leg.set_zorder(20)
 
@@ -768,10 +733,10 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
                 soap_frs[-1]["atoms"],
             ]
             strip_labels = [
-                "R\n0.00 eV",
-                f"SOAP TS\n+{soap_frs[soap_pk_idx]['energy'] - e0:.2f} eV",
-                f"Cart. saddle\n+{cart_frs[cart_pk_idx]['energy'] - cart_frs[0]['energy']:.2f} eV",
-                f"P\n{soap_frs[-1]['energy'] - e0:+.2f} eV",
+                "R\n0.00",
+                f"TS\n+{soap_frs[soap_pk_idx]['energy'] - e0:.2f}",
+                f"Cart.\n+{cart_frs[cart_pk_idx]['energy'] - cart_frs[0]['energy']:.2f}",
+                f"P\n{soap_frs[-1]['energy'] - e0:+.2f}",
             ]
         else:
             pre_idx = max(1, soap_pk_idx - 1)
@@ -782,10 +747,10 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
                 soap_frs[-1]["atoms"],
             ]
             strip_labels = [
-                "R\n0.00 eV",
-                f"Pre-TS\n+{soap_frs[pre_idx]['energy'] - e0:.2f} eV",
-                f"TS\n+{soap_frs[soap_pk_idx]['energy'] - e0:.2f} eV",
-                f"P\n{soap_frs[-1]['energy'] - e0:+.2f} eV",
+                "R\n0.00",
+                f"Pre-TS\n+{soap_frs[pre_idx]['energy'] - e0:.2f}",
+                f"TS\n+{soap_frs[soap_pk_idx]['energy'] - e0:.2f}",
+                f"P\n{soap_frs[-1]['energy'] - e0:+.2f}",
             ]
         plot_structure_strip(
             ax_strip,
@@ -793,13 +758,11 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
             labels=strip_labels,
             xyzrender_config="paton",
             rotation=rot_str,
-            zoom=0.5,
+            zoom=0.42,
             show_dividers=True,
             divider_color="#B8C2C8",
             divider_style=":",
-            width_fill_fraction=0.96,
-            label_fontsize=6.2,
-            label_padding_px=1.0,
+            label_fontsize=6.0,
         )
         ax_strip.set_box_aspect(None)
         ax_strip.set_aspect("auto")
