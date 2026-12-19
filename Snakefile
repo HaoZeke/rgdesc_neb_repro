@@ -84,6 +84,8 @@ FIGURES = [
     "fig_xtb_wbo_atlas",
     "fig_mlip_bonding_atlas",
     "fig_claisen_landscape",
+    "fig_claisen_map",
+    "fig_dielsalder_map",
     "fig_benchmark_profiles",
     "fig_tangent_ablation",
     "fig_ocineb_gpridge_ladder",

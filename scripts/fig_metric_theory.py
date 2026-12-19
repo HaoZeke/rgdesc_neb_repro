@@ -1,8 +1,9 @@
 """Proposition 1 on a model surface: the pullback metric keeps every stationary
 point and its Morse index, and moves the basins of attraction.
 
-The surface is the Mueller--Brown potential. The chart is the inverse-distance
-map to three fixed anchors, z_k(x) = 1/|x - a_k|, with its analytic Jacobian,
+The surface is the Mueller--Brown potential. The chart is the inverse distance
+to one fixed anchor below the surface, z(x) = 1/|x - a|, with its analytic
+Jacobian,
 so G(x) = J(x)^T J(x) + lambda_eff(x) I with lambda_eff = lambda * tr(J^T J)/2,
 normalized to unit mean eigenvalue as in the descriptor solvers. Steepest
 descent is integrated in the Euclidean metric and in G from every point of a
@@ -36,7 +37,7 @@ MB_c = np.array([-10.0, -10.0, -6.5, 0.7])
 MB_X0 = np.array([1.0, 0.0, -0.5, -1.0])
 MB_Y0 = np.array([0.0, 0.5, 1.5, 1.0])
 
-ANCHORS = np.array([[-1.35, 0.15], [0.95, 1.75], [0.95, -0.35]])
+ANCHORS = np.array([[-0.2, -0.6]])
 LAMBDA = 0.1
 DOMAIN = (-1.5, 1.2, -0.4, 2.0)
 GUESSES = {
@@ -187,11 +188,15 @@ def main() -> None:
 
     # One start whose basin changes, for the example paths.
     idx = np.flatnonzero(changed)
-    pick = idx[np.argmin(e_start[idx])] if idx.size else int(np.flatnonzero(valid)[0])
+    # The example start sits well inside the changed region: the changed start
+    # with the most changed neighbours on the grid.
+    cmask = changed.reshape(gx.shape).astype(float)
+    dens = sum(np.roll(np.roll(cmask, i, 0), j, 1) for i in range(-6, 7) for j in range(-6, 7))
+    pick = idx[np.argmax(dens.ravel()[idx])] if idx.size else int(np.flatnonzero(valid)[0])
     _, path_e = descend(starts[pick : pick + 1], riemannian=False, record=True)
     _, path_r = descend(starts[pick : pick + 1], riemannian=True, record=True)
 
-    fig, axes = journal_figure(NAT_COMP_SCI, "double", nrows=1, ncols=4, height=cm(5.2))
+    fig, axes = journal_figure(NAT_COMP_SCI, "double", nrows=1, ncols=4, height=cm(5.6))
     egrid = energy_grad_hess(np.stack([gx, gy], -1))[0]
     levels = np.linspace(-150, 100, 16)
     cmap = ListedColormap(BASIN_COLORS)
@@ -209,31 +214,67 @@ def main() -> None:
         ax.set_xticks([])
         ax.set_yticks([])
 
-    ax = axes[0]
-    surface(ax)
-    for gxp in np.linspace(x0 + 0.2, x1 - 0.2, 6):
-        for gyp in np.linspace(y0 + 0.2, y1 - 0.2, 6):
-            p = np.array([gxp, gyp])
-            w, v = np.linalg.eigh(np.linalg.inv(metric(p)))
-            ang = np.degrees(np.arctan2(v[1, 1], v[0, 1]))
-            ax.add_patch(
-                Ellipse(p, 0.16 * np.sqrt(w[1]), 0.16 * np.sqrt(w[0]), angle=ang, fc="none", ec=TEAL, lw=0.7)
-            )
-    ax.plot(*ANCHORS.T, "s", ms=3.0, color=TEAL, mec="black", mew=0.4, clip_on=False, zorder=6)
-    ax.set_title("pullback metric $G(x)^{-1}$", fontsize=7)
+    # a: the surface in relief, with the two descents from one start.
+    spec = axes[0].get_subplotspec()
+    axes[0].remove()
+    ax3 = fig.add_subplot(spec, projection="3d")
+    cap = 100.0
+    zgrid = np.where(egrid <= cap, egrid, np.nan)
+    ax3.plot_surface(
+        gx, gy, zgrid, cmap="GnBu_r", vmin=-150, vmax=cap + 60, rcount=100, ccount=100,
+        linewidth=0, antialiased=False, alpha=0.6, rasterized=True,
+    )
 
-    for ax, lab, title in ((axes[1], lab_e, "Euclidean basins"), (axes[2], lab_r, "Riemannian basins")):
+    def lifted(path):
+        xy = path[::8, 0, :]
+        return xy[:, 0], xy[:, 1], np.minimum(energy_grad_hess(xy)[0], cap) + 3.0
+
+    ax3.plot(*lifted(path_e), color=SLATE, lw=1.1, ls="--", zorder=10)
+    ax3.plot(*lifted(path_r), color=TEAL, lw=1.3, zorder=11)
+    e_pick = min(float(e_start[pick]), cap) + 3.0
+    ax3.plot([starts[pick, 0]], [starts[pick, 1]], [e_pick], "*", ms=6, color="black", zorder=12)
+    for name, x in cps.items():
+        ez = float(energy_grad_hess(x)[0]) + 3.0
+        if name.startswith("min"):
+            ax3.plot([x[0]], [x[1]], [ez], "o", ms=3.2, mfc="white", mec="black", mew=0.7, zorder=12)
+        else:
+            ax3.plot([x[0]], [x[1]], [ez], "X", ms=4.0, mfc=CORAL, mec="black", mew=0.5, zorder=12)
+    ax3.set_xlim(x0, x1)
+    ax3.set_ylim(y0, y1)
+    ax3.set_zlim(-150, cap)
+    ax3.view_init(elev=44, azim=-68)
+    ax3.set_box_aspect((x1 - x0, y1 - y0, 1.2))
+    ax3.set_axis_off()
+    ax3.set_title("one start, two minima", fontsize=7)
+    ax3.text2D(0.0, 1.0, "a", transform=ax3.transAxes, fontweight="bold", fontsize=8.5, va="bottom")
+
+    # b: Euclidean basins. c: basins in the metric, with its unit ellipses
+    # and the starts that changed minimum drawn solid.
+    for ax, lab, title in ((axes[1], lab_e, "Euclidean basins"), (axes[2], lab_r, "basins in the metric")):
         img = np.where(keep & (lab >= 0), lab, np.nan).reshape(gx.shape)
         ax.pcolormesh(gx, gy, img, cmap=cmap, vmin=-0.5, vmax=2.5, shading="auto", rasterized=True)
         surface(ax)
         ax.set_title(title, fontsize=7)
-    axes[2].contour(
-        gx, gy, changed.reshape(gx.shape).astype(float), levels=[0.5], colors="black", linewidths=0.4, linestyles=":"
+    moved = np.where(changed, 1.0, np.nan).reshape(gx.shape)
+    axes[2].pcolormesh(
+        gx, gy, moved, cmap=ListedColormap([CORAL]), vmin=0, vmax=1, alpha=0.55, shading="auto", rasterized=True
+    )
+    for gxp in np.linspace(x0 + 0.25, x1 - 0.25, 5):
+        for gyp in np.linspace(y0 + 0.25, y1 - 0.25, 5):
+            pt = np.array([gxp, gyp])
+            w, v = np.linalg.eigh(np.linalg.inv(metric(pt)))
+            ang = np.degrees(np.arctan2(v[1, 1], v[0, 1]))
+            axes[2].add_patch(
+                Ellipse(pt, 0.15 * np.sqrt(w[1]), 0.15 * np.sqrt(w[0]), angle=ang, fc="none", ec=TEAL, lw=0.6, zorder=4)
+            )
+    axes[2].plot(*ANCHORS.T, "s", ms=3.0, color=TEAL, mec="black", mew=0.4, clip_on=False, zorder=6)
+    axes[2].set_title(
+        f"metric basins, {100.0 * changed.sum() / valid.sum():.0f}% moved", fontsize=7
     )
     for ax in axes[1:3]:
-        ax.plot(path_e[:, 0, 0], path_e[:, 0, 1], color=SLATE, lw=0.9, ls="--")
-        ax.plot(path_r[:, 0, 0], path_r[:, 0, 1], color=TEAL, lw=0.9)
-        ax.plot(*starts[pick], "*", ms=5, color="black")
+        ax.plot(path_e[:, 0, 0], path_e[:, 0, 1], color=SLATE, lw=0.9, ls="--", zorder=7)
+        ax.plot(path_r[:, 0, 0], path_r[:, 0, 1], color=TEAL, lw=1.0, zorder=7)
+        ax.plot(*starts[pick], "*", ms=5, color="black", zorder=8)
 
     ax = axes[3]
     ee = np.array([[r["eig_euclid_1"], r["eig_euclid_2"]] for r in rows]).ravel()
@@ -265,8 +306,8 @@ def main() -> None:
     for spine in ("top", "right"):
         ax.spines[spine].set_visible(False)
 
-    label_panels(list(axes), journal=NAT_COMP_SCI, fontweight="bold")
-    save_figure(fig, args.results / "figures" / "fig_metric_theory.pdf")
+    label_panels(list(axes[1:]), labels=["b", "c", "d"], journal=NAT_COMP_SCI, fontweight="bold")
+    save_figure(fig, args.results / "figures" / "fig_metric_theory.pdf", dpi=300)
     print(f"changed basins: {changed.sum()}/{valid.sum()}; indices: {[(r['point'], r['index_euclid'], r['index_metric']) for r in rows]}")
 
 

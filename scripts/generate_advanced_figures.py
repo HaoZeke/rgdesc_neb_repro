@@ -68,6 +68,7 @@ from chemparseplot.plot.neb import (
     plot_structure_strip,
     project_to_sd,
 )
+from chemparseplot.plot.neb_map import MapReference, fit_neb_map, plot_neb_map
 from chemparseplot.plot.palette import RUHI_COLORS, RUHI_CYCLE
 from chemparseplot.plot.reaction import align_reaction, changed_bonds, plot_bonding_atlas
 from chemparseplot.plot.surrogate import rmsd_gradients
@@ -530,6 +531,100 @@ def plot_mlip_claisen_strip(paths_dir: Path, out_path: Path) -> None:
     plt.close(fig)
 
 
+def plot_reaction_map(
+    paths_dir: Path,
+    out_path: Path,
+    band: str,
+    others: list[str],
+    title: str,
+    reference: tuple[str, str] | None = None,
+) -> None:
+    """RMSD map, energy relief and structures of one converged band.
+
+    The plate is ``chemparseplot.plot.neb_map.plot_neb_map`` (MethodsX 2026,
+    doi:10.1016/j.mex.2026.103851). ``band`` is the path that is drawn; the
+    images of the ``others`` add energies and projected gradients to the
+    gradient-informed Matern fit. ``reference`` names a label and a band whose
+    highest interior image is marked on the map and shown beside the path. A
+    band that ends on a different saddle belongs in ``reference`` and not in
+    ``others``: its images project close to the drawn path at other energies.
+    """
+    band_path = paths_dir / band
+    if not band_path.exists():
+        return
+    final = _read_con(band_path)
+    r_pos = final[0]["positions"].reshape(-1)
+    p_pos = final[-1]["positions"].reshape(-1)
+    root_n = np.sqrt(len(final[0]["atoms"]))
+
+    def distances(pos: np.ndarray) -> tuple[float, float]:
+        return (
+            float(np.linalg.norm(pos - r_pos) / root_n),
+            float(np.linalg.norm(pos - p_pos) / root_n),
+        )
+
+    def key(frame: dict) -> tuple[int, int]:
+        rr, rp = distances(frame["positions"].reshape(-1))
+        return (int(round(rr * 500)), int(round(rp * 500)))
+
+    rows = [(frame, 1) for frame in final]
+    seen = {key(frame) for frame in final}
+    for name in others:
+        path = paths_dir / name
+        if not path.exists():
+            continue
+        for frame in _read_con(path):
+            k = key(frame)
+            if k in seen:
+                continue
+            seen.add(k)
+            rows.append((frame, 0))
+
+    pos = np.asarray([frame["positions"].reshape(-1) for frame, _ in rows], dtype=float)
+    grad = np.asarray([-frame["forces"].reshape(-1) for frame, _ in rows], dtype=float)
+    energy = np.asarray([frame["energy"] for frame, _ in rows], dtype=float)
+    steps = np.asarray([step for _, step in rows])
+    rr = np.linalg.norm(pos - r_pos, axis=1) / root_n
+    rp = np.linalg.norm(pos - p_pos, axis=1) / root_n
+    grad_r, grad_p = rmsd_gradients(pos, grad, r_pos, p_pos)
+
+    references = ()
+    if reference is not None and (paths_dir / reference[1]).exists():
+        ref_frames = _read_con(paths_dir / reference[1])
+        ref_e = np.asarray([frame["energy"] for frame in ref_frames], dtype=float)
+        top = 1 + int(np.argmax(ref_e[1:-1]))
+        ref_r, ref_p = distances(ref_frames[top]["positions"].reshape(-1))
+        label = f"{reference[0]} ({ref_e[top] - ref_e[0]:.2f} eV)"
+        references = (MapReference(label, ref_r, ref_p, ref_frames[top]["atoms"]),)
+
+    data = fit_neb_map(
+        rr,
+        rp,
+        energy,
+        steps=steps,
+        grad_r=grad_r,
+        grad_p=grad_p,
+        references=references,
+        method="grad_matern",
+    )
+    # The plate carries its own type sizes; the journal preset of this script
+    # is set aside while it is drawn.
+    with matplotlib.rc_context():
+        matplotlib.rcdefaults()
+        fig = plot_neb_map(data, [frame["atoms"] for frame in final], title=title, show_height=True)
+        # The relief, the field and its contours go into the PDF as images;
+        # the band, the markers and the text stay vector. This keeps each
+        # plate a small file.
+        for ax in fig.axes:
+            if ax.name == "3d":
+                ax.set_rasterized(True)
+                continue
+            for artist in (*ax.images, *ax.collections):
+                artist.set_rasterized(True)
+        fig.savefig(out_path, dpi=76)
+        plt.close(fig)
+
+
 # =============================================================================
 # Figure C: Authentic MethodsX 2026 Gradient-Informed Matern (s, d) Landscape
 #           via chemparseplot.plot.neb.plot_landscape_surface + rmsd_gradients
@@ -543,7 +638,7 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
             "Claisen [3,3], UMA-S-1.1",
             [
                 ("soap", "uma_17_claisen_soap_lbfgs_idpp.con", TEAL, "Riem. SOAP (1.342 eV)"),
-                ("cart", "uma_17_claisen_cartesian_cineb_idpp.con", CORAL, "Cart. CI-NEB (spur. 2.264 eV)"),
+                ("cart", "uma_17_claisen_cartesian_cineb_idpp.con", CORAL, "Cart. CI-NEB (2.264 eV)"),
                 ("ace", "uma_17_claisen_ace_lbfgs_idpp.con", INDIGO, "Riem. ACE"),
             ],
             [
@@ -570,15 +665,20 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
         ),
     ]
 
-    # chemparseplot's documented layout: a square landscape over a short strip.
-    fig = plt.figure(figsize=(NAT_COMP_SCI.width("double"), cm(10.6)), layout="constrained")
-    fig.get_layout_engine().set(h_pad=0.03, w_pad=0.03, hspace=0.02, wspace=0.08)
-    gs = GridSpec(2, 2, figure=fig, height_ratios=[3.2, 1.0])
+    # Landscape over a strip of structures. The landscape keeps one length
+    # scale on both axes, since s and d are both RMSD distances.
+    box_aspect = 0.62
+    # Separate subfigures, so the strips use the full column width instead of
+    # inheriting the margins of the landscape axes and colorbars.
+    fig = plt.figure(figsize=(NAT_COMP_SCI.width("double"), cm(9.8)), layout="constrained")
+    sub_top, sub_bot = fig.subfigures(2, 1, height_ratios=[1.5, 1.0])
+    land_axes = sub_top.subplots(1, 2)
+    strip_axes = sub_bot.subplots(1, 2)
     top_axes = []
 
     for col_i, (sys_key, title, band_specs, extra_cons, rot_str) in enumerate(systems):
-        ax = fig.add_subplot(gs[0, col_i])
-        ax_strip = fig.add_subplot(gs[1, col_i])
+        ax = land_axes[col_i]
+        ax_strip = strip_axes[col_i]
         top_axes.append(ax)
 
         loaded = []
@@ -627,7 +727,12 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
         gr_arr, gp_arr = rmsd_gradients(pos_arr, grad_arr, r_pos, p_pos)
         basis = compute_projection_basis(rr_arr, rp_arr)
 
-        s_fit, _ = project_to_sd(rr_arr, rp_arr, basis)
+        s_fit, d_fit = project_to_sd(rr_arr, rp_arr, basis)
+        s_span = max(0.3, float(np.ptp(s_fit)))
+        xlim = (float(s_fit.min()) - 0.08 * s_span, float(s_fit.max()) + 0.08 * s_span)
+        d_mid = 0.5 * float(d_fit.min() + d_fit.max())
+        d_half = 0.5 * box_aspect * (xlim[1] - xlim[0])
+        ylim = (d_mid - d_half, d_mid + d_half)
         plot_landscape_surface(
             ax,
             rr_arr,
@@ -640,22 +745,18 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
             show_pts=False,
             project_path=True,
             basis=basis,
+            xlim=xlim,
+            ylim=ylim,
             auto_thin=True,
             max_surface_points=48,
             show_variance_contours=False,
-            # Fade cells farther from every observation than 15% of the
+            # Fade cells farther from every observation than 11% of the
             # progress span: the surface there is the prior, not data.
-            fade_distance_above=0.15 * float(np.ptp(s_fit)),
+            fade_distance_above=0.11 * float(np.ptp(s_fit)),
         )
-        ax.set_aspect("auto")
-        ax.set_box_aspect(1.0)
-
-        # Tighten y-limits around observed valley so contours and paths dominate
-        s_obs, d_obs = project_to_sd(rr_arr, rp_arr, basis)
-        s_span = max(0.3, float(s_obs.max() - s_obs.min()))
-        d_span = max(0.25, float(d_obs.max() - d_obs.min()))
-        ax.set_xlim(float(s_obs.min()) - 0.08 * s_span, float(s_obs.max()) + 0.08 * s_span)
-        ax.set_ylim(float(d_obs.min()) - 0.25 * d_span, float(d_obs.max()) + 0.25 * d_span)
+        ax.set_xlim(*xlim)
+        ax.set_ylim(*ylim)
+        ax.set_aspect("equal", adjustable="box")
 
         # Overlay final converged bands in the shared (s, d) reaction-valley frame
         soap_pk_idx = 0
@@ -708,7 +809,11 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
                         zorder=8,
                     )
 
+        # Colorbar as tall as the equal-aspect panel, not as the grid cell.
         cb = landscape_colorbar(ax, r"$\Delta E$ (eV)")
+        field = cb.mappable
+        cb.remove()
+        cb = fig.colorbar(field, cax=ax.inset_axes([1.03, 0.0, 0.035, 1.0]))
         cb.ax.tick_params(labelsize=6.0)
         cb.set_label(r"$\Delta E$ (eV)", fontsize=6.6)
         ax.set_title(title, fontsize=7.0, pad=4, loc="center")
@@ -737,11 +842,12 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
                 soap_frs[-1]["atoms"],
             ]
             strip_labels = [
-                "R\n0.00",
-                f"TS\n+{soap_frs[soap_pk_idx]['energy'] - e0:.2f}",
-                f"Cart.\n+{cart_frs[cart_pk_idx]['energy'] - cart_frs[0]['energy']:.2f}",
-                f"P\n{soap_frs[-1]['energy'] - e0:+.2f}",
+                "Reactant\n0.00 eV",
+                f"SOAP TS\n+{soap_frs[soap_pk_idx]['energy'] - e0:.2f} eV",
+                f"Cart. saddle\n+{cart_frs[cart_pk_idx]['energy'] - cart_frs[0]['energy']:.2f} eV",
+                f"Product\n{soap_frs[-1]['energy'] - e0:+.2f} eV".replace("-", "\u2212"),
             ]
+            strip_colors = [None, TEAL, CORAL, None]
         else:
             pre_idx = max(1, soap_pk_idx - 1)
             strip_atoms = [
@@ -751,27 +857,43 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
                 soap_frs[-1]["atoms"],
             ]
             strip_labels = [
-                "R\n0.00",
-                f"Pre-TS\n+{soap_frs[pre_idx]['energy'] - e0:.2f}",
-                f"TS\n+{soap_frs[soap_pk_idx]['energy'] - e0:.2f}",
-                f"P\n{soap_frs[-1]['energy'] - e0:+.2f}",
+                "Reactants\n0.00 eV",
+                f"Before TS\n+{soap_frs[pre_idx]['energy'] - e0:.2f} eV",
+                f"SOAP TS\n+{soap_frs[soap_pk_idx]['energy'] - e0:.2f} eV",
+                f"Product\n{soap_frs[-1]['energy'] - e0:+.2f} eV".replace("-", "\u2212"),
             ]
+            strip_colors = [None, None, TEAL, None]
         plot_structure_strip(
             ax_strip,
             strip_atoms,
             labels=strip_labels,
             xyzrender_config="paton",
-            rotation=rot_str,
-            zoom=0.6,
+            # One face-on view and one length scale for the four structures,
+            # so a longer bond reads as longer.
+            rotation="principal",
+            uniform_scale=True,
+            width_fill_fraction=0.9,
             show_dividers=True,
             divider_color="#B8C2C8",
             divider_style=":",
-            label_fontsize=6.0,
+            label_fontsize=6.2,
+            label_colors=strip_colors,
+            sublabel_weight="normal",
         )
-        ax_strip.set_box_aspect(None)
-        ax_strip.set_aspect("auto")
 
-    label_panels(top_axes, journal=NAT_COMP_SCI, fontweight="bold")
+    # label_panels resolves positions on a Figure; these axes live in a
+    # SubFigure, so the letters are placed directly.
+    for letter, ax in zip("ab", top_axes, strict=True):
+        ax.text(
+            -0.2,
+            1.08,
+            letter,
+            transform=ax.transAxes,
+            fontsize=NAT_COMP_SCI.class_sizes[0],
+            fontweight="bold",
+            ha="left",
+            va="bottom",
+        )
     save_figure(fig, out_path)
     plt.close(fig)
 
@@ -1168,7 +1290,7 @@ def plot_multisaddle_akmc(
     ms_df: pd.DataFrame | None,
     out_path: Path,
 ) -> None:
-    """Two-panel figure: Sylvester Morse-index & Hessian conditioning + LJ7 multi-saddle aKMC/AMSEL discovery."""
+    """Two-panel figure: Sylvester Morse-index & Hessian conditioning + LJ7 multi-saddle aKMC discovery."""
     fig, (ax_l, ax_r) = journal_figure(
         NAT_COMP_SCI, "double", nrows=1, ncols=2, height=cm(7.8)
     )
@@ -1211,7 +1333,7 @@ def plot_multisaddle_akmc(
         ax_l.set_yticklabels([pretty_syl.get(s, s) for s in syl_df["system"]])
         ax_l.set_ylim(-0.55, len(y) - 0.15)
         ax_l.set_xlabel(r"Positive-subspace Hessian condition number $\kappa_+$ (log)")
-        ax_l.set_title("Sylvester index preservation & conditioning (UMA)")
+        ax_l.set_title("Index preservation and conditioning (UMA)")
         ax_l.legend(
             frameon=False,
             loc="upper right",
@@ -1226,10 +1348,10 @@ def plot_multisaddle_akmc(
     # Panel b: Multi-saddle basin escape discovery curve on LJ7 (D5h -> competing exit saddles)
     if ms_df is not None and not ms_df.empty:
         pol_meta = [
-            ("riemannian_deflated", r"Riem. $G_\lambda^{-1}$ + SOAP deflation (AMSEL)", TEAL, "-", 2.1),
-            ("cartesian_deflated", "Cartesian + SOAP deflation (control)", INDIGO, ":", 1.85),
+            ("riemannian_deflated", r"Riem. $G_\lambda^{-1}$ + SOAP deflation", TEAL, "-", 2.1),
+            ("cartesian_deflated", "Cartesian + SOAP deflation", INDIGO, ":", 1.85),
             ("riemannian_g_inv", r"Riem. $G_\lambda^{-1}$ shaped pushes", COPPER, "-.", 1.85),
-            ("cartesian_random", "Cartesian isotropic pushes (eOn baseline)", SLATE, "--", 1.7),
+            ("cartesian_random", "Cartesian random launches", SLATE, "--", 1.7),
         ]
         for pkey, plbl, pcol, pls, plw in pol_meta:
             sub = ms_df[ms_df["policy"] == pkey].sort_values("launch_idx")
@@ -1240,7 +1362,7 @@ def plot_multisaddle_akmc(
             ax_r.step(cx, cy, where="post", color=pcol, linestyle=pls, linewidth=plw, label=plbl)
         ax_r.set_xlabel(r"Cumulative Lanczos force evaluations ($\times 10^3$)")
         ax_r.set_ylabel("Unique certified index-1 saddles found")
-        ax_r.set_title(r"Multi-saddle basin discovery ($\mathrm{LJ}_7\ D_{5h}$, 36 launches)")
+        ax_r.set_title(r"$\mathrm{LJ}_7\ D_{5h}$ multi-saddle search, one seed")
         ax_r.legend(frameon=False, loc="lower right", fontsize=5.8)
         ax_r.grid(True, alpha=0.22, linewidth=0.4)
 
@@ -1543,6 +1665,31 @@ def main() -> None:
         plot_benchmark_profiles(mlip, ocineb, gpridge, fig_dir / "fig_benchmark_profiles.pdf")
         plot_mlip_claisen_strip(paths_dir, fig_dir / "fig_mlip_claisen_strip.pdf")
         plot_claisen_landscape(paths_dir, csv_dir, fig_dir / "fig_claisen_landscape.pdf")
+        plot_reaction_map(
+            paths_dir,
+            fig_dir / "fig_claisen_map.pdf",
+            "uma_17_claisen_soap_lbfgs_idpp.con",
+            [
+                "uma_17_claisen_ace_lbfgs_idpp.con",
+                "uma_17_claisen_morse_pair_lbfgs_idpp.con",
+                "uma_17_claisen_riemannian_soap_ocineb_idpp.con",
+            ],
+            "Claisen rearrangement, SOAP metric",
+            reference=("Cartesian saddle", "uma_17_claisen_cartesian_cineb_idpp.con"),
+        )
+        plot_reaction_map(
+            paths_dir,
+            fig_dir / "fig_dielsalder_map.pdf",
+            "uma_09_parentdielsalder_soap_lbfgs_idpp.con",
+            [
+                "uma_09_parentdielsalder_ace_lbfgs_idpp.con",
+                "uma_09_parentdielsalder_morse_pair_lbfgs_idpp.con",
+                "uma_09_parentdielsalder_cartesian_cineb_idpp.con",
+                "uma_09_parentdielsalder_riemannian_soap_ocineb_idpp.con",
+                "uma_09_parentdielsalder_cartesian_ocineb_idpp.con",
+            ],
+            "Diels–Alder cycloaddition, SOAP metric",
+        )
         plot_mlip_bonding_atlas(paths_dir, fig_dir / "fig_mlip_bonding_atlas.pdf")
         if gpridge is not None:
             plot_ocineb_gpridge_ladder(

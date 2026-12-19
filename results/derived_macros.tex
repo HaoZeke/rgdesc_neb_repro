@@ -56,13 +56,17 @@
 \newcommand{\MlipUmaRiemCertified}{27}
 \newcommand{\MlipUmaRiemAll}{27}
 \newcommand{\MlipCartConcertedConv}{12}
+\newcommand{\MlipRiemMatchedPairs}{36}
+\newcommand{\MlipRiemFewerCalls}{34}
 \newcommand{\UmaClaisenRiemLamLo}{-16.71}
 \newcommand{\UmaClaisenRiemLamHi}{-16.47}
 \newcommand{\MetaClaisenRiemLamLo}{-14.70}
 \newcommand{\MetaClaisenRiemLamHi}{-14.31}
 \newcommand{\TheoryCritCount}{5}
 \newcommand{\TheoryIndexMatched}{5}
-\newcommand{\TheoryBasinChangedPct}{11}
+\newcommand{\TheoryBasinChangedPct}{21}
+\newcommand{\TheoryBasinGrid}{200}
+\newcommand{\TheoryBasinStarts}{34,952}
 \newcommand{\MlipEdTableRows}{01 HCN ($0^\circ$) & 1377* & \textbf{102} & 117 & 132 & 1392* & \textbf{297} & 432 & 527 \\
 01 HCN ($30^\circ$) & 455 & \textbf{107} & 147 & 132 & 1402* & \textbf{362} & 497 & 717 \\
 03 $\mathrm{H_2CO}$ ($0^\circ$) & 1188 & \textbf{412} & 557 & 777 & 713 & \textbf{447} & \textbf{447} & 677 \\
@@ -129,7 +133,9 @@
 \newcommand{\RotHtwoCoSoapAltBarrier}{4.486}
 \newcommand{\RotHtwoCoSoapAltAngles}{180}
 \newcommand{\RotHtwoCoOasFailedMinE}{7}
+\newcommand{\RotSweepMinCalls}{97}
 \newcommand{\ClaisenIrcOasMaxDr}{0.018}
+\newcommand{\ClaisenIrcOasLam}{-16.5}
 \newcommand{\ClaisenIrcOasMaxDp}{0.052}
 \newcommand{\ClaisenIrcOasConnectCount}{3}
 \newcommand{\ClaisenIrcOasLamLo}{-16.71}
@@ -141,6 +147,7 @@
 \newcommand{\ClaisenIrcCartJoinsEnds}{No}
 \newcommand{\ClaisenIrcCartCthreeOfive}{1.23}
 \newcommand{\ClaisenIrcCartTsMaxF}{0.050}
+\newcommand{\ClaisenIrcCartBranchSpanMeV}{7}
 \newcommand{\UmaClaisenReactantE}{-7360.36}
 \newcommand{\UmaClaisenProductE}{-7361.15}
 \newcommand{\MlipSiFullRows}{UMA & 01 HCN ($0^\circ$) & Cart. CI-NEB & --- & No & 1377 & 5.946 & --- & NA \\
@@ -288,6 +295,10 @@ Cartesian CI-NEB & 2.264 & $-0.012$ & 2.74 & 4.05 & $-7358.105$ & $-7358.093$ & 
 \newcommand{\RgminSoapDeeperBTask}{UMA Diels--Alder}
 \newcommand{\RgminSoapDeeperCMeV}{-38.5}
 \newcommand{\RgminSoapDeeperCTask}{PET-MAD H\textsubscript{2}CO}
+\newcommand{\RgminSoapSameMinTasks}{8}
+\newcommand{\RgminSoapLowerMinTasks}{3}
+\newcommand{\RgminSoapSameMinEvals}{176}
+\newcommand{\RgminEuclSameMinEvals}{181}
 \newcommand{\SylHtwoCoKEucl}{40.78}
 \newcommand{\SylHtwoCoKRiem}{157.64}
 \newcommand{\SylHtwoCoRatio}{0.26}
@@ -362,6 +373,10 @@ Cartesian CI-NEB & 2.264 & $-0.012$ & 2.74 & 4.05 & $-7358.105$ & $-7358.093$ & 
 \newcommand{\NebHcnLam}{-33.32}
 \newcommand{\NebCuSoapBarrier}{0.445}
 \newcommand{\NebHcnSoapCutRatio}{12.4}
+\newcommand{\NebLjAceFailedAngles}{15, 45}
+\newcommand{\NebLjMorseFailedAngles}{0}
+\newcommand{\NebLjBarrierMin}{1.69}
+\newcommand{\NebLjBarrierMax}{3.96}
 \newcommand{\XtbRiemCertified}{11}
 \newcommand{\XtbRiemAll}{11}
 \newcommand{\XtbHcnCartConverged}{No}
@@ -391,6 +406,10 @@ Cartesian CI-NEB & 2.264 & $-0.012$ & 2.74 & 4.05 & $-7358.105$ & $-7358.093$ & 
 \newcommand{\MsSeedCount}{32}
 \newcommand{\MsSeedLaunches}{36}
 \newcommand{\MsSeedMdimIters}{400}
+\newcommand{\MsSeedEuclIters}{140}
+\newcommand{\MsSeedMdimMatchedHits}{0.0}
+\newcommand{\MsSeedMdimMatchedCalls}{21,234}
+\newcommand{\MdimSweepGeoHits}{0.5}
 \newcommand{\MsSeedCartHits}{17.2}
 \newcommand{\MsSeedCartUnique}{4.8}
 \newcommand{\MsSeedCartCalls}{19,792}
@@ -478,6 +497,8 @@ Cartesian CI-NEB & 2.264 & $-0.012$ & 2.74 & 4.05 & $-7358.105$ & $-7358.093$ & 
 \newcommand{\CutClFiveSpecF}{0.087}
 \newcommand{\CutClFiveSpecNlml}{4.3}
 \newcommand{\CutClFiveSpecFloorRatio}{1.0}
+\newcommand{\CutClFiveSpecSigF}{4.39\times 10^{-4}}
+\newcommand{\CutClFiveSpecSigPerp}{0.19}
 \newcommand{\CutClFiveSpecAtBound}{\(\sigma_{\perp}^2\)}
 \newcommand{\CutClSevenRawE}{322.3}
 \newcommand{\CutClSevenRawF}{0.169}
@@ -487,6 +508,8 @@ Cartesian CI-NEB & 2.264 & $-0.012$ & 2.74 & 4.05 & $-7358.105$ & $-7358.093$ & 
 \newcommand{\CutClSevenSpecF}{0.090}
 \newcommand{\CutClSevenSpecNlml}{7.0}
 \newcommand{\CutClSevenSpecFloorRatio}{1.0}
+\newcommand{\CutClSevenSpecSigF}{4.17\times 10^{-4}}
+\newcommand{\CutClSevenSpecSigPerp}{0.21}
 \newcommand{\CutClSevenSpecAtBound}{\(\sigma_{\perp}^2\)}
 \newcommand{\CutDaRank}{36}
 \newcommand{\CutDaHoriz}{42}
@@ -499,6 +522,8 @@ Cartesian CI-NEB & 2.264 & $-0.012$ & 2.74 & 4.05 & $-7358.105$ & $-7358.093$ & 
 \newcommand{\CutDaFiveSpecF}{0.068}
 \newcommand{\CutDaFiveSpecNlml}{0.6}
 \newcommand{\CutDaFiveSpecFloorRatio}{27.4}
+\newcommand{\CutDaFiveSpecSigF}{1.18\times 10^{-4}}
+\newcommand{\CutDaFiveSpecSigPerp}{0.13}
 \newcommand{\CutDaFiveSpecAtBound}{\(\ell_{\perp}\)}
 \newcommand{\CutDaSevenRawE}{244.7}
 \newcommand{\CutDaSevenRawF}{0.689}
@@ -508,6 +533,8 @@ Cartesian CI-NEB & 2.264 & $-0.012$ & 2.74 & 4.05 & $-7358.105$ & $-7358.093$ & 
 \newcommand{\CutDaSevenSpecF}{0.068}
 \newcommand{\CutDaSevenSpecNlml}{-0.3}
 \newcommand{\CutDaSevenSpecFloorRatio}{25.7}
+\newcommand{\CutDaSevenSpecSigF}{1.11\times 10^{-4}}
+\newcommand{\CutDaSevenSpecSigPerp}{0.13}
 \newcommand{\CutDaSevenSpecAtBound}{\(\ell_{\perp}\)}
 \newcommand{\CutFitsConverged}{7}
 \newcommand{\CutFits}{8}
@@ -1321,5 +1348,7 @@ Cartesian CI-NEB & 2.264 & $-0.012$ & 2.74 & 4.05 & $-7358.105$ & $-7358.093$ & 
 \newcommand{\DdClaisenGainMax}{16.6}
 \newcommand{\DdDaGainMin}{15.6}
 \newcommand{\DdDaGainMax}{16.5}
+\newcommand{\PullbackCancelMagnitude}{10^{13}}
+\newcommand{\PullbackCancelTol}{10^{-10}}
 \newcommand{\ArchiveCsvCount}{27}
 \newcommand{\ArchiveTrajCount}{286}
