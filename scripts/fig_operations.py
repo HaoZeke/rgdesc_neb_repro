@@ -150,13 +150,15 @@ def panel_multisaddle(ax, df: pd.DataFrame) -> None:
         ax.plot(x, y, color=col, lw=1.4, ls=ls, label=f"{label} ({unique:.1f})", zorder=3 if front else 2)
         ax.plot(x[-1], y[-1], "o", ms=3.2, color=col, zorder=4)
     ax.set_xlim(0, None)
-    ax.set_ylim(0, None)
+    # Headroom above the curves keeps the legend clear of them.
+    ax.set_ylim(0, 1.45 * ax.get_ylim()[1])
     ax.legend(
-        loc="lower right",
+        loc="upper left",
         fontsize=5.8,
         frameon=False,
         handlelength=2.4,
-        title=f"policy (distinct mechanisms), mean of {n_seeds} seeds",
+        labelspacing=0.3,
+        title=f"mean of {n_seeds} seeds (distinct mechanisms)",
         title_fontsize=5.8,
         alignment="left",
     )
