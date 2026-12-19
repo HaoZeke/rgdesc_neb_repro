@@ -690,6 +690,15 @@ def rotation_macros(csv_dir: Path) -> list[str]:
     ]
     if stuck:
         out.append(macro("RotHtwoCoOasFailedMinE", str(math.floor(min(stuck)))))
+    # Fewest force calls of a converged index-1 run: bounds the Poisson term
+    # 1/mean of the negative binomial coefficient of variation.
+    ok_calls = [
+        int(r["force_calls"])
+        for r in data
+        if truthy(r["converged"]) and r["saddle_index"] == "1"
+    ]
+    if ok_calls:
+        out.append(macro("RotSweepMinCalls", str(min(ok_calls))))
     return out
 
 
@@ -742,7 +751,6 @@ def irc_macros(csv_dir: Path, mlip_log: Path | None) -> list[str]:
         )
         out.append(macro("ClaisenIrcCartCthreeOfive", f"{float(cart['c3_o5_ts']):.2f}"))
         out.append(macro("ClaisenIrcCartTsMaxF", f"{float(cart['ts_max_force']):.3f}"))
-        out.append(macro("ClaisenIrcCartLam", f"{float(cart['lambda0']):.3f}"))
         span = max(
             abs(float(cart["e_plus_eV"]) - float(cart["e_ts_eV"])),
             abs(float(cart["e_minus_eV"]) - float(cart["e_ts_eV"])),
@@ -940,6 +948,26 @@ def neb_macros(csv_dir: Path) -> list[str]:
     )
     ratio = int(hcn_cart["force_calls"]) / int(hcn_soap["force_calls"])
     out.append(macro("NebHcnSoapCutRatio", f"{ratio:.1f}"))
+    # LJ7 from linear paths: the endpoint rotations at which a chart misses the
+    # force tolerance, and the barrier range of the certified index-1 saddles.
+    lj_angle = {"lj7_clean": "0", "lj7_rot15": "15", "lj7_rot45": "45"}
+    lj = [r for r in data if r["system"] in lj_angle]
+    for dkey, desc in (("Ace", "ace"), ("Morse", "morse_pair")):
+        failed = [
+            lj_angle[r["system"]]
+            for r in lj
+            if (r["method"], r["descriptor"], r["init_kind"])
+            == ("descriptor_cineb", desc, "linear")
+            and not truthy(r["converged"])
+        ]
+        out.append(macro(f"NebLj{dkey}FailedAngles", ", ".join(failed) or "none"))
+    lj_barriers = [
+        float(r["barrier"])
+        for r in lj
+        if truthy(r["converged"]) and r["saddle_index"] == "1"
+    ]
+    out.append(macro("NebLjBarrierMin", f"{min(lj_barriers):.2f}"))
+    out.append(macro("NebLjBarrierMax", f"{max(lj_barriers):.2f}"))
     return out
 
 
@@ -1094,6 +1122,8 @@ def multisaddle_seed_macros(csv_dir: Path) -> list[str]:
 
     # The metric dimer's iteration budget, the bench default (RGDESC_MDIMER_ITERS).
     out.append(macro("MsSeedMdimIters", "400"))
+    # The Euclidean dimer's iteration budget (bench: sess.run(&counter, 140)).
+    out.append(macro("MsSeedEuclIters", "140"))
     # At the Cartesian dimer's own budget the metric dimer certifies nothing.
     sweep = csv_dir / "metric_dimer_sweep.csv"
     if sweep.is_file():
@@ -1113,6 +1143,16 @@ def multisaddle_seed_macros(csv_dir: Path) -> list[str]:
                         "MsSeedMdimMatchedCalls",
                         f"{int(float(r['mean_force_calls'])):,}",
                     )
+                )
+            # Geometric-mean step scaling at the raised budget, the only other
+            # setting of the sweep that finds a saddle.
+            if (r["step_scale"], r["iterations"], r["policy"]) == (
+                "geo",
+                "400",
+                "metric_dimer",
+            ):
+                out.append(
+                    macro("MdimSweepGeoHits", f"{float(r['mean_index1_hits']):.1f}")
                 )
     for policy, stem in stems.items():
         if any((s, policy) not in per for s in seeds):
@@ -1730,6 +1770,24 @@ def theory_macros(csv_dir: Path) -> list[str]:
         macro("TheoryCritCount", str(len(pts))),
         macro("TheoryIndexMatched", str(matched)),
         macro("TheoryBasinChangedPct", f"{float(b['changed_pct']):.0f}"),
+        # Grid points per axis, and the starts that descend to a minimum
+        # under both metrics (the base of the percentage).
+        macro("TheoryBasinGrid", b["grid"]),
+        macro("TheoryBasinStarts", f"{int(b['starts']):,}"),
+    ]
+
+
+def source_constant_macros() -> list[str]:
+    """Constants of an upstream unit test quoted in the Supplementary text.
+
+    rgdesc crates/rgdesc-core/src/analysis.rs,
+    pullback_compensated_gram_preserves_precision_on_canceling_jacobian: the
+    right-hand side cancels terms of magnitude 1e13 and the test asserts both
+    step components to within 1e-10.
+    """
+    return [
+        macro("PullbackCancelMagnitude", "10^{13}"),
+        macro("PullbackCancelTol", "10^{-10}"),
     ]
 
 
@@ -1763,6 +1821,7 @@ def main() -> None:
     lines += gpridge_si_table_macros(csv_dir)
     lines += spectral_macros(csv_dir)
     lines += dd64_macros(csv_dir)
+    lines += source_constant_macros()
     lines.append(macro("ArchiveCsvCount", str(len(list(csv_dir.glob("*.csv"))))))
     lines.append(
         macro(
