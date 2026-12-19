@@ -1112,6 +1112,10 @@ def spectral_cutoff_macros(csv_dir: Path) -> list[str]:
         if vs.endswith("Spec"):
             ratio = float(r["residual_sf2"]) / float(r["residual_sf2_floor"])
             out.append(macro(f"Cut{ss}{vs}FloorRatio", f"{ratio:.1f}"))
+            # Fitted variances of the pullback signal and of the Cartesian
+            # residual: their ratio says which term carries the model.
+            out.append(macro(f"Cut{ss}{vs}SigF", sci(float(r["sf2"]))))
+            out.append(macro(f"Cut{ss}{vs}SigPerp", f"{float(r['residual_sf2']):.2f}"))
         # Hyperparameters the optimizer left on a bound, as math for the text.
         names = [b for b in re.split(r"[;|, ]+", r.get("at_bound", "")) if b]
         out.append(

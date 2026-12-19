@@ -543,7 +543,7 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
             "Claisen [3,3], UMA-S-1.1",
             [
                 ("soap", "uma_17_claisen_soap_lbfgs_idpp.con", TEAL, "Riem. SOAP (1.342 eV)"),
-                ("cart", "uma_17_claisen_cartesian_cineb_idpp.con", CORAL, "Cart. CI-NEB (spur. 2.264 eV)"),
+                ("cart", "uma_17_claisen_cartesian_cineb_idpp.con", CORAL, "Cart. CI-NEB (2.264 eV)"),
                 ("ace", "uma_17_claisen_ace_lbfgs_idpp.con", INDIGO, "Riem. ACE"),
             ],
             [
@@ -570,15 +570,20 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
         ),
     ]
 
-    # chemparseplot's documented layout: a square landscape over a short strip.
-    fig = plt.figure(figsize=(NAT_COMP_SCI.width("double"), cm(10.6)), layout="constrained")
-    fig.get_layout_engine().set(h_pad=0.03, w_pad=0.03, hspace=0.02, wspace=0.08)
-    gs = GridSpec(2, 2, figure=fig, height_ratios=[3.2, 1.0])
+    # Landscape over a strip of structures. The landscape keeps one length
+    # scale on both axes, since s and d are both RMSD distances.
+    box_aspect = 0.62
+    # Separate subfigures, so the strips use the full column width instead of
+    # inheriting the margins of the landscape axes and colorbars.
+    fig = plt.figure(figsize=(NAT_COMP_SCI.width("double"), cm(9.8)), layout="constrained")
+    sub_top, sub_bot = fig.subfigures(2, 1, height_ratios=[1.5, 1.0])
+    land_axes = sub_top.subplots(1, 2)
+    strip_axes = sub_bot.subplots(1, 2)
     top_axes = []
 
     for col_i, (sys_key, title, band_specs, extra_cons, rot_str) in enumerate(systems):
-        ax = fig.add_subplot(gs[0, col_i])
-        ax_strip = fig.add_subplot(gs[1, col_i])
+        ax = land_axes[col_i]
+        ax_strip = strip_axes[col_i]
         top_axes.append(ax)
 
         loaded = []
@@ -627,7 +632,12 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
         gr_arr, gp_arr = rmsd_gradients(pos_arr, grad_arr, r_pos, p_pos)
         basis = compute_projection_basis(rr_arr, rp_arr)
 
-        s_fit, _ = project_to_sd(rr_arr, rp_arr, basis)
+        s_fit, d_fit = project_to_sd(rr_arr, rp_arr, basis)
+        s_span = max(0.3, float(np.ptp(s_fit)))
+        xlim = (float(s_fit.min()) - 0.08 * s_span, float(s_fit.max()) + 0.08 * s_span)
+        d_mid = 0.5 * float(d_fit.min() + d_fit.max())
+        d_half = 0.5 * box_aspect * (xlim[1] - xlim[0])
+        ylim = (d_mid - d_half, d_mid + d_half)
         plot_landscape_surface(
             ax,
             rr_arr,
@@ -640,22 +650,18 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
             show_pts=False,
             project_path=True,
             basis=basis,
+            xlim=xlim,
+            ylim=ylim,
             auto_thin=True,
             max_surface_points=48,
             show_variance_contours=False,
-            # Fade cells farther from every observation than 15% of the
+            # Fade cells farther from every observation than 11% of the
             # progress span: the surface there is the prior, not data.
-            fade_distance_above=0.15 * float(np.ptp(s_fit)),
+            fade_distance_above=0.11 * float(np.ptp(s_fit)),
         )
-        ax.set_aspect("auto")
-        ax.set_box_aspect(1.0)
-
-        # Tighten y-limits around observed valley so contours and paths dominate
-        s_obs, d_obs = project_to_sd(rr_arr, rp_arr, basis)
-        s_span = max(0.3, float(s_obs.max() - s_obs.min()))
-        d_span = max(0.25, float(d_obs.max() - d_obs.min()))
-        ax.set_xlim(float(s_obs.min()) - 0.08 * s_span, float(s_obs.max()) + 0.08 * s_span)
-        ax.set_ylim(float(d_obs.min()) - 0.25 * d_span, float(d_obs.max()) + 0.25 * d_span)
+        ax.set_xlim(*xlim)
+        ax.set_ylim(*ylim)
+        ax.set_aspect("equal", adjustable="box")
 
         # Overlay final converged bands in the shared (s, d) reaction-valley frame
         soap_pk_idx = 0
@@ -708,7 +714,11 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
                         zorder=8,
                     )
 
+        # Colorbar as tall as the equal-aspect panel, not as the grid cell.
         cb = landscape_colorbar(ax, r"$\Delta E$ (eV)")
+        field = cb.mappable
+        cb.remove()
+        cb = fig.colorbar(field, cax=ax.inset_axes([1.03, 0.0, 0.035, 1.0]))
         cb.ax.tick_params(labelsize=6.0)
         cb.set_label(r"$\Delta E$ (eV)", fontsize=6.6)
         ax.set_title(title, fontsize=7.0, pad=4, loc="center")
@@ -737,11 +747,12 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
                 soap_frs[-1]["atoms"],
             ]
             strip_labels = [
-                "R\n0.00",
-                f"TS\n+{soap_frs[soap_pk_idx]['energy'] - e0:.2f}",
-                f"Cart.\n+{cart_frs[cart_pk_idx]['energy'] - cart_frs[0]['energy']:.2f}",
-                f"P\n{soap_frs[-1]['energy'] - e0:+.2f}",
+                "Reactant\n0.00 eV",
+                f"SOAP TS\n+{soap_frs[soap_pk_idx]['energy'] - e0:.2f} eV",
+                f"Cart. saddle\n+{cart_frs[cart_pk_idx]['energy'] - cart_frs[0]['energy']:.2f} eV",
+                f"Product\n{soap_frs[-1]['energy'] - e0:+.2f} eV".replace("-", "\u2212"),
             ]
+            strip_colors = [None, TEAL, CORAL, None]
         else:
             pre_idx = max(1, soap_pk_idx - 1)
             strip_atoms = [
@@ -751,27 +762,43 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
                 soap_frs[-1]["atoms"],
             ]
             strip_labels = [
-                "R\n0.00",
-                f"Pre-TS\n+{soap_frs[pre_idx]['energy'] - e0:.2f}",
-                f"TS\n+{soap_frs[soap_pk_idx]['energy'] - e0:.2f}",
-                f"P\n{soap_frs[-1]['energy'] - e0:+.2f}",
+                "Reactants\n0.00 eV",
+                f"Before TS\n+{soap_frs[pre_idx]['energy'] - e0:.2f} eV",
+                f"SOAP TS\n+{soap_frs[soap_pk_idx]['energy'] - e0:.2f} eV",
+                f"Product\n{soap_frs[-1]['energy'] - e0:+.2f} eV".replace("-", "\u2212"),
             ]
+            strip_colors = [None, None, TEAL, None]
         plot_structure_strip(
             ax_strip,
             strip_atoms,
             labels=strip_labels,
             xyzrender_config="paton",
-            rotation=rot_str,
-            zoom=0.6,
+            # One face-on view and one length scale for the four structures,
+            # so a longer bond reads as longer.
+            rotation="principal",
+            uniform_scale=True,
+            width_fill_fraction=0.9,
             show_dividers=True,
             divider_color="#B8C2C8",
             divider_style=":",
-            label_fontsize=6.0,
+            label_fontsize=6.2,
+            label_colors=strip_colors,
+            sublabel_weight="normal",
         )
-        ax_strip.set_box_aspect(None)
-        ax_strip.set_aspect("auto")
 
-    label_panels(top_axes, journal=NAT_COMP_SCI, fontweight="bold")
+    # label_panels resolves positions on a Figure; these axes live in a
+    # SubFigure, so the letters are placed directly.
+    for letter, ax in zip("ab", top_axes, strict=True):
+        ax.text(
+            -0.2,
+            1.08,
+            letter,
+            transform=ax.transAxes,
+            fontsize=NAT_COMP_SCI.class_sizes[0],
+            fontweight="bold",
+            ha="left",
+            va="bottom",
+        )
     save_figure(fig, out_path)
     plt.close(fig)
 

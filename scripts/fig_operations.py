@@ -4,8 +4,8 @@ Panels, each comparing the Euclidean (Cartesian) metric with the descriptor
 pullback metric on the same tasks:
 
   a  local relaxation: evaluations per Baker task (results/csv/rgmin_descriptor_relax.csv)
-  b  single-ended multi-saddle search on LJ7: distinct index-1 mechanisms against
-     cumulative force calls (results/csv/multisaddle_lj7_akmc.csv)
+  b  single-ended multi-saddle search on LJ7: index-1 saddles found against
+     cumulative force calls, mean over paired seeds (results/csv/multisaddle_lj7_seeds.csv)
   c  double-ended CI-NEB: per-task force calls, Cartesian against each chart
      (results/csv/mlip_neb.csv)
   d  CI-NEB: Dolan--More performance profile of force calls over the same
@@ -117,29 +117,51 @@ def panel_relax(ax, df: pd.DataFrame) -> None:
 
 
 def panel_multisaddle(ax, df: pd.DataFrame) -> None:
+    """Mean over seeds of the index-1 saddles found against force calls spent.
+
+    Each policy is one curve through its 36 launches: the mean cumulative
+    force calls and the mean cumulative index-1 saddles after each launch,
+    with a band of one standard error over the paired seeds. The bracket in
+    each legend entry is the mean number of distinct mechanisms per seed.
+    """
     spec = [
-        ("cartesian_random", "Cartesian, random launches", GREY, "--"),
+        ("cartesian_random", "Cartesian, random", GREY, "--"),
         ("cartesian_deflated", "Cartesian + deflation", GREY, ":"),
-        ("riemannian_g_inv", "Riemannian minimum mode", "#8fbdf0", "-"),
-        ("riemannian_deflated", "Riemannian + deflation", SOAP, "-"),
+        ("riemannian_g_inv", r"$G_\lambda^{-1}$-shaped", ACE, "-"),
+        ("riemannian_deflated", r"$G_\lambda^{-1}$-shaped + deflation", SOAP, "-"),
     ]
-    xmax = df["cum_force_calls"].max()
+    df = df.copy()
+    df["hit"] = df["is_index1"].astype(str).str.lower().eq("true").astype(int)
+    df = df.sort_values(["seed", "policy", "launch_idx"])
+    df["cum_hits"] = df.groupby(["seed", "policy"])["hit"].cumsum()
+    n_seeds = df["seed"].nunique()
     for key, label, col, ls in spec:
-        sub = df[df["policy"] == key].sort_values("launch_idx")
+        sub = df[df["policy"] == key]
         if sub.empty:
             continue
-        x = np.concatenate([[0], sub["cum_force_calls"].to_numpy()])
-        yv = np.concatenate([[0], sub["cum_unique_mechanisms"].to_numpy()])
-        ax.step(x / 1e3, yv, where="post", color=col, lw=1.4, ls=ls, label=label,
-                zorder=3 if key == "riemannian_deflated" else 2)
-        first_full = sub[sub["cum_unique_mechanisms"] == sub["cum_unique_mechanisms"].max()].iloc[0]
-        ax.plot(first_full["cum_force_calls"] / 1e3, first_full["cum_unique_mechanisms"], "o", ms=3.2, color=col, zorder=4)
-    ax.set_xlim(0, xmax / 1e3 * 1.02)
-    ax.legend(loc="lower right", fontsize=5.8, frameon=False, handlelength=2.4)
-    ax.set_ylim(0, df["cum_unique_mechanisms"].max() + 0.9)
-    ax.set_yticks(range(0, int(df["cum_unique_mechanisms"].max()) + 1))
+        calls = sub.pivot(index="launch_idx", columns="seed", values="cum_force_calls")
+        hits = sub.pivot(index="launch_idx", columns="seed", values="cum_hits")
+        unique = sub.groupby("seed")["cum_unique_mechanisms"].max().mean()
+        x = np.concatenate([[0.0], calls.mean(axis=1).to_numpy()]) / 1e3
+        y = np.concatenate([[0.0], hits.mean(axis=1).to_numpy()])
+        se = np.concatenate([[0.0], hits.std(axis=1, ddof=1).to_numpy() / np.sqrt(hits.shape[1])])
+        front = key == "riemannian_deflated"
+        ax.fill_between(x, y - se, y + se, color=col, alpha=0.16, lw=0, zorder=1)
+        ax.plot(x, y, color=col, lw=1.4, ls=ls, label=f"{label} ({unique:.1f})", zorder=3 if front else 2)
+        ax.plot(x[-1], y[-1], "o", ms=3.2, color=col, zorder=4)
+    ax.set_xlim(0, None)
+    ax.set_ylim(0, None)
+    ax.legend(
+        loc="lower right",
+        fontsize=5.8,
+        frameon=False,
+        handlelength=2.4,
+        title=f"policy (distinct mechanisms), mean of {n_seeds} seeds",
+        title_fontsize=5.8,
+        alignment="left",
+    )
     ax.set_xlabel("cumulative force calls (thousands)")
-    ax.set_ylabel("distinct index-1 mechanisms")
+    ax.set_ylabel("index-1 saddles found")
     ax.set_title("Single-ended search, LJ$_7$", loc="left", fontweight="bold")
     ax.grid(axis="y", color="#ececec", lw=0.5)
     ax.set_axisbelow(True)
@@ -245,7 +267,7 @@ def main() -> None:
     fig, grid = journal_figure(NAT_COMP_SCI, "double", nrows=2, ncols=2, height=cm(12.6))
     axes = list(grid.flat)
     panel_relax(axes[0], pd.read_csv(csv / "rgmin_descriptor_relax.csv"))
-    panel_multisaddle(axes[1], pd.read_csv(csv / "multisaddle_lj7_akmc.csv"))
+    panel_multisaddle(axes[1], pd.read_csv(csv / "multisaddle_lj7_seeds.csv"))
     neb = pd.read_csv(csv / "mlip_neb.csv")
     panel_neb_pairs(axes[2], neb)
     panel_dolan_more(axes[3], neb)
