@@ -26,7 +26,14 @@ import numpy as np
 import pandas as pd
 from matplotlib.lines import Line2D
 from chemparseplot.parse.benchmark import performance_ratios
-from chemparseplot.plot.journal import JournalPreset, cm, direct_labels, journal_figure, label_panels, save_figure
+from chemparseplot.plot.journal import (
+    JournalPreset,
+    cm,
+    direct_labels,
+    journal_figure,
+    label_panels,
+    save_figure,
+)
 from chemparseplot.plot.palette import RUHI_COLORS
 from matplotlib.ticker import FuncFormatter
 
@@ -53,7 +60,11 @@ ACE = RUHI_COLORS["sky"]
 MORSE = RUHI_COLORS["coral"]
 INK = "#191919"
 MUTE = "#8a8a8a"
-CHART = {"soap": ("SOAP", SOAP), "ace": ("ACE", ACE), "morse_pair": ("Morse-pair", MORSE)}
+CHART = {
+    "soap": ("SOAP", SOAP),
+    "ace": ("ACE", ACE),
+    "morse_pair": ("Morse-pair", MORSE),
+}
 
 NAMES = {
     "01_hcn": "HCN",
@@ -85,12 +96,47 @@ def panel_relax(ax, df: pd.DataFrame) -> None:
     piv = piv.sort_values("lbfgs_euclidean")
     y = np.arange(len(piv))
     for yi, (_, r) in zip(y, piv.iterrows()):
-        lo = min(r["lbfgs_euclidean"], r["rlbfgs_morse_manifold"], r["rlbfgs_soap_manifold"])
-        hi = max(r["lbfgs_euclidean"], r["rlbfgs_morse_manifold"], r["rlbfgs_soap_manifold"])
-        ax.plot([lo, hi], [yi, yi], color="#d9d9d9", lw=1.6, solid_capstyle="round", zorder=1)
-    ax.scatter(piv["lbfgs_euclidean"], y, s=16, color=GREY, zorder=3, edgecolors="white", linewidths=0.5)
-    ax.scatter(piv["rlbfgs_soap_manifold"], y, s=16, color=SOAP, zorder=3, edgecolors="white", linewidths=0.5)
-    ax.scatter(piv["rlbfgs_morse_manifold"], y, s=16, color=MORSE, zorder=4, edgecolors="white", linewidths=0.5)
+        lo = min(
+            r["lbfgs_euclidean"], r["rlbfgs_morse_manifold"], r["rlbfgs_soap_manifold"]
+        )
+        hi = max(
+            r["lbfgs_euclidean"], r["rlbfgs_morse_manifold"], r["rlbfgs_soap_manifold"]
+        )
+        ax.plot(
+            [lo, hi],
+            [yi, yi],
+            color="#d9d9d9",
+            lw=1.6,
+            solid_capstyle="round",
+            zorder=1,
+        )
+    ax.scatter(
+        piv["lbfgs_euclidean"],
+        y,
+        s=16,
+        color=GREY,
+        zorder=3,
+        edgecolors="white",
+        linewidths=0.5,
+    )
+    ax.scatter(
+        piv["rlbfgs_soap_manifold"],
+        y,
+        s=16,
+        color=SOAP,
+        zorder=3,
+        edgecolors="white",
+        linewidths=0.5,
+    )
+    ax.scatter(
+        piv["rlbfgs_morse_manifold"],
+        y,
+        s=16,
+        color=MORSE,
+        zorder=4,
+        edgecolors="white",
+        linewidths=0.5,
+    )
     ax.set_yticks(y)
     ax.set_yticklabels([task_name(b, s) for b, s in piv.index], fontsize=5.8)
     ax.tick_params(axis="y", length=0)
@@ -101,9 +147,21 @@ def panel_relax(ax, df: pd.DataFrame) -> None:
     ax.set_title("Relaxation", loc="left", fontweight="bold")
     ax.legend(
         handles=[
-            Line2D([], [], ls="", marker="o", ms=4, color=GREY, label="Euclidean L-BFGS"),
-            Line2D([], [], ls="", marker="o", ms=4, color=MORSE, label="Riemannian, Morse-pair"),
-            Line2D([], [], ls="", marker="o", ms=4, color=SOAP, label="Riemannian, SOAP"),
+            Line2D(
+                [], [], ls="", marker="o", ms=4, color=GREY, label="Euclidean L-BFGS"
+            ),
+            Line2D(
+                [],
+                [],
+                ls="",
+                marker="o",
+                ms=4,
+                color=MORSE,
+                label="Riemannian, Morse-pair",
+            ),
+            Line2D(
+                [], [], ls="", marker="o", ms=4, color=SOAP, label="Riemannian, SOAP"
+            ),
         ],
         loc="upper center",
         bbox_to_anchor=(0.45, -0.2),
@@ -133,9 +191,21 @@ def panel_multisaddle(ax, df: pd.DataFrame) -> None:
     spec = [
         ("cartesian_random", "Cartesian, random", GREY, "--", True),
         ("metric_dimer", "metric dimer", SOAP, "-", True),
-        ("metric_dimer_deflated", r"metric dimer + $G_\lambda$-orth. deflation", MORSE, "-", True),
+        (
+            "metric_dimer_deflated",
+            r"metric dimer + $G_\lambda$-orth. deflation",
+            MORSE,
+            "-",
+            True,
+        ),
         ("riemannian_g_inv", r"$G_\lambda^{-1}$-shaped launch", ACE, "-", False),
-        ("riemannian_deflated", r"$G_\lambda^{-1}$-shaped launch + deflation", ACE, ":", False),
+        (
+            "riemannian_deflated",
+            r"$G_\lambda^{-1}$-shaped launch + deflation",
+            ACE,
+            ":",
+            False,
+        ),
     ]
     df = df.copy()
     df["hit"] = df["is_index1"].astype(str).str.lower().eq("true").astype(int)
@@ -151,10 +221,21 @@ def panel_multisaddle(ax, df: pd.DataFrame) -> None:
         unique = sub.groupby("seed")["cum_unique_mechanisms"].max().mean()
         x = np.concatenate([[0.0], calls.mean(axis=1).to_numpy()]) / 1e3
         y = np.concatenate([[0.0], hits.mean(axis=1).to_numpy()])
-        se = np.concatenate([[0.0], hits.std(axis=1, ddof=1).to_numpy() / np.sqrt(hits.shape[1])])
-        ax.fill_between(x, y - se, y + se, color=col, alpha=0.16 if main else 0.08, lw=0, zorder=1)
-        ax.plot(x, y, color=col, lw=1.4 if main else 0.7, ls=ls, label=f"{label} ({unique:.1f})",
-                zorder=3 if main else 2)
+        se = np.concatenate(
+            [[0.0], hits.std(axis=1, ddof=1).to_numpy() / np.sqrt(hits.shape[1])]
+        )
+        ax.fill_between(
+            x, y - se, y + se, color=col, alpha=0.16 if main else 0.08, lw=0, zorder=1
+        )
+        ax.plot(
+            x,
+            y,
+            color=col,
+            lw=1.4 if main else 0.7,
+            ls=ls,
+            label=f"{label} ({unique:.1f})",
+            zorder=3 if main else 2,
+        )
         ax.plot(x[-1], y[-1], "o", ms=3.2 if main else 2.0, color=col, zorder=4)
     ax.set_xlim(0, None)
     ax.set_ylim(0, None)
@@ -190,7 +271,8 @@ def neb_rows(df: pd.DataFrame) -> pd.DataFrame:
                 "chart": r.descriptor,
                 "potential": r.system.split("_")[0],
                 "cart_calls": float(c["force_calls"]),
-                "cart_ok": str(c["converged"]).lower() == "true" and (r.system, "cartesian_cineb") not in WRONG_SADDLE,
+                "cart_ok": str(c["converged"]).lower() == "true"
+                and (r.system, "cartesian_cineb") not in WRONG_SADDLE,
                 "cart_wrong": (r.system, "cartesian_cineb") in WRONG_SADDLE,
                 "riem_calls": float(r.force_calls),
                 "riem_ok": str(r.converged).lower() == "true",
@@ -204,16 +286,40 @@ def panel_neb_pairs(ax, df: pd.DataFrame) -> None:
     lo, hi = 50, 2200
     ax.fill_between([lo, hi], [lo, lo], [lo, hi], color="#eef5fd", zorder=0, lw=0)
     ax.plot([lo, hi], [lo, hi], color=MUTE, lw=0.6, ls=(0, (3, 2)), zorder=1)
-    ax.text(900, 56, "metric needs\nfewer calls", fontsize=5.8, color="#4d7fb8", ha="right", va="bottom")
+    ax.text(
+        900,
+        56,
+        "metric needs\nfewer calls",
+        fontsize=5.8,
+        color="#4d7fb8",
+        ha="right",
+        va="bottom",
+    )
     for chart, (label, col) in CHART.items():
         sub = rows[rows["chart"] == chart]
         for pot, marker in (("uma", "o"), ("metatomic", "D")):
             s = sub[sub["potential"] == pot]
             ok = s["cart_ok"]
-            ax.scatter(s.loc[ok, "cart_calls"], s.loc[ok, "riem_calls"], s=14 if marker == "o" else 11,
-                       marker=marker, color=col, edgecolors="white", linewidths=0.4, zorder=3)
-            ax.scatter(s.loc[~ok, "cart_calls"], s.loc[~ok, "riem_calls"], s=14 if marker == "o" else 11,
-                       marker=marker, facecolors="white", edgecolors=col, linewidths=0.9, zorder=3)
+            ax.scatter(
+                s.loc[ok, "cart_calls"],
+                s.loc[ok, "riem_calls"],
+                s=14 if marker == "o" else 11,
+                marker=marker,
+                color=col,
+                edgecolors="white",
+                linewidths=0.4,
+                zorder=3,
+            )
+            ax.scatter(
+                s.loc[~ok, "cart_calls"],
+                s.loc[~ok, "riem_calls"],
+                s=14 if marker == "o" else 11,
+                marker=marker,
+                facecolors="white",
+                edgecolors=col,
+                linewidths=0.9,
+                zorder=3,
+            )
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.set_xlim(lo, hi)
@@ -226,14 +332,33 @@ def panel_neb_pairs(ax, df: pd.DataFrame) -> None:
     ax.set_xlabel("Cartesian CI-NEB force calls")
     ax.set_ylabel("Riemannian CI-NEB force calls")
     ax.set_title("CI-NEB, per task", loc="left", fontweight="bold")
-    handles = [Line2D([], [], ls="", marker="o", ms=3.8, color=col, label=label) for label, col in CHART.values()]
+    handles = [
+        Line2D([], [], ls="", marker="o", ms=3.8, color=col, label=label)
+        for label, col in CHART.values()
+    ]
     handles += [
         Line2D([], [], ls="", marker="o", ms=3.8, color=MUTE, label="UMA-S-1.1"),
         Line2D([], [], ls="", marker="D", ms=3.2, color=MUTE, label="PET-MAD"),
-        Line2D([], [], ls="", marker="o", ms=3.8, mfc="white", mec=MUTE, label="Cartesian band failed"),
+        Line2D(
+            [],
+            [],
+            ls="",
+            marker="o",
+            ms=3.8,
+            mfc="white",
+            mec=MUTE,
+            label="Cartesian band failed",
+        ),
     ]
-    ax.legend(handles=handles, loc="upper left", fontsize=5.6, handletextpad=0.1, borderaxespad=0.0,
-              labelspacing=0.25, ncol=1)
+    ax.legend(
+        handles=handles,
+        loc="upper left",
+        fontsize=5.6,
+        handletextpad=0.1,
+        borderaxespad=0.0,
+        labelspacing=0.25,
+        ncol=1,
+    )
 
 
 def panel_dolan_more(ax, df: pd.DataFrame) -> None:
@@ -242,12 +367,28 @@ def panel_dolan_more(ax, df: pd.DataFrame) -> None:
     rows = neb_rows(df)
     bench = []
     for r in rows.drop_duplicates("system").itertuples():
-        bench.append({"set": "all", "label": r.system, "method": "cartesian",
-                      "accepted": bool(r.cart_ok), "search_calls": r.cart_calls})
+        bench.append(
+            {
+                "set": "all",
+                "label": r.system,
+                "method": "cartesian",
+                "accepted": bool(r.cart_ok),
+                "search_calls": r.cart_calls,
+            }
+        )
     for r in rows.itertuples():
-        bench.append({"set": "all", "label": r.system, "method": r.chart,
-                      "accepted": bool(r.riem_ok), "search_calls": r.riem_calls})
-    spec = [("cartesian", "Cartesian", GREY, "--")] + [(k, lab, col, "-") for k, (lab, col) in CHART.items()]
+        bench.append(
+            {
+                "set": "all",
+                "label": r.system,
+                "method": r.chart,
+                "accepted": bool(r.riem_ok),
+                "search_calls": r.riem_calls,
+            }
+        )
+    spec = [("cartesian", "Cartesian", GREY, "--")] + [
+        (k, lab, col, "-") for k, (lab, col) in CHART.items()
+    ]
     report = performance_ratios(bench, "all", [k for k, *_ in spec], "search_calls")
     finite = [v for vals in report["ratios"].values() for v in vals if v is not None]
     upper = max(4.0, max(finite) * 1.1)
@@ -255,8 +396,16 @@ def panel_dolan_more(ax, df: pd.DataFrame) -> None:
     for key, label, col, ls in spec:
         vals = np.array([np.inf if v is None else v for v in report["ratios"][key]])
         frac = (vals[:, None] <= xs).mean(axis=0)
-        ax.step(xs, frac, where="post", color=col, ls=ls, lw=1.4, label=label,
-                zorder=3 if key == "soap" else 2)
+        ax.step(
+            xs,
+            frac,
+            where="post",
+            color=col,
+            ls=ls,
+            lw=1.4,
+            label=label,
+            zorder=3 if key == "soap" else 2,
+        )
     ax.set_xscale("log", base=2)
     ax.set_xlim(1.0, upper)
     ax.set_ylim(0, 1.04)
@@ -276,7 +425,9 @@ def main() -> None:
     ap.add_argument("--results", type=Path, default=Path("results"))
     args = ap.parse_args()
     csv = args.results / "csv"
-    fig, grid = journal_figure(NAT_COMP_SCI, "double", nrows=2, ncols=2, height=cm(12.6))
+    fig, grid = journal_figure(
+        NAT_COMP_SCI, "double", nrows=2, ncols=2, height=cm(12.6)
+    )
     axes = list(grid.flat)
     panel_relax(axes[0], pd.read_csv(csv / "rgmin_descriptor_relax.csv"))
     panel_multisaddle(axes[1], pd.read_csv(csv / "multisaddle_lj7_seeds.csv"))
