@@ -17,7 +17,7 @@ import re
 import statistics
 from pathlib import Path
 
-LETTERS = "ABCDEFGHIJ"
+LETTERS = "ABCDEFGHIJKL"
 TASK_TEX = {
     "01_hcn": "HCN",
     "03_h2co": r"H\textsubscript{2}CO",
@@ -350,13 +350,14 @@ def rotation_si_table_macros(csv_dir: Path) -> list[str]:
         and r["saddle_index"] == "1"
         and f"{float(r['barrier']):.3f}" != ref["uma_03_h2co"]
     ]
-    if alt:
-        out.append(
-            macro(
-                "RotHtwoCoSoapAltLam",
-                ", ".join(f"{float(r['lambda0']):.2f}" for r in alt),
-            )
+    # Always defined, like RotHtwoCoSoapAltBarrier: a sweep with no rotated
+    # start on another saddle reads "none".
+    out.append(
+        macro(
+            "RotHtwoCoSoapAltLam",
+            ", ".join(f"{float(r['lambda0']):.2f}" for r in alt) or "none",
         )
+    )
     return out
 
 
@@ -767,6 +768,10 @@ def irc_macros(csv_dir: Path, mlip_log: Path | None) -> list[str]:
     return out
 
 
+# Final energies within this many meV count as the same minimum.
+RGMIN_SAME_MIN_MEV = 5.0
+
+
 def rgmin_macros(csv_dir: Path) -> list[str]:
     data = rows(csv_dir / "rgmin_descriptor_relax.csv")
     by = {}
@@ -811,48 +816,77 @@ def rgmin_macros(csv_dir: Path) -> list[str]:
     out.append(macro("RgminRunsTotal", str(len(data))))
     out.append(macro("RgminSolversTotal", str(len(by))))
 
-    # Deepest SOAP-manifold minima relative to Euclidean L-BFGS on the same task.
+    # Each manifold solver against Euclidean L-BFGS on the tasks both converge.
+    # Two runs end in the same minimum when their final energies agree within
+    # RGMIN_SAME_MIN_MEV; otherwise the manifold run left the Euclidean basin
+    # and ends lower or higher. Nothing here presumes which solver is cheaper
+    # or how many runs change basin.
     eucl = {
-        (r["backend"], r["system"]): float(r["final_energy"])
+        (r["backend"], r["system"]): r
         for r in by["lbfgs_euclidean"]
+        if truthy(r["converged"])
     }
-    deltas = []
-    for r in by["rlbfgs_soap_manifold"]:
-        key = (r["backend"], r["system"])
-        if truthy(r["converged"]) and key in eucl:
-            deltas.append((1000.0 * (float(r["final_energy"]) - eucl[key]), key))
-    deltas.sort()
     names = {"uma": "UMA", "metatomic": "PET-MAD"}
-    for i, (dmev, (backend, system)) in enumerate(deltas[:3]):
-        out.append(macro(f"RgminSoapDeeper{LETTERS[i]}MeV", f"{dmev:.1f}"))
-        out.append(
-            macro(
-                f"RgminSoapDeeper{LETTERS[i]}Task",
-                f"{names.get(backend, backend)} {TASK_TEX[system]}",
+
+    def task_tex(key: tuple[str, str]) -> str:
+        return f"{names.get(key[0], key[0])} {TASK_TEX[key[1]]}"
+
+    out.append(macro("RgminSameMinTolMeV", f"{RGMIN_SAME_MIN_MEV:g}"))
+    for stem, solver in [
+        ("Soap", "rlbfgs_soap_manifold"),
+        ("Morse", "rlbfgs_morse_manifold"),
+    ]:
+        pre = f"Rgmin{stem}"
+        paired = []
+        for r in by[solver]:
+            key = (r["backend"], r["system"])
+            if truthy(r["converged"]) and key in eucl:
+                e = eucl[key]
+                dmev = 1000.0 * (float(r["final_energy"]) - float(e["final_energy"]))
+                paired.append((dmev, key, int(r["evals"]), int(e["evals"])))
+        paired.sort()
+        same = [t for t in paired if abs(t[0]) <= RGMIN_SAME_MIN_MEV]
+        lower = [t for t in paired if t[0] < -RGMIN_SAME_MIN_MEV]
+        higher = [t for t in paired if t[0] > RGMIN_SAME_MIN_MEV]
+        mine = sum(t[2] for t in same)
+        ref = sum(t[3] for t in same)
+        out.append(macro(f"{pre}PairedTasks", str(len(paired))))
+        out.append(macro(f"{pre}SameMinTasks", str(len(same))))
+        out.append(macro(f"{pre}SameMinWins", str(sum(t[2] < t[3] for t in same))))
+        out.append(macro(f"{pre}SameMinTies", str(sum(t[2] == t[3] for t in same))))
+        out.append(macro(f"{pre}SameMinLosses", str(sum(t[2] > t[3] for t in same))))
+        out.append(macro(f"{pre}SameMinEvals", str(mine)))
+        out.append(macro(f"{pre}SameMinEuclEvals", str(ref)))
+        if ref:
+            out.append(macro(f"{pre}SameMinEvalsRatio", f"{mine / ref:.2f}"))
+            out.append(
+                macro(f"{pre}SameMinEvalsPct", f"{100.0 * (mine - ref) / ref:+.0f}")
             )
-        )
-    # Cost on the tasks where both solvers end in the same minimum (final
-    # energies within 5 meV), and the count of tasks where they do not.
-    evals = {
-        solver: {(r["backend"], r["system"]): int(r["evals"]) for r in by[solver]}
-        for solver in ("lbfgs_euclidean", "rlbfgs_soap_manifold")
-    }
-    same = [key for dmev, key in deltas if abs(dmev) <= 5.0]
-    lower = [key for dmev, key in deltas if dmev < -5.0]
-    out.append(macro("RgminSoapSameMinTasks", str(len(same))))
-    out.append(macro("RgminSoapLowerMinTasks", str(len(lower))))
-    out.append(
-        macro(
-            "RgminSoapSameMinEvals",
-            str(sum(evals["rlbfgs_soap_manifold"][k] for k in same)),
-        )
-    )
-    out.append(
-        macro(
-            "RgminEuclSameMinEvals",
-            str(sum(evals["lbfgs_euclidean"][k] for k in same)),
-        )
-    )
+        out.append(macro(f"{pre}OtherMinTasks", str(len(lower) + len(higher))))
+        out.append(macro(f"{pre}LowerMinTasks", str(len(lower))))
+        out.append(macro(f"{pre}HigherMinTasks", str(len(higher))))
+        for word, group in (("Lower", lower), ("Higher", higher)):
+            out.append(
+                macro(
+                    f"{pre}{word}MinList",
+                    ", ".join(
+                        f"{task_tex(key)} (${dmev:+.1f}$\\,meV)"
+                        for dmev, key, _, _ in group
+                    )
+                    or "none",
+                )
+            )
+        # One lettered pair of macros per run that ends lower, deepest first.
+        if len(lower) > len(LETTERS):
+            raise SystemExit(f"more than {len(LETTERS)} lower minima for {solver}")
+        for i, (dmev, key, mine_i, ref_i) in enumerate(lower):
+            out.append(macro(f"{pre}Deeper{LETTERS[i]}MeV", f"{dmev:.1f}"))
+            out.append(macro(f"{pre}Deeper{LETTERS[i]}Task", task_tex(key)))
+            out.append(macro(f"{pre}Deeper{LETTERS[i]}Evals", str(mine_i)))
+            out.append(macro(f"{pre}Deeper{LETTERS[i]}EuclEvals", str(ref_i)))
+        if stem == "Soap":
+            # Euclidean cost on the SOAP same-minimum tasks, under its first name.
+            out.append(macro("RgminEuclSameMinEvals", str(ref)))
     return out
 
 
@@ -1086,9 +1120,40 @@ def multisaddle_macros(csv_dir: Path) -> list[str]:
     return out
 
 
-def multisaddle_seed_macros(csv_dir: Path) -> list[str]:
+def dimer_budgets(bench_src: Path) -> tuple[int, int]:
+    """Iteration budgets of the LJ7 searches, read from the harness source.
+
+    Returns the metric dimer's budget (the default of RGDESC_MDIMER_ITERS) and
+    the Euclidean dimer's (the literal passed to its session). The records do
+    not carry either number, so a stage run with RGDESC_MDIMER_ITERS set in
+    its environment is not described by these.
+    """
+    if not bench_src.is_file():
+        raise SystemExit(f"missing harness source {bench_src} (--bench-src)")
+    src = bench_src.read_text()
+    metric = re.findall(
+        r'env::var\("RGDESC_MDIMER_ITERS"\)(?:(?!;).)*?\.unwrap_or\((\d+)\)', src, re.S
+    )
+    eucl = set(re.findall(r"sess\.run\(&counter,\s*(\d+)\)", src))
+    if len(metric) != 1 or len(eucl) != 1:
+        raise SystemExit(
+            f"cannot read the dimer budgets from {bench_src}: "
+            f"metric {metric}, Euclidean {sorted(eucl)}"
+        )
+    return int(metric[0]), int(eucl.pop())
+
+
+def multisaddle_seed_macros(csv_dir: Path, bench_src: Path) -> list[str]:
     """LJ7 ablation over seeds: per-seed means, and paired differences against
-    Cartesian random launches (mean, standard error, seeds won and lost)."""
+    Cartesian random launches.
+
+    Every policy gets the same macros. A difference is policy minus Cartesian
+    random with its sign; DiffSe is the standard error of the paired
+    differences. HitWins and UniqueWins count seeds where the policy finds
+    more than Cartesian random, Losses seeds where it finds fewer; CallsFewer
+    and CallsMore count seeds by force calls spent. No name presumes which
+    way a policy falls.
+    """
     path = csv_dir / "multisaddle_lj7_seeds.csv"
     if not path.exists():
         return []
@@ -1102,6 +1167,11 @@ def multisaddle_seed_macros(csv_dir: Path) -> list[str]:
         "metric_dimer": "Mdim",
         "metric_dimer_deflated": "MdimDefl",
     }
+    unknown = sorted({r["policy"] for r in data} - set(stems))
+    if unknown:
+        raise SystemExit(
+            f"multisaddle_lj7_seeds.csv has policies without macros: {unknown}"
+        )
     per: dict[tuple[str, str], dict[str, float]] = {}
     for r in data:
         rec = per.setdefault(
@@ -1114,76 +1184,69 @@ def multisaddle_seed_macros(csv_dir: Path) -> list[str]:
         rec["launches"] += 1
     seeds = sorted({k[0] for k in per})
     n = len(seeds)
+    launches = {int(rec["launches"]) for rec in per.values()}
+    if len(launches) != 1:
+        raise SystemExit(f"launch counts differ between seeds or policies: {launches}")
     out = [
         macro("MsSeedCount", str(n)),
-        macro(
-            "MsSeedLaunches", str(int(per[(seeds[0], "cartesian_random")]["launches"]))
-        ),
+        macro("MsSeedLaunches", str(launches.pop())),
+        macro("MsSeedPolicies", str(len({k[1] for k in per}))),
     ]
 
     def mean(xs: list[float]) -> float:
         return sum(xs) / len(xs)
 
-    # The metric dimer's iteration budget, the bench default (RGDESC_MDIMER_ITERS).
-    out.append(macro("MsSeedMdimIters", "400"))
-    # The Euclidean dimer's iteration budget (bench: sess.run(&counter, 140)).
-    out.append(macro("MsSeedEuclIters", "140"))
-    # At the Cartesian dimer's own budget the metric dimer certifies nothing.
-    sweep = csv_dir / "metric_dimer_sweep.csv"
-    if sweep.is_file():
-        for r in rows(sweep):
-            if (r["step_scale"], r["iterations"], r["policy"]) == (
-                "min",
-                "140",
-                "metric_dimer",
-            ):
-                out.append(
-                    macro(
-                        "MsSeedMdimMatchedHits", f"{float(r['mean_index1_hits']):.1f}"
-                    )
-                )
-                out.append(
-                    macro(
-                        "MsSeedMdimMatchedCalls",
-                        f"{int(float(r['mean_force_calls'])):,}",
-                    )
-                )
-            # Geometric-mean step scaling at the raised budget, the only other
-            # setting of the sweep that finds a saddle.
-            if (r["step_scale"], r["iterations"], r["policy"]) == (
-                "geo",
-                "400",
-                "metric_dimer",
-            ):
-                out.append(
-                    macro("MdimSweepGeoHits", f"{float(r['mean_index1_hits']):.1f}")
-                )
+    mdim_iters, eucl_iters = dimer_budgets(bench_src)
+    out.append(macro("MsSeedMdimIters", str(mdim_iters)))
+    out.append(macro("MsSeedEuclIters", str(eucl_iters)))
     for policy, stem in stems.items():
         if any((s, policy) not in per for s in seeds):
             continue
         recs = [per[(s, policy)] for s in seeds]
-        out.append(macro(f"MsSeed{stem}Hits", f"{mean([r['hits'] for r in recs]):.1f}"))
+        hits = sum(r["hits"] for r in recs)
+        calls = sum(r["calls"] for r in recs)
+        out.append(macro(f"MsSeed{stem}Hits", f"{hits / n:.1f}"))
         out.append(
             macro(f"MsSeed{stem}Unique", f"{mean([r['unique'] for r in recs]):.1f}")
         )
+        out.append(macro(f"MsSeed{stem}Calls", f"{calls / n:,.0f}"))
         out.append(
-            macro(f"MsSeed{stem}Calls", f"{mean([r['calls'] for r in recs]):,.0f}")
+            macro(
+                f"MsSeed{stem}HitPct",
+                f"{100.0 * hits / sum(r['launches'] for r in recs):.0f}",
+            )
         )
+        out.append(
+            macro(f"MsSeed{stem}SeedsWithHit", str(sum(r["hits"] > 0 for r in recs)))
+        )
+        if hits:
+            out.append(macro(f"MsSeed{stem}CallsPerHit", f"{calls / hits:,.0f}"))
         if policy == "cartesian_random":
             continue
+        ref_calls = sum(per[(s, "cartesian_random")]["calls"] for s in seeds)
+        out.append(
+            macro(
+                f"MsSeed{stem}CallsPct",
+                f"{100.0 * (calls - ref_calls) / ref_calls:+.0f}",
+            )
+        )
         for key, label in (("hits", "Hit"), ("unique", "Unique"), ("calls", "Calls")):
             d = [
                 per[(s, policy)][key] - per[(s, "cartesian_random")][key] for s in seeds
             ]
             m = mean(d)
             se = (sum((x - m) ** 2 for x in d) / (n - 1)) ** 0.5 / n**0.5
+            more, fewer = sum(x > 0 for x in d), sum(x < 0 for x in d)
             if key == "calls":
                 out.append(macro(f"MsSeed{stem}CallsDiff", f"{m:+,.0f}"))
+                out.append(macro(f"MsSeed{stem}CallsDiffSe", f"{se:,.0f}"))
+                out.append(macro(f"MsSeed{stem}CallsFewer", str(fewer)))
+                out.append(macro(f"MsSeed{stem}CallsMore", str(more)))
                 continue
             out.append(macro(f"MsSeed{stem}{label}Diff", f"{m:+.1f}"))
             out.append(macro(f"MsSeed{stem}{label}DiffSe", f"{se:.1f}"))
-            out.append(macro(f"MsSeed{stem}{label}Wins", str(sum(x > 0 for x in d))))
-            out.append(macro(f"MsSeed{stem}{label}Losses", str(sum(x < 0 for x in d))))
+            out.append(macro(f"MsSeed{stem}{label}Wins", str(more)))
+            out.append(macro(f"MsSeed{stem}{label}Losses", str(fewer)))
     return out
 
 
@@ -1243,29 +1306,112 @@ BOUND_SYMBOL = {
 }
 
 
-def ocineb_macros(csv_dir: Path) -> list[str]:
-    """Per-chart UMA OCI-NEB certification and the Claisen outcome of each chart."""
-    data = [
-        r for r in rows(csv_dir / "mlip_ocineb.csv") if r["system"].startswith("uma_")
+OCI_BACKENDS = [("Uma", "uma_"), ("Pet", "metatomic_"), ("", "")]
+OCI_CHARTS = [("Soap", "soap"), ("Ace", "ace"), ("Morse", "morse_pair")]
+# (macro stem, method): the Cartesian run, each chart handing off to a
+# Euclidean climbing-image search, and each chart climbing in its own metric.
+OCI_ARMS = (
+    [("Cart", "cartesian_ocineb")]
+    + [(stem, f"riemannian_{d}_ocineb") for stem, d in OCI_CHARTS]
+    + [(f"{stem}Metric", f"riemannian_{d}_metric_ocineb") for stem, d in OCI_CHARTS]
+)
+# Two certified runs are on the same saddle when their barriers agree within
+# this tolerance (eV), the tolerance of the hierarchical models.
+SAME_SADDLE_TOL_EV = 0.05
+
+
+def certified(r: dict[str, str]) -> bool:
+    return truthy(r["converged"]) and r["saddle_index"] == "1"
+
+
+def paired_calls(
+    pairs: list[tuple[dict[str, str], dict[str, str]]], stem: str
+) -> list[str]:
+    """Raw paired comparison of force calls, arm against reference.
+
+    A pair counts when both runs certify an index-1 saddle and their barriers
+    agree within SAME_SADDLE_TOL_EV. Pairs is that count, CallsRatio the
+    quotient of the summed calls (arm over reference), Fewer and More the
+    pairs where the arm spends fewer or more calls.
+    """
+    ok = [
+        (int(a["force_calls"]), int(b["force_calls"]))
+        for a, b in pairs
+        if certified(a)
+        and certified(b)
+        and abs(float(a["barrier"]) - float(b["barrier"])) <= SAME_SADDLE_TOL_EV
     ]
-    out = []
-    for stem, method in [
-        ("Ace", "riemannian_ace_ocineb"),
-        ("Morse", "riemannian_morse_pair_ocineb"),
-    ]:
-        runs = [r for r in data if r["method"] == method]
-        cert = sum(truthy(r["converged"]) and r["saddle_index"] == "1" for r in runs)
-        out.append(macro(f"OcinebUma{stem}Cert", str(cert)))
-        out.append(macro(f"OcinebUma{stem}Total", str(len(runs))))
+    out = [macro(f"{stem}Pairs", str(len(ok)))]
+    if ok:
+        arm, ref = sum(x for x, _ in ok), sum(y for _, y in ok)
+        out.append(macro(f"{stem}ArmCalls", f"{arm:,}"))
+        out.append(macro(f"{stem}RefCalls", f"{ref:,}"))
+        out.append(macro(f"{stem}CallsRatio", f"{arm / ref:.2f}"))
+        out.append(macro(f"{stem}Fewer", str(sum(x < y for x, y in ok))))
+        out.append(macro(f"{stem}More", str(sum(x > y for x, y in ok))))
+    return out
+
+
+def ocineb_macros(csv_dir: Path) -> list[str]:
+    """OCI-NEB outcomes per arm and potential, raw paired call ratios of the
+    metric arms, and the Claisen outcome of each arm.
+
+    Conv counts runs within the force tolerance, Cert those that also verify
+    index one, Calls sums force calls over every run of the arm. The stem
+    without a potential pools UMA and PET-MAD.
+    """
+    data = rows(csv_dir / "mlip_ocineb.csv")
+    by = {(r["system"], r["method"]): r for r in data}
+    if len(by) != len(data):
+        raise SystemExit("mlip_ocineb.csv repeats a (system, method) row")
+    arms = [(stem, m) for stem, m in OCI_ARMS if any(r["method"] == m for r in data)]
+    unknown = sorted({r["method"] for r in data} - {m for _, m in OCI_ARMS})
+    if unknown:
+        raise SystemExit(f"mlip_ocineb.csv has arms without macros: {unknown}")
+    out = [macro("OcinebArms", str(len(arms)))]
+    out.append(macro("OcinebSystems", str(len({r["system"] for r in data}))))
+    for bkey, prefix in OCI_BACKENDS:
+        for stem, method in arms:
+            runs = [
+                r
+                for r in data
+                if r["method"] == method and r["system"].startswith(prefix)
+            ]
+            pre = f"Ocineb{bkey}{stem}"
+            out.append(
+                macro(f"{pre}Conv", str(sum(truthy(r["converged"]) for r in runs)))
+            )
+            out.append(macro(f"{pre}Cert", str(sum(certified(r) for r in runs))))
+            out.append(macro(f"{pre}Total", str(len(runs))))
+            out.append(
+                macro(f"{pre}Calls", f"{sum(int(r['force_calls']) for r in runs):,}")
+            )
+    # Metric OCI-NEB against Cartesian OCI-NEB, against the same chart handing
+    # off to a Euclidean climb, and against the same chart's CI-NEB band.
+    cineb = {
+        (r["system"], r["descriptor"]): r
+        for r in rows(csv_dir / "mlip_neb.csv")
+        if r["method"] == "descriptor_cineb"
+    }
+    for bkey, prefix in OCI_BACKENDS:
+        systems = sorted({r["system"] for r in data if r["system"].startswith(prefix)})
+        for stem, desc in OCI_CHARTS:
+            method = f"riemannian_{desc}_metric_ocineb"
+            mine = [(s, by[s, method]) for s in systems if (s, method) in by]
+            if not mine:
+                continue
+            pre = f"Ocineb{bkey}{stem}Metric"
+            for ref_stem, ref in [
+                ("VsCart", lambda s: by.get((s, "cartesian_ocineb"))),
+                ("VsHandoff", lambda s, d=desc: by.get((s, f"riemannian_{d}_ocineb"))),
+                ("VsCi", lambda s, d=desc: cineb.get((s, d))),
+            ]:
+                pairs = [(r, ref(s)) for s, r in mine if ref(s) is not None]
+                out += paired_calls(pairs, f"{pre}{ref_stem}")
     claisen = {r["method"]: r for r in data if r["system"] == "uma_17_claisen"}
-    for stem, method in [
-        ("Cart", "cartesian_ocineb"),
-        ("Soap", "riemannian_soap_ocineb"),
-        ("Ace", "riemannian_ace_ocineb"),
-        ("Morse", "riemannian_morse_pair_ocineb"),
-    ]:
+    for stem, method in arms:
         r = claisen[method]
-        cert = truthy(r["converged"]) and r["saddle_index"] == "1"
+        cert = certified(r)
         out.append(macro(f"OcClaisen{stem}Certified", "Yes" if cert else "No"))
         out.append(macro(f"OcClaisen{stem}Calls", r["force_calls"]))
         out.append(macro(f"OcClaisen{stem}Handoff", r["handoff_step"]))
@@ -1798,6 +1944,12 @@ def source_constant_macros() -> list[str]:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", type=Path, default=Path("results"))
+    ap.add_argument(
+        "--bench-src",
+        type=Path,
+        default=Path(__file__).resolve().parent.parent / "bench" / "src" / "main.rs",
+        help="benchmark harness source, read for the dimer iteration budgets",
+    )
     args = ap.parse_args()
     csv_dir = args.results / "csv"
     lines = [
@@ -1818,7 +1970,7 @@ def main() -> None:
     lines += neb_macros(csv_dir)
     lines += xtb_macros(csv_dir)
     lines += multisaddle_macros(csv_dir)
-    lines += multisaddle_seed_macros(csv_dir)
+    lines += multisaddle_seed_macros(csv_dir, args.bench_src)
     lines += spectral_cutoff_macros(csv_dir)
     lines += ocineb_macros(csv_dir)
     lines += gpridge_macros(csv_dir)

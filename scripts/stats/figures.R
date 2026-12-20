@@ -89,7 +89,7 @@ success_panel <- function(pd, cd, facet_by = NULL, inset = TRUE, order = NULL, t
           legend.position = if (is.null(col_by)) "none" else "right",
           legend.key.size = unit(0.2, "cm"), legend.margin = margin(0, 0, 0, 0))
   ins <- if (is.null(col_by)) ins + scale_colour_manual(values = level_colours(lv2)) else
-    ins + scale_colour_manual(values = c("CI-NEB" = "#4E5D6C", "OCI-NEB" = "#D81B60", PAL_GROUP))
+    ins + scale_colour_manual(values = c("CI-NEB" = "#4E5D6C", "OCI-NEB" = "#D81B60", "Metric OCI-NEB" = "#E69F00"))
   top <- 0.9 * pad / (length(lv) - 1 + pad + 0.9)
   right <- if (is.null(facet_by)) 0.62 else 0.5
   p + inset_element(ins, left = 0.01, bottom = 0.01, right = right, top = top, align_to = "panel",
@@ -187,7 +187,10 @@ fig_bands <- function(data, fit_dir, fig_dir) {
   b <- data$band
   dc <- read_draws(fit_dir, "band_calls_chartx")
   if (is.null(b) || is.null(dc)) return(invisible(NULL))
-  cd <- dc$contrast_draws |> filter(grepl(" | ", stratum, fixed = TRUE)) |> split_stratum(c("scheme", "mlip"))
+  # Facets follow the order of the schemes in the data, not the alphabet.
+  in_order <- function(d) { d$scheme <- factor(d$scheme, levels = levels(b$scheme)); d }
+  cd <- dc$contrast_draws |> filter(grepl(" | ", stratum, fixed = TRUE)) |> split_stratum(c("scheme", "mlip")) |>
+    in_order()
   pa <- ratio_panel(cd, fill_by = "mlip", facet_by = "scheme",
                     fill_values = c("UMA-S-1.1" = "#D81B60", "PET-MAD" = "#1E88E5"),
                     xlab = "Force calls relative to Cartesian (ratio)") +
@@ -196,9 +199,9 @@ fig_bands <- function(data, fit_dir, fig_dir) {
   pb <- NULL
   if (!is.null(ds)) {
     pd <- ds$prob_draws |> split_stratum(c("scheme", "mlip")) |>
-      group_by(.draw, level, scheme) |> summarise(p = mean(p), .groups = "drop")
+      group_by(.draw, level, scheme) |> summarise(p = mean(p), .groups = "drop") |> in_order()
     sc <- ds$contrast_draws |> filter(grepl(" | ", stratum, fixed = TRUE)) |> split_stratum(c("scheme", "mlip")) |>
-      filter(mlip == levels(b$mlip)[1])
+      filter(mlip == levels(b$mlip)[1]) |> in_order()
     pb <- success_panel(pd, sc, facet_by = "scheme", order = levels(b$chart), tag = "b")
   }
   pr <- pair_ratios(b, "chart", keys = "scheme")

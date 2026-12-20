@@ -119,23 +119,30 @@ def panel_relax(ax, df: pd.DataFrame) -> None:
 def panel_multisaddle(ax, df: pd.DataFrame) -> None:
     """Mean over seeds of the index-1 saddles found against force calls spent.
 
-    Each policy is one curve through its 36 launches: the mean cumulative
-    force calls and the mean cumulative index-1 saddles after each launch,
-    with a band of one standard error over the paired seeds. The bracket in
-    each legend entry is the mean number of distinct mechanisms per seed.
+    Each policy is one curve through its launches: the mean cumulative force
+    calls and the mean cumulative index-1 saddles after each launch, with a
+    band of one standard error over the paired seeds. The bracket in each
+    legend entry is the mean number of distinct mechanisms per seed.
+
+    The Euclidean dimer from random Cartesian launches and the dimer run in
+    the pullback metric, without and with G-orthogonal deflation, are the
+    main curves. The Euclidean dimer launched along G^-1-shaped directions is
+    drawn thin behind them.
     """
+    # (policy, label, colour, line style, main curve)
     spec = [
-        ("cartesian_random", "Cartesian, random", GREY, "--"),
-        ("cartesian_deflated", "Cartesian + deflation", GREY, ":"),
-        ("riemannian_g_inv", r"$G_\lambda^{-1}$-shaped", ACE, "-"),
-        ("riemannian_deflated", r"$G_\lambda^{-1}$-shaped + deflation", SOAP, "-"),
+        ("cartesian_random", "Cartesian, random", GREY, "--", True),
+        ("metric_dimer", "metric dimer", SOAP, "-", True),
+        ("metric_dimer_deflated", r"metric dimer + $G_\lambda$-orth. deflation", MORSE, "-", True),
+        ("riemannian_g_inv", r"$G_\lambda^{-1}$-shaped launch", ACE, "-", False),
+        ("riemannian_deflated", r"$G_\lambda^{-1}$-shaped launch + deflation", ACE, ":", False),
     ]
     df = df.copy()
     df["hit"] = df["is_index1"].astype(str).str.lower().eq("true").astype(int)
     df = df.sort_values(["seed", "policy", "launch_idx"])
     df["cum_hits"] = df.groupby(["seed", "policy"])["hit"].cumsum()
     n_seeds = df["seed"].nunique()
-    for key, label, col, ls in spec:
+    for key, label, col, ls, main in spec:
         sub = df[df["policy"] == key]
         if sub.empty:
             continue
@@ -145,22 +152,25 @@ def panel_multisaddle(ax, df: pd.DataFrame) -> None:
         x = np.concatenate([[0.0], calls.mean(axis=1).to_numpy()]) / 1e3
         y = np.concatenate([[0.0], hits.mean(axis=1).to_numpy()])
         se = np.concatenate([[0.0], hits.std(axis=1, ddof=1).to_numpy() / np.sqrt(hits.shape[1])])
-        front = key == "riemannian_deflated"
-        ax.fill_between(x, y - se, y + se, color=col, alpha=0.16, lw=0, zorder=1)
-        ax.plot(x, y, color=col, lw=1.4, ls=ls, label=f"{label} ({unique:.1f})", zorder=3 if front else 2)
-        ax.plot(x[-1], y[-1], "o", ms=3.2, color=col, zorder=4)
+        ax.fill_between(x, y - se, y + se, color=col, alpha=0.16 if main else 0.08, lw=0, zorder=1)
+        ax.plot(x, y, color=col, lw=1.4 if main else 0.7, ls=ls, label=f"{label} ({unique:.1f})",
+                zorder=3 if main else 2)
+        ax.plot(x[-1], y[-1], "o", ms=3.2 if main else 2.0, color=col, zorder=4)
     ax.set_xlim(0, None)
-    # Headroom above the curves keeps the legend clear of them.
-    ax.set_ylim(0, 1.45 * ax.get_ylim()[1])
+    ax.set_ylim(0, None)
+    # Below the axes, as in the relaxation panel: no curve can run under it.
     ax.legend(
-        loc="upper left",
-        fontsize=5.8,
+        loc="upper center",
+        bbox_to_anchor=(0.45, -0.22),
+        ncol=2,
+        fontsize=5.6,
         frameon=False,
-        handlelength=2.4,
+        handlelength=2.2,
+        handletextpad=0.4,
+        columnspacing=0.8,
         labelspacing=0.3,
         title=f"mean of {n_seeds} seeds (distinct mechanisms)",
-        title_fontsize=5.8,
-        alignment="left",
+        title_fontsize=5.6,
     )
     ax.set_xlabel("cumulative force calls (thousands)")
     ax.set_ylabel("index-1 saddles found")

@@ -31,8 +31,13 @@ model_specs <- function(data) {
     by <- c(if (two_scheme) "scheme", if (two_mlip) "mlip")
     add(name = "band_calls_main", dataset = "band", data = ok, family = nb, formula = bf(as.formula(f_main)),
         focal = "chart", by = by, group = "band_calls", outcome = "calls")
+    # The same fit also gives each scheme against CI-NEB within one chart. The
+    # Cartesian rows of the metric scheme repeat the Cartesian OCI-NEB runs
+    # (prep_band), so that cell has no contrast of its own.
     add(name = "band_calls_chartx", dataset = "band", data = ok, family = nb, formula = bf(as.formula(f_mid)),
-        focal = "chart", by = by, group = "band_calls", outcome = "calls", primary = TRUE)
+        focal = "chart", by = by, group = "band_calls", outcome = "calls", primary = TRUE,
+        cross = if (two_scheme) "scheme" else NULL,
+        cross_skip = list(c("Cartesian", "Metric OCI-NEB")))
     add(name = "band_calls_full", dataset = "band", data = ok, family = nb, formula = bf(as.formula(f_int)),
         focal = "chart", by = by, group = "band_calls", outcome = "calls")
     if (has_failures(b)) {
@@ -191,6 +196,49 @@ contrast_draws <- function(fit, spec) {
   res
 }
 
+# Draws of log ratios of each level of the factor `spec$cross` against its
+# first level, within one level of the focal factor and of the other `by`
+# factors, plus the average over those other factors. The stratum names the
+# focal level first. Cells with no runs on either side are left out.
+cross_draws <- function(fit, spec) {
+  x <- spec$cross
+  g <- contrast_grid(spec)
+  lp <- posterior_linpred(fit, newdata = g, re_formula = NA)
+  ref <- levels(spec$data[[x]])[1]
+  rest <- setdiff(spec$by, x)
+  seen <- unique(paste(spec$data[[spec$focal]], spec$data[[x]], sep = " | "))
+  skip <- vapply(spec$cross_skip %||% list(), paste, "", collapse = " | ")
+  out <- list()
+  for (i in seq_len(nrow(g))) {
+    foc <- as.character(g[[spec$focal]][i])
+    lvl <- as.character(g[[x]][i])
+    cell <- paste(foc, lvl, sep = " | ")
+    if (lvl == ref || cell %in% skip || !cell %in% seen || !paste(foc, ref, sep = " | ") %in% seen) next
+    same <- g[[spec$focal]] == g[[spec$focal]][i] & g[[x]] == ref
+    for (r in rest) same <- same & g[[r]] == g[[r]][i]
+    r0 <- which(same)
+    if (length(r0) != 1) stop("no unique reference cell for ", cell)
+    others <- if (length(rest)) do.call(paste, c(lapply(rest, function(r) as.character(g[[r]][i])), sep = " | ")) else ""
+    out[[length(out) + 1]] <- tibble(.draw = seq_len(nrow(lp)), level = lvl, focal = foc, others = others,
+                                     log_ratio = lp[, i] - lp[, r0])
+  }
+  joint <- bind_rows(out)
+  if (!nrow(joint)) return(NULL)
+  res <- joint |> mutate(stratum = ifelse(nzchar(others), paste(focal, others, sep = " | "), focal))
+  if (length(rest)) {
+    avg <- joint |> group_by(.draw, level, focal) |> summarise(log_ratio = mean(log_ratio), .groups = "drop") |>
+      mutate(stratum = focal)
+    res <- bind_rows(res, avg)
+  }
+  res |> select(.draw, level, stratum, log_ratio)
+}
+
+# Summary rows of the cross contrasts, under the model name <model>_<factor>.
+summarise_cross <- function(xd, spec) {
+  summarise_contrasts(xd, spec) |>
+    mutate(model = paste(spec$name, spec$cross, sep = "_"), reference = levels(spec$data[[spec$cross]])[1])
+}
+
 summarise_contrasts <- function(cd, spec) {
   cd |> group_by(level, stratum) |>
     summarise(median = exp(median(log_ratio)), lo = exp(quantile(log_ratio, 0.025)),
@@ -274,6 +322,8 @@ run_models <- function(data, out_dir, fit_dir, n_parallel = 6) {
     cd <- contrast_draws(fit, spec)
     res <- list(name = spec$name, contrasts = summarise_contrasts(cd, spec), diag = diag_table(fit, spec),
                 loo = loo_of(fit))
+    xd <- if (!is.null(spec$cross)) cross_draws(fit, spec) else NULL
+    if (!is.null(xd)) res$cross <- summarise_cross(xd, spec)
     if (spec$outcome == "success") {
       pd <- prob_draws(fit, spec)
       res$prob <- pd |> group_by(level, stratum) |>
@@ -292,7 +342,7 @@ run_models <- function(data, out_dir, fit_dir, n_parallel = 6) {
         cv_ratio_lo = quantile(cv[, ref_i] / cv[, i], 0.025),
         cv_ratio_hi = quantile(cv[, ref_i] / cv[, i], 0.975))))
     }
-    saveRDS(list(contrast_draws = cd, prob_draws = if (spec$outcome == "success") pd else NULL),
+    saveRDS(list(contrast_draws = cd, prob_draws = if (spec$outcome == "success") pd else NULL, cross_draws = xd),
             file.path(fit_dir, paste0(spec$name, "_draws.rds")))
     res
   }
@@ -303,7 +353,8 @@ run_models <- function(data, out_dir, fit_dir, n_parallel = 6) {
   failed <- Filter(function(r) !is.null(r$error), res)
   if (length(failed)) stop("models failed: ", paste(names(failed), collapse = ", "))
 
-  write_csv(bind_rows(lapply(res, `[[`, "contrasts")), file.path(out_dir, "effects.csv"))
+  write_csv(bind_rows(c(lapply(res, `[[`, "contrasts"), lapply(res, `[[`, "cross"))),
+            file.path(out_dir, "effects.csv"))
   write_csv(bind_rows(lapply(res, `[[`, "diag")), file.path(out_dir, "diagnostics.csv"))
   write_csv(bind_rows(lapply(res, `[[`, "prob")), file.path(out_dir, "success_prob.csv"))
   write_csv(bind_rows(lapply(res, `[[`, "shape")), file.path(out_dir, "shape_cv.csv"))

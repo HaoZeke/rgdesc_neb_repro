@@ -6,17 +6,24 @@
 #   \MlipSoapCiCallsFold       median reduction factor (Cartesian / SOAP)
 #   \MlipSoapCiSuccOr          median odds ratio of success
 #   \GprMaternCallsPct, \GprCallsSigmaTask, ...
+# A scheme against the reference scheme within one chart puts the chart first
+# and names the reference, <Prefix><Chart><Scheme><Mlip>Vs<Reference><Outcome><Field>:
+#   \MlipSoapMetricOciCallsRatio       force calls, SOAP metric OCI-NEB over Cartesian OCI-NEB
+#   \MlipSoapMetricOciVsCiCallsRatio   force calls, SOAP metric OCI-NEB over SOAP CI-NEB
 # A clash with results/macros.tex or results/derived_macros.tex stops the run.
 
 model_prefix <- c(
   band_calls_chartx = "Mlip", band_calls_main = "MlipMain", band_calls_full = "MlipFull",
-  band_succ_full = "Mlip", band_succ_main = "MlipMain",
+  band_succ_full = "Mlip", band_succ_main = "MlipMain", band_calls_chartx_scheme = "Mlip",
   small_calls = "NebSmall", small_succ = "NebSmall",
   rgmin_calls_main = "Rgmin", rgmin_calls_full = "RgminFull", rgmin_succ = "Rgmin",
   tangent_calls = "Tabl", tangent_succ = "Tabl",
   gpr_calls = "Gpr", gpr_calls_size = "GprSize", gpr_wall_main = "GprMain", gpr_wall_size = "Gpr", gpr_succ = "Gpr",
   rot_calls = "Rot", rot_succ = "Rot"
 )
+
+# Models whose rows contrast schemes within a chart (models.R, cross_draws).
+cross_models <- c("band_calls_chartx_scheme")
 
 level_token <- c(
   "SOAP" = "Soap", "ACE" = "Ace", "Morse-pair" = "Morse", "Cartesian" = "Cart",
@@ -66,10 +73,24 @@ write_stats_macros <- function(stats_dir, out_path, existing = character()) {
   pooled <- eff |> dplyr::filter(stratum == "all") |> dplyr::select(model, level, all_median = median)
   eff <- eff |> dplyr::left_join(pooled, by = c("model", "level")) |>
     dplyr::filter(stratum == "all" | is.na(all_median) | abs(log(median / all_median)) > 1e-9)
+  # The same for a scheme contrast: its pooled row carries the chart alone.
+  eff <- eff |> dplyr::mutate(is_x = model %in% cross_models,
+                              x_chart = ifelse(is_x, sub(" \\| .*$", "", stratum), NA_character_),
+                              x_sub = is_x & grepl(" | ", stratum, fixed = TRUE))
+  x_pooled <- eff |> dplyr::filter(is_x, !x_sub) |> dplyr::select(model, level, x_chart, x_median = median)
+  eff <- eff |> dplyr::left_join(x_pooled, by = c("model", "level", "x_chart")) |>
+    dplyr::filter(!x_sub | is.na(x_median) | abs(log(median / x_median)) > 1e-9)
   for (i in seq_len(nrow(eff))) {
     r <- eff[i, ]
     pre <- model_prefix[[r$model]] %||% camel(r$model)
-    base <- paste0(pre, camel(r$level), stratum_token(r$stratum), outcome_token[[r$outcome]])
+    base <- if (r$model %in% cross_models) {
+      # The stratum is the chart, then the potential when the row is not pooled over it.
+      part <- strsplit(as.character(r$stratum), " | ", fixed = TRUE)[[1]]
+      paste0(pre, camel(part[1]), camel(r$level), paste(camel(part[-1]), collapse = ""),
+             "Vs", camel(r$reference), outcome_token[[r$outcome]])
+    } else {
+      paste0(pre, camel(r$level), stratum_token(r$stratum), outcome_token[[r$outcome]])
+    }
     if (r$outcome == "success") {
       put(paste0(base, "Or"), fmt_ratio(r$median))
       put(paste0(base, "OrLo"), fmt_ratio(r$lo))

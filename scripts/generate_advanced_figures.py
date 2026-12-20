@@ -1409,13 +1409,8 @@ def append_ocineb_gpridge_macros(
 
     if ocineb is not None and not ocineb.empty:
         extra.append(f"\\newcommand{{\\OcinebTotalRuns}}{{{len(ocineb)}}}")
-        uma_o = ocineb[ocineb["system"].str.startswith("uma_")]
-        co_uma = uma_o[uma_o["method"] == "cartesian_ocineb"]
-        ro_uma = uma_o[uma_o["method"] == "riemannian_soap_ocineb"]
-        extra.append(f"\\newcommand{{\\OcinebUmaCartConv}}{{{int(co_uma['converged'].sum())}}}")
-        extra.append(f"\\newcommand{{\\OcinebUmaCartTotal}}{{{len(co_uma)}}}")
-        extra.append(f"\\newcommand{{\\OcinebUmaSoapConv}}{{{int(ro_uma['converged'].sum())}}}")
-        extra.append(f"\\newcommand{{\\OcinebUmaSoapTotal}}{{{len(ro_uma)}}}")
+        # Per-arm and per-potential counts (OcinebUmaCartConv, ...) are written
+        # by scripts/derived_macros.py, which covers every arm of the table.
 
         def _oc(sys_name: str, method: str, col: str) -> float | None:
             sub = ocineb[(ocineb["system"] == sys_name) & (ocineb["method"] == method)]

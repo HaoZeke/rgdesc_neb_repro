@@ -433,6 +433,8 @@ rule figures:
         "results/checks/phase1_summary.json",
         THEORY_TABLES,
         "results/csv/spectral_kernel_cutoff.csv",
+        # derived_macros.py reads the dimer iteration budgets from the harness.
+        harness="bench/src/main.rs",
     output:
         # bench_spectral_kernel.py draws fig_spectral_kernel in rule spectral;
         # listing it here too made Snakemake delete it before this rule ran.
@@ -452,7 +454,7 @@ rule figures:
         python scripts/generate_figures.py --results results --xtb "$xtb" --no-stats
         python scripts/generate_advanced_figures.py --results results
         python scripts/fig_operations.py --results results
-        python scripts/derived_macros.py --results results
+        python scripts/derived_macros.py --results results --bench-src {input.harness}
         """
 
 
