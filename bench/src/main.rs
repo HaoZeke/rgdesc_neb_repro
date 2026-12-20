@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use rgsafemath_core::dot2;
+use rgsafemath_core::{blue_norm2, dot2};
 
 use ndarray::{Array1, Array2, ArrayView1, ArrayView2};
 use rgdesc_core::{
@@ -28,20 +28,22 @@ use rgdesc_core::{
 use rgmin::{
     Control, DescriptorManifold, DescriptorParams, DescriptorPrecon, EON_MAX_MOVE, FireKind,
     LindhParams, Method, Oracle, RigidMode, RigidRequest, RigidWorkspace, Rlbfgs, Solver, Status,
-    StopNorm, minimize_rlbfgs,
+    StopNorm, align_rigid, minimize_rlbfgs,
 };
-use rgmin::manifold::RigidQuotient;
+use rgmin::manifold::{RigidQuotient, horizontal_basis_cols};
 use rgsaddle::{EnergyReference, TangentKind};
 use rgsaddle::band::{BandConfig, BandSession, BandStatus, BandSurface, Cell};
 use rgsaddle::descriptor_band::{
     DescriptorBandSession, DescriptorChart, DescriptorMetricConfig,
 };
+use rgsaddle::eigensolve::exact_eigh;
 use rgsaddle::error::SaddleError;
 use rgsaddle::geodesic::{GeodesicConfig, geodesic_path};
 use rgsaddle::idpp::{IdppConfig, idpp_path};
 use rgsaddle::io::{ConImage, ConSpecies, frames_from_con, write_band};
 use rgsaddle::linear_path;
 use rgsaddle::minmode::{MinModeConfig, MinModeKind, MinModeSession, MinModeStatus, PointSurface};
+use rgsaddle::descriptor_ocineb::{DescriptorOcinebConfig, DescriptorOcinebSession};
 use rgsaddle::ocineb::{OcinebConfig, OcinebPhase, OcinebSession, OcinebStatus};
 use rgsaddle::relax::{RelaxConfig, relax_to_tolerance};
 use rgsaddle::saddle_index::{SaddleIndexCheck, saddle_index};
@@ -506,7 +508,7 @@ fn run_pullback_conditioning(out_dir: &Path) -> Result<(), Box<dyn Error>> {
                             length_scale: 1.0,
                         },
                     )?;
-                    let step_norm = res.step.iter().map(|v| v * v).sum::<f64>().sqrt();
+                    let step_norm = blue_norm2(res.step.as_slice().unwrap());
                     let rel_res = res.realized_weighted_residual / res.requested_weighted_norm.max(1e-15);
                     writeln!(
                         w,
@@ -773,21 +775,33 @@ impl PointSurface for BandPointSurface<'_> {
         if !self.exclude_rigid {
             return Ok(Array2::zeros((0, x.len())));
         }
-        let pos: Vec<f64> = x.iter().copied().collect();
-        let mut ws = RigidWorkspace::new();
-        let mut dummy = vec![0.0; pos.len()];
-        let req = RigidRequest::cartesian(&pos, RigidMode::TranslationRotation);
-        ws.project(&mut dummy, &req);
-        let rank = ws.rank();
-        let basis = ws.basis();
-        let mut rows = Array2::<f64>::zeros((rank, pos.len()));
-        for k in 0..rank {
-            for j in 0..pos.len() {
-                rows[[k, j]] = basis[k * pos.len() + j];
-            }
-        }
-        Ok(rows)
+        Ok(rigid_modes(x))
     }
+}
+
+/// Orthonormal rigid translations and rotations of a free cluster at `x`,
+/// one per row, as `rgmin::RigidWorkspace` builds them (fewer when the
+/// cluster is linear).
+fn rigid_modes(x: ArrayView1<'_, f64>) -> Array2<f64> {
+    let pos = x.to_vec();
+    let n = pos.len();
+    let mut ws = RigidWorkspace::new();
+    let mut probe = vec![0.0; n];
+    ws.project(
+        &mut probe,
+        &RigidRequest::cartesian(&pos, RigidMode::TranslationRotation),
+    );
+    let basis = ws.basis();
+    Array2::from_shape_fn((ws.rank(), n), |(k, j)| basis[k * n + j])
+}
+
+/// `x` rotated and translated onto `reference` by `rgmin::align_rigid`
+/// (unit masses, no periodic axis), with the root-mean-square distance left
+/// after the fit.
+fn aligned_onto(x: ArrayView1<'_, f64>, reference: ArrayView1<'_, f64>) -> (Array1<f64>, f64) {
+    let mut moved = x.to_vec();
+    let rmsd = align_rigid(&mut moved, &reference.to_vec(), None, [false; 3]);
+    (Array1::from_vec(moved), rmsd)
 }
 
 fn relax_endpoint(surface: &dyn BandSurface, start: &Array1<f64>, steps: usize, dt: f64) -> (Array1<f64>, f64) {
@@ -1194,7 +1208,9 @@ fn record_descriptor_neb(
 
     let counter = CountingSurface::new(RefSurface(surface));
     let mut sess = match DescriptorBandSession::new(desc, metric, start_path, z, cell) {
-        Ok(s) => s.with_lbfgs_history(lbfgs_history).with_scale_normalized_damping(true),
+        Ok(s) => s
+            .with_lbfgs_history(lbfgs_history)
+            .with_scale_normalized_damping(true),
         Err(e) => {
             writeln!(
                 w,
@@ -2380,33 +2396,6 @@ fn run_mlip_benchmarks(results_dir: &Path) -> Result<(), Box<dyn Error>> {
 //          OCI-NEB P-RFO/Lanczos hand-off) + 2D reaction-valley landscape traces
 // ============================================================================
 
-fn kabsch_rmsd(a: ArrayView1<'_, f64>, b: ArrayView1<'_, f64>) -> f64 {
-    let n = a.len() / 3;
-    if n == 0 {
-        return 0.0;
-    }
-    let mut ca = [0.0; 3];
-    let mut cb = [0.0; 3];
-    for i in 0..n {
-        for k in 0..3 {
-            ca[k] += a[3 * i + k];
-            cb[k] += b[3 * i + k];
-        }
-    }
-    for k in 0..3 {
-        ca[k] /= n as f64;
-        cb[k] /= n as f64;
-    }
-    let mut sq = 0.0;
-    for i in 0..n {
-        for k in 0..3 {
-            let d = (a[3 * i + k] - ca[k]) - (b[3 * i + k] - cb[k]);
-            sq += d * d;
-        }
-    }
-    (sq / (n as f64)).sqrt()
-}
-
 fn write_trace_rows(
     trace_w: &mut Option<File>,
     method: &str,
@@ -2423,8 +2412,8 @@ fn write_trace_rows(
     if let Some(tw) = trace_w.as_mut() {
         let e0 = energies.first().copied().unwrap_or(0.0);
         for i in 0..positions.nrows() {
-            let dr = kabsch_rmsd(positions.row(i), r_ref);
-            let dp = kabsch_rmsd(positions.row(i), p_ref);
+            let (_, dr) = aligned_onto(positions.row(i), r_ref);
+            let (_, dp) = aligned_onto(positions.row(i), p_ref);
             let rel_e = energies.get(i).copied().unwrap_or(e0) - e0;
             let is_ci = usize::from(ci_idx == Some(i));
             writeln!(
@@ -2590,8 +2579,16 @@ fn record_riemannian_ocineb(
     z: Vec<u32>,
     force_tol: f64,
     max_steps: usize,
+    metric_handoff: bool,
 ) -> Result<(), Box<dyn Error>> {
-    let method_label = format!("riemannian_{desc_name}_ocineb");
+    // With `metric_handoff` the climbing image follows the minimum mode in
+    // the pullback metric of the band; without it the relaxed band goes to
+    // the Cartesian OCI-NEB session.
+    let method_label = if metric_handoff {
+        format!("riemannian_{desc_name}_metric_ocineb")
+    } else {
+        format!("riemannian_{desc_name}_ocineb")
+    };
     let counter = CountingSurface::new(RefSurface(surface));
     let metric = DescriptorMetricConfig {
         damping: 0.0,
@@ -2606,6 +2603,8 @@ fn record_riemannian_ocineb(
         ..Default::default()
     };
     let t0 = Instant::now();
+    let chart_desc = desc.clone();
+    let chart_z = z.clone();
     let mut dsess = DescriptorBandSession::new(desc, metric, init.clone(), Some(z), None)?
         .with_lbfgs_history(10)
         .with_scale_normalized_damping(true);
@@ -2623,131 +2622,168 @@ fn record_riemannian_ocineb(
     let r_ref = init.row(0);
     let p_ref = init.row(init.nrows() - 1);
 
-    // Phase 1: Riemannian descriptor CI-NEB until climbing image is stable and within OCI-NEB gate.
-    for _ in 0..max_steps {
-        match dsess.step(&counter) {
-            Ok(rep) => {
-                steps += 1;
-                band_steps += 1;
-                max_force = rep.max_force;
-                if f0.is_nan() && max_force.is_finite() {
-                    f0 = max_force;
+    let final_positions = if metric_handoff {
+        // The band and the climb share the pullback metric: the climbing
+        // image leaves the band and follows the minimum mode in coordinates
+        // whitened by the metric at that image.
+        let chart = DescriptorChart::new(chart_desc, init.ncols() / 3, Some(chart_z), None)?;
+        let ocfg = DescriptorOcinebConfig::default()
+            .with_force_tol(force_tol)
+            .with_minmode(MinModeConfig::default().with_max_move(0.1));
+        let mut osess = DescriptorOcinebSession::new(dsess, chart, ocfg)?;
+        for _ in 0..max_steps {
+            match osess.step(&counter) {
+                Ok(rep) => {
+                    steps += 1;
+                    max_force = rep.max_force;
+                    if rep.phase == OcinebPhase::Band {
+                        band_steps += 1;
+                    } else {
+                        if handoff_step == 0 {
+                            handoff_step = steps;
+                        }
+                        mmf_steps += 1;
+                    }
+                    if rep.status == OcinebStatus::Converged {
+                        converged = true;
+                        break;
+                    }
                 }
-                if rep.climbing_index.is_some() && rep.climbing_index == prev_ci {
-                    stable_ci += 1;
-                } else {
-                    prev_ci = rep.climbing_index;
-                    stable_ci = 0;
-                }
-                if trace_w.is_some()
-                    && (steps <= 3 || steps.is_multiple_of(5) || rep.converged)
-                {
-                    write_trace_rows(
-                        trace_w,
-                        &method_label,
-                        steps,
-                        "riem_band",
-                        dsess.positions(),
-                        &rep.energies,
-                        rep.climbing_index,
-                        r_ref,
-                        p_ref,
-                        max_force,
-                        counter.calls(),
-                    )?;
-                }
-                if rep.converged {
-                    converged = true;
+                Err(e) => {
+                    eprintln!("  [{method_label} {system}] metric ocineb step err: {e}");
+                    status = "err_metric_ocineb";
                     break;
                 }
-                let gate = (0.31 * f0).max(2.0 * force_tol);
-                if rep.climbing_index.is_some() && stable_ci >= 5 && max_force <= gate {
-                    handoff_step = steps;
-                    break;
-                }
-            }
-            Err(e) => {
-                eprintln!("  [{method_label} {system}] riem step err: {e}");
-                status = "err_riem";
-                break;
             }
         }
-    }
+        osess.positions().to_owned()
+    } else {
+        // Phase 1: Riemannian descriptor CI-NEB until climbing image is stable and within OCI-NEB gate.
+        for _ in 0..max_steps {
+            match dsess.step(&counter) {
+                Ok(rep) => {
+                    steps += 1;
+                    band_steps += 1;
+                    max_force = rep.max_force;
+                    if f0.is_nan() && max_force.is_finite() {
+                        f0 = max_force;
+                    }
+                    if rep.climbing_index.is_some() && rep.climbing_index == prev_ci {
+                        stable_ci += 1;
+                    } else {
+                        prev_ci = rep.climbing_index;
+                        stable_ci = 0;
+                    }
+                    if trace_w.is_some()
+                        && (steps <= 3 || steps.is_multiple_of(5) || rep.converged)
+                    {
+                        write_trace_rows(
+                            trace_w,
+                            &method_label,
+                            steps,
+                            "riem_band",
+                            dsess.positions(),
+                            &rep.energies,
+                            rep.climbing_index,
+                            r_ref,
+                            p_ref,
+                            max_force,
+                            counter.calls(),
+                        )?;
+                    }
+                    if rep.converged {
+                        converged = true;
+                        break;
+                    }
+                    let gate = (0.31 * f0).max(2.0 * force_tol);
+                    if rep.climbing_index.is_some() && stable_ci >= 5 && max_force <= gate {
+                        handoff_step = steps;
+                        break;
+                    }
+                }
+                Err(e) => {
+                    eprintln!("  [{method_label} {system}] riem step err: {e}");
+                    status = "err_riem";
+                    break;
+                }
+            }
+        }
 
-    // Phase 2: Hand the Riemannian-relaxed band to `OcinebSession` for single-image P-RFO/Lanczos climb.
-    let final_positions = if !converged && status == "ok" && steps < max_steps {
-        let band_cfg = BandConfig::default()
-            .with_max_move(0.08)
-            .with_force_tol(force_tol)
-            .with_saddle_check(None);
-        let ocfg = OcinebConfig::default()
-            .with_band(band_cfg)
-            .with_minmode(MinModeConfig::default())
-            .with_stability_count(0)
-            .with_trigger_factor(1.0);
-        match OcinebSession::new(ocfg, dsess.positions().to_owned()) {
-            Ok(mut osess) => {
-                let rem = max_steps.saturating_sub(steps);
-                for _ in 0..rem {
-                    match osess.step(&counter) {
-                        Ok(rep) => {
-                            steps += 1;
-                            max_force = rep.max_force;
-                            let phase_str = match rep.phase {
-                                OcinebPhase::Band => {
-                                    band_steps += 1;
-                                    "ocineb_band"
+        // Phase 2: Hand the Riemannian-relaxed band to `OcinebSession` for single-image P-RFO/Lanczos climb.
+        if !converged && status == "ok" && steps < max_steps {
+            let band_cfg = BandConfig::default()
+                .with_max_move(0.08)
+                .with_force_tol(force_tol)
+                .with_saddle_check(None);
+            let ocfg = OcinebConfig::default()
+                .with_band(band_cfg)
+                .with_minmode(MinModeConfig::default())
+                .with_stability_count(0)
+                .with_trigger_factor(1.0);
+            match OcinebSession::new(ocfg, dsess.positions().to_owned()) {
+                Ok(mut osess) => {
+                    let rem = max_steps.saturating_sub(steps);
+                    for _ in 0..rem {
+                        match osess.step(&counter) {
+                            Ok(rep) => {
+                                steps += 1;
+                                max_force = rep.max_force;
+                                let phase_str = match rep.phase {
+                                    OcinebPhase::Band => {
+                                        band_steps += 1;
+                                        "ocineb_band"
+                                    }
+                                    OcinebPhase::Align => {
+                                        mmf_steps += 1;
+                                        "align"
+                                    }
+                                    OcinebPhase::MinMode => {
+                                        mmf_steps += 1;
+                                        "minmode"
+                                    }
+                                };
+                                if trace_w.is_some()
+                                    && (steps.is_multiple_of(3) || rep.status == OcinebStatus::Converged)
+                                    && let Some(ev) = osess.evaluation()
+                                {
+                                    let e_vec: Vec<f64> = ev.energies.to_vec();
+                                    write_trace_rows(
+                                        trace_w,
+                                        &method_label,
+                                        steps,
+                                        phase_str,
+                                        osess.positions(),
+                                        &e_vec,
+                                        rep.ci_index,
+                                        r_ref,
+                                        p_ref,
+                                        max_force,
+                                        counter.calls(),
+                                    )?;
                                 }
-                                OcinebPhase::Align => {
-                                    mmf_steps += 1;
-                                    "align"
+                                if rep.status == OcinebStatus::Converged {
+                                    converged = true;
+                                    break;
                                 }
-                                OcinebPhase::MinMode => {
-                                    mmf_steps += 1;
-                                    "minmode"
-                                }
-                            };
-                            if trace_w.is_some()
-                                && (steps.is_multiple_of(3) || rep.status == OcinebStatus::Converged)
-                                && let Some(ev) = osess.evaluation()
-                            {
-                                let e_vec: Vec<f64> = ev.energies.to_vec();
-                                write_trace_rows(
-                                    trace_w,
-                                    &method_label,
-                                    steps,
-                                    phase_str,
-                                    osess.positions(),
-                                    &e_vec,
-                                    rep.ci_index,
-                                    r_ref,
-                                    p_ref,
-                                    max_force,
-                                    counter.calls(),
-                                )?;
                             }
-                            if rep.status == OcinebStatus::Converged {
-                                converged = true;
+                            Err(e) => {
+                                eprintln!("  [{method_label} {system}] ocineb step err: {e}");
+                                status = "err_mmf";
                                 break;
                             }
                         }
-                        Err(e) => {
-                            eprintln!("  [{method_label} {system}] ocineb step err: {e}");
-                            status = "err_mmf";
-                            break;
-                        }
                     }
+                    osess.positions().to_owned()
                 }
-                osess.positions().to_owned()
+                Err(e) => {
+                    eprintln!("  [{method_label} {system}] ocineb init err: {e}");
+                    status = "err_mmf_init";
+                    dsess.positions().to_owned()
+                }
             }
-            Err(e) => {
-                eprintln!("  [{method_label} {system}] ocineb init err: {e}");
-                status = "err_mmf_init";
-                dsess.positions().to_owned()
-            }
+        } else {
+            dsess.positions().to_owned()
         }
-    } else {
-        dsess.positions().to_owned()
     };
 
     let wall_ms = t0.elapsed().as_secs_f64() * 1e3;
@@ -3092,10 +3128,29 @@ fn run_ocineb_benchmarks(results_dir: &Path) -> Result<(), Box<dyn Error>> {
                         z.clone(),
                         force_tol,
                         max_steps,
+                        false,
                     )?;
                     if dname == "soap" {
                         trace_w = tw_use;
                     }
+                    record_riemannian_ocineb(
+                        &mut w,
+                        &con_dir,
+                        &mut con_checks,
+                        &mut None,
+                        &sys_tag,
+                        dname,
+                        Arc::clone(desc),
+                        init_kind,
+                        &surface,
+                        &init,
+                        &symbols,
+                        &masses,
+                        z.clone(),
+                        force_tol,
+                        max_steps,
+                        true,
+                    )?;
                 }
             }
         }
@@ -3630,112 +3685,11 @@ fn run_tangent_spring_ablation(results_dir: &Path) -> Result<(), Box<dyn Error>>
 //           for eOn / aKMC / AMSEL
 // ============================================================================
 
-/// Exact cyclic Jacobi eigensolver for small dense symmetric matrices (n <= 64).
-/// Returns `(eigenvalues_ascending, eigenvectors_as_columns)`.
-fn jacobi_sym_eigh(a_in: &Array2<f64>) -> (Vec<f64>, Array2<f64>) {
-    let n = a_in.nrows();
-    let mut a = a_in.clone();
-    let mut v = Array2::<f64>::eye(n);
-    for _sweep in 0..80 {
-        let mut off_max = 0.0_f64;
-        for p in 0..n {
-            for q in (p + 1)..n {
-                let apq = a[[p, q]];
-                off_max = off_max.max(apq.abs());
-                if apq.abs() <= 1e-13 {
-                    continue;
-                }
-                let app = a[[p, p]];
-                let aqq = a[[q, q]];
-                let tau = (aqq - app) / (2.0 * apq);
-                let t = if tau >= 0.0 {
-                    1.0 / (tau + (1.0 + tau * tau).sqrt())
-                } else {
-                    -1.0 / (-tau + (1.0 + tau * tau).sqrt())
-                };
-                let c = 1.0 / (1.0 + t * t).sqrt();
-                let s = t * c;
-                a[[p, p]] = app - t * apq;
-                a[[q, q]] = aqq + t * apq;
-                a[[p, q]] = 0.0;
-                a[[q, p]] = 0.0;
-                for r in 0..n {
-                    if r != p && r != q {
-                        let arp = a[[r, p]];
-                        let arq = a[[r, q]];
-                        let nrp = c * arp - s * arq;
-                        let nrq = s * arp + c * arq;
-                        a[[r, p]] = nrp;
-                        a[[p, r]] = nrp;
-                        a[[r, q]] = nrq;
-                        a[[q, r]] = nrq;
-                    }
-                    let vrp = v[[r, p]];
-                    let vrq = v[[r, q]];
-                    v[[r, p]] = c * vrp - s * vrq;
-                    v[[r, q]] = s * vrp + c * vrq;
-                }
-            }
-        }
-        if off_max <= 1e-12 {
-            break;
-        }
-    }
-    let mut order: Vec<usize> = (0..n).collect();
-    order.sort_by(|&i, &j| a[[i, i]].total_cmp(&a[[j, j]]));
-    let mut vals = Vec::with_capacity(n);
-    let mut vecs = Array2::<f64>::zeros((n, n));
-    for (col, &idx) in order.iter().enumerate() {
-        vals.push(a[[idx, idx]]);
-        for r in 0..n {
-            vecs[[r, col]] = v[[r, idx]];
-        }
-    }
-    (vals, vecs)
-}
-
-/// Build an orthonormal basis `Q` (3N x k_int) for the Eckart internal subspace at `x`.
-fn internal_subspace_basis(x: &[f64]) -> Array2<f64> {
-    let n_dof = x.len();
-    let mut ws = RigidWorkspace::new();
-    let req = RigidRequest {
-        pos: x,
-        masses: None,
-        mass_weighted_coords: false,
-        mass_metric: false,
-        mode: RigidMode::Auto,
-        pbc: [false; 3],
-        frozen: None,
-        broken_translation: [false; 3],
-        broken_rotation: [false; 3],
-    };
-    let mut cols: Vec<Vec<f64>> = Vec::with_capacity(n_dof);
-    for c in 0..n_dof {
-        let mut e = vec![0.0_f64; n_dof];
-        e[c] = 1.0;
-        ws.project(&mut e, &req);
-        for prev in &cols {
-            let d = dot2(&e, prev);
-            for (ei, &pi) in e.iter_mut().zip(prev.iter()) {
-                *ei -= d * pi;
-            }
-        }
-        let nrm = dot2(&e, &e).max(0.0).sqrt();
-        if nrm > 1e-6 {
-            for ei in &mut e {
-                *ei /= nrm;
-            }
-            cols.push(e);
-        }
-    }
-    let k = cols.len();
-    let mut q = Array2::<f64>::zeros((n_dof, k));
-    for (j, col) in cols.iter().enumerate() {
-        for r in 0..n_dof {
-            q[[r, j]] = col[r];
-        }
-    }
-    q
+/// Orthonormal basis `Q` (3N x k_int) of the internal subspace of a free
+/// cluster at `x`: the columns of `rgmin::manifold::horizontal_basis_cols`.
+fn internal_subspace_basis(x: ArrayView1<'_, f64>) -> Array2<f64> {
+    let cols = horizontal_basis_cols(x, false, true, None);
+    Array2::from_shape_fn((x.len(), cols.len()), |(r, j)| cols[j][r])
 }
 
 /// Compute central-difference Hessian of a BandSurface at single point `x`.
@@ -3775,13 +3729,13 @@ fn rayleigh_mode_hvps(
     g_inv_int: Option<&Array2<f64>>,
     v0_exact: &[f64],
     seed_vec: &[f64],
-) -> usize {
+) -> Result<usize, SaddleError> {
     let k = h_int.nrows();
     let mut v = Array1::from_vec(seed_vec.to_vec());
     let vn = dot2(v.as_slice().unwrap(), v.as_slice().unwrap()).sqrt().max(1e-15);
     v /= vn;
     // Scale step by spectral radius estimate
-    let (evals, _) = jacobi_sym_eigh(h_int);
+    let (evals, _) = exact_eigh(h_int.view())?;
     let lmax = evals.iter().map(|x| x.abs()).fold(1.0_f64, f64::max);
     let mut alpha = if g_inv_int.is_some() { 0.35 } else { 0.8 / lmax };
 
@@ -3804,7 +3758,7 @@ fn rayleigh_mode_hvps(
         let rq = dot2(v.as_slice().unwrap(), hv.as_slice().unwrap());
         let align = dot2(v.as_slice().unwrap(), v0_exact).abs();
         if rq < 0.0 && align >= 0.985 {
-            return step;
+            return Ok(step);
         }
         let grad = &hv - &(&v * rq);
         let dir = match g_inv_int {
@@ -3816,7 +3770,7 @@ fn rayleigh_mode_hvps(
         v_next /= nrm;
         v = v_next;
     }
-    200
+    Ok(200)
 }
 
 fn run_multisaddle_minmode_benchmarks(results_dir: &Path) -> Result<(), Box<dyn Error>> {
@@ -3931,13 +3885,13 @@ fn run_multisaddle_minmode_benchmarks(results_dir: &Path) -> Result<(), Box<dyn 
         )?;
         let g_full = precon.to_dense();
 
-        let q = internal_subspace_basis(x_ts.as_slice().unwrap());
+        let q = internal_subspace_basis(x_ts.view());
         let k_int = q.ncols();
         let h_int = q.t().dot(&h_full).dot(&q);
         let g_int = q.t().dot(&g_full).dot(&q);
 
-        let (e_eucl, v_eucl) = jacobi_sym_eigh(&h_int);
-        let (g_vals, g_vecs) = jacobi_sym_eigh(&g_int);
+        let (e_eucl, v_eucl) = exact_eigh(h_int.view())?;
+        let (g_vals, g_vecs) = exact_eigh(g_int.view())?;
         // Build G_int^{-1/2} and G_int^{-1}
         let mut g_inv_half = Array2::<f64>::zeros((k_int, k_int));
         let mut g_inv = Array2::<f64>::zeros((k_int, k_int));
@@ -3952,7 +3906,7 @@ fn run_multisaddle_minmode_benchmarks(results_dir: &Path) -> Result<(), Box<dyn 
             }
         }
         let h_riem = g_inv_half.dot(&h_int).dot(&g_inv_half);
-        let (e_riem, _) = jacobi_sym_eigh(&h_riem);
+        let (e_riem, _) = exact_eigh(h_riem.view())?;
 
         let n_neg_e = e_eucl.iter().filter(|&&v| v < -1e-2).count();
         let n_neg_r = e_riem.iter().filter(|&&v| v < -1e-2).count();
@@ -3964,8 +3918,8 @@ fn run_multisaddle_minmode_benchmarks(results_dir: &Path) -> Result<(), Box<dyn 
         let v0_col: Vec<f64> = (0..k_int).map(|r| v_eucl[[r, 0]]).collect();
         let mut rng = SplitMix64(0x517cc1b7 ^ (n_atoms as u64));
         let seed_v: Vec<f64> = (0..k_int).map(|_| rng.uniform(-1.0, 1.0)).collect();
-        let hvp_e = rayleigh_mode_hvps(&h_int, None, &v0_col, &seed_v);
-        let hvp_r = rayleigh_mode_hvps(&h_int, Some(&g_inv), &v0_col, &seed_v);
+        let hvp_e = rayleigh_mode_hvps(&h_int, None, &v0_col, &seed_v)?;
+        let hvp_r = rayleigh_mode_hvps(&h_int, Some(&g_inv), &v0_col, &seed_v)?;
 
         writeln!(
             w_syl,
@@ -4036,109 +3990,6 @@ fn metric_dot(in_metric: bool, g: &DescriptorPrecon, a: &Array1<f64>, b: &Array1
     } else {
         dot2(a.as_slice().unwrap(), b.as_slice().unwrap())
     }
-}
-
-/// Orthonormal rigid translations and rotations of a free cluster at x, one
-/// per row (fewer when the cluster is linear).
-fn rigid_modes(x: ArrayView1<'_, f64>) -> Array2<f64> {
-    let n = x.len() / 3;
-    let mut c = [0.0; 3];
-    for i in 0..n {
-        for k in 0..3 {
-            c[k] += x[3 * i + k] / n as f64;
-        }
-    }
-    let mut raw: Vec<Array1<f64>> = Vec::with_capacity(6);
-    for k in 0..3 {
-        let mut t = Array1::<f64>::zeros(3 * n);
-        for i in 0..n {
-            t[3 * i + k] = 1.0;
-        }
-        raw.push(t);
-    }
-    for axis in 0..3 {
-        let mut r = Array1::<f64>::zeros(3 * n);
-        for i in 0..n {
-            let d = [x[3 * i] - c[0], x[3 * i + 1] - c[1], x[3 * i + 2] - c[2]];
-            // e_axis x d
-            let w = match axis {
-                0 => [0.0, -d[2], d[1]],
-                1 => [d[2], 0.0, -d[0]],
-                _ => [-d[1], d[0], 0.0],
-            };
-            r[3 * i] = w[0];
-            r[3 * i + 1] = w[1];
-            r[3 * i + 2] = w[2];
-        }
-        raw.push(r);
-    }
-    let mut basis: Vec<Array1<f64>> = Vec::with_capacity(6);
-    for mut v in raw {
-        for b in &basis {
-            let c = v.dot(b);
-            v = &v - &(b * c);
-        }
-        let nv = v.dot(&v).sqrt();
-        if nv > 1e-8 {
-            basis.push(v / nv);
-        }
-    }
-    let mut out = Array2::<f64>::zeros((basis.len(), 3 * n));
-    for (row, b) in basis.iter().enumerate() {
-        out.row_mut(row).assign(b);
-    }
-    out
-}
-
-/// Eigenvalues and eigenvectors (columns) of a small symmetric matrix by
-/// cyclic Jacobi.
-fn jacobi_eigh(a: &Array2<f64>) -> (Array1<f64>, Array2<f64>) {
-    let n = a.nrows();
-    let mut m = a.clone();
-    let mut v = Array2::<f64>::eye(n);
-    let scale: f64 = m.iter().map(|x| x * x).sum::<f64>().max(1e-300);
-    for _ in 0..100 {
-        let mut off = 0.0;
-        for i in 0..n {
-            for j in (i + 1)..n {
-                off += m[[i, j]] * m[[i, j]];
-            }
-        }
-        if off < 1e-30 * scale {
-            break;
-        }
-        for p in 0..n {
-            for q in (p + 1)..n {
-                if m[[p, q]].abs() < 1e-300 {
-                    continue;
-                }
-                let theta = (m[[q, q]] - m[[p, p]]) / (2.0 * m[[p, q]]);
-                let t = if theta == 0.0 {
-                    1.0
-                } else {
-                    theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt())
-                };
-                let c = 1.0 / (t * t + 1.0).sqrt();
-                let s = t * c;
-                for k in 0..n {
-                    let (mkp, mkq) = (m[[k, p]], m[[k, q]]);
-                    m[[k, p]] = c * mkp - s * mkq;
-                    m[[k, q]] = s * mkp + c * mkq;
-                }
-                for k in 0..n {
-                    let (mpk, mqk) = (m[[p, k]], m[[q, k]]);
-                    m[[p, k]] = c * mpk - s * mqk;
-                    m[[q, k]] = s * mpk + c * mqk;
-                }
-                for k in 0..n {
-                    let (vkp, vkq) = (v[[k, p]], v[[k, q]]);
-                    v[[k, p]] = c * vkp - s * vkq;
-                    v[[k, q]] = s * vkp + c * vkq;
-                }
-            }
-        }
-    }
-    (Array1::from_iter((0..n).map(|i| m[[i, i]])), v)
 }
 
 /// Lower Cholesky factor of a symmetric positive-definite matrix.
@@ -4248,97 +4099,6 @@ impl<S: PointSurface> PointSurface for WhitenedSurface<'_, S> {
         }
         Ok(modes.dot(&self.l))
     }
-}
-
-/// Rotation-and-translation alignment of `x` onto `reference` (Horn's
-/// quaternion form of the Kabsch problem), returned in the reference frame.
-fn kabsch_align(x: ArrayView1<'_, f64>, reference: ArrayView1<'_, f64>) -> Array1<f64> {
-    let n = x.len() / 3;
-    let centroid = |v: ArrayView1<'_, f64>| {
-        let mut c = [0.0; 3];
-        for i in 0..n {
-            for k in 0..3 {
-                c[k] += v[3 * i + k] / n as f64;
-            }
-        }
-        c
-    };
-    let (cx, cr) = (centroid(x), centroid(reference));
-    // Cross-covariance S_ab = sum_i (x_i - cx)_a (r_i - cr)_b.
-    let mut sm = [[0.0_f64; 3]; 3];
-    for i in 0..n {
-        for a in 0..3 {
-            for b in 0..3 {
-                sm[a][b] += (x[3 * i + a] - cx[a]) * (reference[3 * i + b] - cr[b]);
-            }
-        }
-    }
-    let [[sxx, sxy, sxz], [syx, syy, syz], [szx, szy, szz]] = sm;
-    let mut q = [
-        [sxx + syy + szz, syz - szy, szx - sxz, sxy - syx],
-        [syz - szy, sxx - syy - szz, sxy + syx, szx + sxz],
-        [szx - sxz, sxy + syx, -sxx + syy - szz, syz + szy],
-        [sxy - syx, szx + sxz, syz + szy, -sxx - syy + szz],
-    ];
-    // Cyclic Jacobi for the symmetric 4x4; the eigenvector of the largest
-    // eigenvalue is the optimal unit quaternion.
-    let mut v = [[0.0_f64; 4]; 4];
-    for (i, row) in v.iter_mut().enumerate() {
-        row[i] = 1.0;
-    }
-    for _ in 0..64 {
-        let mut off = 0.0;
-        for i in 0..4 {
-            for j in (i + 1)..4 {
-                off += q[i][j] * q[i][j];
-            }
-        }
-        if off < 1e-30 {
-            break;
-        }
-        for p in 0..4 {
-            for r in (p + 1)..4 {
-                if q[p][r].abs() < 1e-300 {
-                    continue;
-                }
-                let theta = (q[r][r] - q[p][p]) / (2.0 * q[p][r]);
-                let t = theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt());
-                let t = if theta == 0.0 { 1.0 } else { t };
-                let c = 1.0 / (t * t + 1.0).sqrt();
-                let sn = t * c;
-                for k in 0..4 {
-                    let (qkp, qkr) = (q[k][p], q[k][r]);
-                    q[k][p] = c * qkp - sn * qkr;
-                    q[k][r] = sn * qkp + c * qkr;
-                }
-                for k in 0..4 {
-                    let (qpk, qrk) = (q[p][k], q[r][k]);
-                    q[p][k] = c * qpk - sn * qrk;
-                    q[r][k] = sn * qpk + c * qrk;
-                }
-                for row in v.iter_mut() {
-                    let (vkp, vkr) = (row[p], row[r]);
-                    row[p] = c * vkp - sn * vkr;
-                    row[r] = sn * vkp + c * vkr;
-                }
-            }
-        }
-    }
-    let imax = (0..4).max_by(|&a, &b| q[a][a].total_cmp(&q[b][b])).unwrap_or(0);
-    let (w, qx, qy, qz) = (v[0][imax], v[1][imax], v[2][imax], v[3][imax]);
-    let rot = [
-        [w * w + qx * qx - qy * qy - qz * qz, 2.0 * (qx * qy - w * qz), 2.0 * (qx * qz + w * qy)],
-        [2.0 * (qx * qy + w * qz), w * w - qx * qx + qy * qy - qz * qz, 2.0 * (qy * qz - w * qx)],
-        [2.0 * (qx * qz - w * qy), 2.0 * (qy * qz + w * qx), w * w - qx * qx - qy * qy + qz * qz],
-    ];
-    let mut out = Array1::<f64>::zeros(x.len());
-    for i in 0..n {
-        let d = [x[3 * i] - cx[0], x[3 * i + 1] - cx[1], x[3 * i + 2] - cx[2]];
-        for a in 0..3 {
-            out[3 * i + a] = cr[a] + rot[a][0] * d[0] + rot[a][1] * d[1] + rot[a][2] * d[2];
-        }
-    }
-    out
 }
 
 fn lj7_multisaddle(
@@ -4453,7 +4213,7 @@ fn lj7_multisaddle(
     // G (rigid motion is excluded from the search). Scaling the step cap and
     // finite-difference step by sqrt(lam_min) and the force tolerance by
     // 1/sqrt(lam_max) keeps every Cartesian limit of mm_cfg.
-    let (g_evals, g_evecs) = jacobi_eigh(&precon_x0.to_dense());
+    let (g_evals, g_evecs) = exact_eigh(precon_x0.to_dense().view())?;
     let rigid_x0 = rigid_modes(x0_d5h.view());
     let internal: Vec<f64> = (0..n_dof)
         .filter(|&k| {
@@ -4474,10 +4234,8 @@ fn lj7_multisaddle(
     // eigenvalue whose square root converts the Cartesian cap into y: min
     // keeps every Cartesian step within the cap, max lets the softest
     // direction move furthest, geo sits between. RGDESC_MDIMER_ITERS sets
-    // the iteration budget. On the 32-seed LJ7 table min with 400 iterations
-    // is the only setting that finds saddles (geo and max find at most one
-    // per seed, and every setting with 140 iterations, the Euclidean dimer's
-    // budget, finds none), so it is the default.
+    // the iteration budget; the default is 140, the Euclidean dimer's budget,
+    // so every policy in the table spends the same number of iterations.
     let step_lam = match std::env::var("RGDESC_MDIMER_STEP").as_deref() {
         Ok("max") => lam_max,
         Ok("geo") => (lam_min * lam_max).sqrt(),
@@ -4486,7 +4244,7 @@ fn lj7_multisaddle(
     let mdimer_iters: usize = std::env::var("RGDESC_MDIMER_ITERS")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(400);
+        .unwrap_or(140);
     let mm_cfg_metric = MinModeConfig::default()
         .with_kind(MinModeKind::Lanczos)
         .with_force_tol(1e-3 / lam_max.sqrt())
@@ -4617,7 +4375,7 @@ fn lj7_multisaddle(
                     // Euclidean J_0^T dp for cartesian_deflated, G_lambda^{-1} J_0^T dp for riemannian_deflated.
                     // cartesian_kabsch_deflated: the Kabsch-aligned displacement x_ts - x0.
                     let mut esc = if policy == "cartesian_kabsch_deflated" {
-                        &kabsch_align(x_fin.view(), x0_d5h.view()) - &x0_d5h
+                        &aligned_onto(x_fin.view(), x0_d5h.view()).0 - &x0_d5h
                     } else {
                     let (p_ts_pa, _) = eval_soap_peratom(x_fin.as_slice().unwrap())?;
                     let dp = &p_ts_pa - &p0;
@@ -4950,9 +4708,9 @@ fn run_sota_audit_benchmarks(results_dir: &Path) -> Result<(), Box<dyn Error>> {
             }
             // Finite-difference Hessian projected onto horizontal (non-rigid) subspace
             let h_cart = fd_hessian_band(&surface, &best_x, 1e-3)?;
-            let z_mat = internal_subspace_basis(best_x.as_slice().unwrap());
+            let z_mat = internal_subspace_basis(best_x.view());
             let h_int = z_mat.t().dot(&h_cart.dot(&z_mat));
-            let (evals, evecs) = jacobi_sym_eigh(&h_int);
+            let (evals, evecs) = exact_eigh(h_int.view())?;
             let n_neg = evals.iter().filter(|&&v| v < -1e-3).count();
             let lambda0 = evals.first().copied().unwrap_or(f64::NAN);
             let v0_cart = z_mat.dot(&evecs.column(0));
