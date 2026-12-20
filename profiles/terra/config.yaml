@@ -72,3 +72,7 @@ set-resources:
   figures:
     runtime: 180
     mem_mb: attempt * 6000
+  # The AOTI trace peaks near 4.3 GB (docs/running-on-a-new-site.md).
+  uma_package:
+    runtime: 60
+    mem_mb: attempt * 6000
