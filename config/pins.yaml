@@ -5,16 +5,16 @@
 upstream:
   rgdesc:
     url: https://github.com/OmniPotentRPC/rgdesc.git
-    rev: 307791046d2b6538fda88d17a559f7c83314dc1e  # v0.1.3
+    rev: 5b975dd58ad2929d21b22542850918b5b0c9ed22  # develop, distance-capped OAS sample count
   rgmin:
     url: https://github.com/OmniPotentRPC/rgmin.git
-    rev: ba997ac3361d120cb1d90e99cd88fa7c0cc11289  # after v1.2.3
+    rev: ddc7fd5cded5c0876d9afa6db529507148aeee48  # develop, compensated reductions
   rgsaddle:
     url: https://github.com/OmniPotentRPC/rgsaddle.git
-    rev: e500c2473c4b763fdf016a97ac4e99b2f3ddb4f0  # after v1.2.3
+    rev: fff41afd7fea8b1ae00ea1ddf11bcf3209ebf587  # develop, metric OCI-NEB
   gpridge:
     url: https://github.com/TheochemUI/gpridge.git
-    rev: 626d5fc2f587c9b50f16a2fe257a6b5c5b91b945  # v1.2.0 line
+    rev: d2826c17377975676be34473e404a959588749a8  # develop, metric kernel in the active posterior
   rgsafemath:
     url: https://github.com/OmniPotentRPC/rgsafemath.git
     rev: v0.6.0
@@ -28,5 +28,5 @@ upstream:
 
 # Baker-24 GPRidge paired benchmark: arms x reaction halves run as
 # independent jobs and are merged in the serial order.
-gpridge_arms: [vanilla_pair, rgdesc_soap_resid, rgdesc_soap_matern52]
+gpridge_arms: [vanilla_pair, rgdesc_soap_resid, rgdesc_soap_matern52, metric_soap, metric_soap_only]
 gpridge_halves: [0, 1]
