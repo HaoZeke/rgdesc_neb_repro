@@ -5,13 +5,13 @@
 upstream:
   rgdesc:
     url: https://github.com/OmniPotentRPC/rgdesc.git
-    rev: 5b975dd58ad2929d21b22542850918b5b0c9ed22  # develop, distance-capped OAS sample count
+    rev: aa0602626f824a553bcb60a0c8c219b080479e39  # develop, distance-capped OAS sample count
   rgmin:
     url: https://github.com/OmniPotentRPC/rgmin.git
-    rev: ddc7fd5cded5c0876d9afa6db529507148aeee48  # develop, compensated reductions
+    rev: 3b9dc2ad65074dcb7912701e6dd0eb70604fc9a0  # develop, compensated reductions
   rgsaddle:
     url: https://github.com/OmniPotentRPC/rgsaddle.git
-    rev: fff41afd7fea8b1ae00ea1ddf11bcf3209ebf587  # develop, metric OCI-NEB
+    rev: 610d63c40526179ca4786a2494ccf6ed56894754  # develop, metric OCI-NEB
   gpridge:
     url: https://github.com/TheochemUI/gpridge.git
     rev: d2826c17377975676be34473e404a959588749a8  # develop, metric kernel in the active posterior
