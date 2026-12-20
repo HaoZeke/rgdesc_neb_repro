@@ -224,6 +224,16 @@ def run_one(
             "--gp-environment-residuals", "true",
             "--gp-atomic-environments", "false",
         ]
+    elif arm in ("metric_soap", "metric_soap_only"):
+        # The Bochner-Matern pullback kernel of the Methods: offered next to
+        # the pair kernel and kept when the evidence prefers it, or forced.
+        cmd += [
+            "--gp-active-posterior", "true",
+            "--gp-environment-residuals", "false",
+            "--gp-atomic-environments", "false",
+            "--gp-metric-kernel", "soap",
+            "--gp-metric-kernel-only", "true" if arm == "metric_soap_only" else "false",
+        ]
     elif arm == "rgdesc_atomic":
         cmd += [
             "--gp-active-posterior", "false",

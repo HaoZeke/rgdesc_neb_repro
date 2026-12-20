@@ -14,10 +14,17 @@ from pathlib import Path
 
 from bench_gpridge_descriptors import DEFAULT_REACTIONS
 
-ARMS = ["vanilla_pair", "rgdesc_soap_resid", "rgdesc_soap_matern52"]
+ARMS = [
+    "vanilla_pair",
+    "rgdesc_soap_resid",
+    "rgdesc_soap_matern52",
+    "metric_soap",
+    "metric_soap_only",
+]
 SPLITS = {
     "gpridge_descriptors_uma.csv": {"vanilla_pair", "rgdesc_soap_resid"},
     "gpridge_descriptors_matern52_uma.csv": {"rgdesc_soap_matern52"},
+    "gpridge_descriptors_metric_uma.csv": {"metric_soap", "metric_soap_only"},
 }
 
 
@@ -52,14 +59,17 @@ def main() -> None:
         r["con_path"] = repo_relative(r.get("con_path", ""))
     rows.sort(key=lambda r: (DEFAULT_REACTIONS.index(r["label"]), ARMS.index(r["arm"])))
     seen = {(r["label"], r["arm"]) for r in rows}
-    want = {(lab, arm) for lab in DEFAULT_REACTIONS for arm in ARMS}
+    arms = [arm for arm in ARMS if any(r["arm"] == arm for r in rows)]
+    want = {(lab, arm) for lab in DEFAULT_REACTIONS for arm in arms}
     if seen != want or len(rows) != len(want):
         raise SystemExit(
             f"missing {sorted(want - seen)} duplicated {len(rows) - len(seen)}"
         )
     write(args.csv_dir / "gpridge_descriptors_all_uma.csv", rows)
     for name, keep in SPLITS.items():
-        write(args.csv_dir / name, [r for r in rows if r["arm"] in keep])
+        part = [r for r in rows if r["arm"] in keep]
+        if part:
+            write(args.csv_dir / name, part)
     print(f"merged {len(rows)} rows from {args.shards}")
 
 
