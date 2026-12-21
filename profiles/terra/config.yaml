@@ -32,6 +32,12 @@ set-threads:
   figures: 4
 
 set-resources:
+  # The stats rule runs its chains in parallel; without cores of its own
+  # they share one.
+  stats:
+    cpus_per_task: 24
+    runtime: 180
+    mem_mb: 12000
   build_bench:
     runtime: 60
     mem_mb: attempt * 8000
