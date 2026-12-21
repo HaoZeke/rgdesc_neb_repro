@@ -3,14 +3,14 @@
 Reproducibility companion for Riemannian descriptor-space nudged elastic band
 (NEB), geometry relaxation, and Gaussian-process descriptor kernel benchmarks
 using `rgdesc`, `rgmin`, `rgsaddle`, `rgsafemath`, and `TheochemUI/gpridge`. It provides
-a Snakemake workflow, the 286-trajectory `readcon-db` corpus, 22 CSV benchmark
+a Snakemake workflow, the 386-trajectory `readcon-db` corpus, 28 CSV benchmark
 tables, SHA-256 verification inventories, and scripts that rebuild all 17
 publication figures and `results/macros.tex`.
 
-- Workflow version: `1.3.0` (see `CITATION.cff` and `.zenodo.json`)
+- Workflow version: `1.4.0` (see `CITATION.cff` and `.zenodo.json`)
 - Licenses: `MIT` for workflow and code; `CC-BY-4.0` for archived benchmark
   data records under `results/`
-- Archive: [10.5281/zenodo.25421700](https://doi.org/10.5281/zenodo.25421700) (`rgdesc-neb-repro-v1.3.0.tar.gz`; all versions: [10.5281/zenodo.25381438](https://doi.org/10.5281/zenodo.25381438)); data mirror: [rgoswami/rgdesc-neb-repro](https://huggingface.co/datasets/rgoswami/rgdesc-neb-repro) on Hugging Face
+- Archive: [10.5281/zenodo.25467907](https://doi.org/10.5281/zenodo.25467907) (`rgdesc-neb-repro-v1.4.0.tar.gz`; all versions: [10.5281/zenodo.25381438](https://doi.org/10.5281/zenodo.25381438)); data mirror: [rgoswami/rgdesc-neb-repro](https://huggingface.co/datasets/rgoswami/rgdesc-neb-repro) on Hugging Face
 
 ## Quickstart
 
@@ -78,7 +78,7 @@ pixi run pack-zenodo
 # or directly:
 python3 scripts/pack_zenodo.py
 sha256sum --quiet -c SHA256SUMS
-sha256sum --quiet -c dist/rgdesc-neb-repro-v1.3.0.tar.gz.sha256
+sha256sum --quiet -c dist/rgdesc-neb-repro-v1.4.0.tar.gz.sha256
 ```
 
 `scripts/pack_zenodo.py` produces:
@@ -87,8 +87,8 @@ sha256sum --quiet -c dist/rgdesc-neb-repro-v1.3.0.tar.gz.sha256
 | --- | --- |
 | `SHA256SUMS` | Tracked SHA-256 list of all 345 archived files under `results/` (paths from repo root). |
 | `config/records.sha256` | Identical 345 digests with paths relative to `results/` (matching the HF dataset layout). |
-| `dist/rgdesc-neb-repro-v1.3.0.tar.gz` | Deterministic Supplementary Software / Zenodo archive (fixed mtime, excluding `.git`, `.pixi`, `bench/target/`, `__pycache__/`, `dist/`, `.snakemake/`, `slurm-logs/`, `wbo_cache/`, `unit_tests.ok`, `lock.mdb`, and duplicate `figures_native/*.pdf`). |
-| `dist/rgdesc-neb-repro-v1.3.0.tar.gz.sha256` | Detached SHA-256 checksum for the tarball. |
+| `dist/rgdesc-neb-repro-v1.4.0.tar.gz` | Deterministic Supplementary Software / Zenodo archive (fixed mtime, excluding `.git`, `.pixi`, `bench/target/`, `__pycache__/`, `dist/`, `.snakemake/`, `slurm-logs/`, `wbo_cache/`, `unit_tests.ok`, `lock.mdb`, and duplicate `figures_native/*.pdf`). |
+| `dist/rgdesc-neb-repro-v1.4.0.tar.gz.sha256` | Detached SHA-256 checksum for the tarball. |
 
 ### 6. Re-run full benchmark stages (Snakemake / Slurm)
 
@@ -151,12 +151,12 @@ have SHA-256 provenance sidecars (`*.pdf.provenance.json`) under
 
 ## Archived records summary
 
-- `results/paths/`: 286 canonical `readcon` `.con` trajectories.
+- `results/paths/`: 386 canonical `readcon` `.con` trajectories.
 - `results/corpus/readcon.db/data.mdb`: packed LMDB `readcon-db` corpus for all
-  286 trajectories (gitignored and not archived; the 286 trajectories are
+  386 trajectories (gitignored and not archived; the 386 trajectories are
   archived as `.con` files under `results/paths/`, from which
   `scripts/build_paper_figures_native.sh` rebuilds the corpus).
-- `results/csv/`: 27 CSV benchmark tables.
+- `results/csv/`: 28 CSV benchmark tables.
 - `results/figures/`: 27 publication PDFs.
 - `results/figures_native/`: 16 `.provenance.json` sidecars matching the native
   `rgpycrumbs` build.
@@ -174,7 +174,7 @@ Recorded with exact pinned release commit SHAs in `data-manifest.json`:
 | `rgsaddle` | `OmniPotentRPC/rgsaddle` | `v2.0.0` (`da0a2509`); records measured at `fa23b3d5`, the same code before the release metadata |
 | `rgsafemath` | `OmniPotentRPC/rgsafemath` | `v0.6.0` (crates.io `rgsafemath-core`, PyPI) |
 | `rgconf` | `OmniPotentRPC/rgconf` | `v0.4.0` (crates.io, PyPI) |
-| `gpridge` | `TheochemUI/gpridge` | `v1.2.0` (`0b1d3552`) |
+| `gpridge` | `TheochemUI/gpridge` | `develop` (`2ec790f7`) |
 | `chemparseplot` | `HaoZeke/chemparseplot` | `v1.17.2` (PyPI, DOI `10.5281/zenodo.18529752`) |
 | `rgpycrumbs` | `HaoZeke/rgpycrumbs` | `v1.17.1` (PyPI, DOI `10.5281/zenodo.18529798`) |
 
@@ -186,11 +186,11 @@ Please cite `CITATION.cff` when using this workflow or its archived records:
 @software{goswami2026rgdesc_neb_repro,
   author       = {Goswami, Rohit},
   title        = {Descriptor-space nudged elastic band benchmarks: reproducibility package},
-  version      = {1.3.0},
+  version      = {1.4.0},
   year         = {2026},
   month        = dec,
   affiliation  = {TurtleTech ehf., Reykjavik, Iceland; Science Institute, University of Iceland, VR-III, 107 Reykjavik, Iceland; SURF B.V., Amsterdam, The Netherlands},
-  doi          = {10.5281/zenodo.25421700},
+  doi          = {10.5281/zenodo.25467907},
   url          = {https://github.com/HaoZeke/rgdesc_neb_repro}
 }
 ```
