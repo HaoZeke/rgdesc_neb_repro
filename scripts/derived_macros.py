@@ -1659,7 +1659,7 @@ def gpridge_macros(csv_dir: Path) -> list[str]:
     ci_fmax_vals: list[float] = []
     for r in rows(path):
         cp = repo_root / r["con_path"]
-        if not cp.exists():
+        if not r["con_path"] or not cp.is_file():
             continue
         metas = [
             json.loads(ln)
