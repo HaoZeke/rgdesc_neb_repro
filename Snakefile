@@ -123,7 +123,6 @@ STATS_FIGURES = [
     "fig_stats_small_neb",
     "fig_stats_rgmin",
     "fig_stats_tangent",
-    "fig_stats_rotation",
     "fig_stats_ppc",
     "fig_stats_trace",
 ]

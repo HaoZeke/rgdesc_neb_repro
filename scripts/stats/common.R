@@ -30,30 +30,19 @@ BARRIER_TOL_EV <- 0.05
 #   Intercept  ~ Student-t(3, 0, 2.5)
 #   sd         ~ Exponential(1)          random-intercept standard deviation
 #   shape      ~ Gamma(0.01, 0.01)       negative-binomial shape (brms default)
-#   b (shape)  ~ Normal(0, 0.5)          when the shape has its own predictors
-#   sigma      ~ Exponential(1)          lognormal scale
-stats_priors <- function(family, shape_submodel = FALSE) {
+stats_priors <- function(family) {
   pr <- c(
     prior(normal(0, 1), class = "b"),
     prior(student_t(3, 0, 2.5), class = "Intercept"),
     prior(exponential(1), class = "sd")
   )
-  fam <- family$family
-  if (fam == "negbinomial") {
-    if (shape_submodel) {
-      pr <- c(pr, prior(normal(0, 0.5), class = "b", dpar = "shape"))
-    } else {
-      pr <- c(pr, prior(gamma(0.01, 0.01), class = "shape"))
-    }
-  } else if (fam == "lognormal") {
-    pr <- c(pr, prior(exponential(1), class = "sigma"))
-  }
+  if (family$family == "negbinomial") pr <- c(pr, prior(gamma(0.01, 0.01), class = "shape"))
   pr
 }
 
 # The pieces brms hands to Stan for one model: the program and its data.
 stan_inputs <- function(spec, data) {
-  pr <- stats_priors(spec$family, isTRUE(spec$shape_submodel))
+  pr <- stats_priors(spec$family)
   list(
     code = make_stancode(spec$formula, data = data, family = spec$family, prior = pr,
                          save_pars = save_pars(all = TRUE)),
@@ -101,7 +90,7 @@ fit_model <- function(spec, data, fit_dir, program) {
     formula = spec$formula,
     data = data,
     family = spec$family,
-    prior = stats_priors(spec$family, isTRUE(spec$shape_submodel)),
+    prior = stats_priors(spec$family),
     save_pars = save_pars(all = TRUE),
     empty = TRUE
   )

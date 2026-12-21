@@ -7,7 +7,6 @@
 
 nb <- negbinomial(link = "log")
 bern <- bernoulli(link = "logit")
-lnorm <- lognormal()
 
 has_failures <- function(d) {
   !is.null(d) && sum(d$success == 0) >= 2 && sum(d$success == 1) >= 2
@@ -94,39 +93,6 @@ model_specs <- function(data) {
     }
   }
 
-  g <- data$gpridge
-  if (!is.null(g)) {
-    ok <- g |> filter(success == 1)
-    add(name = "gpr_calls", dataset = "gpridge", data = ok, family = nb,
-        formula = bf(calls ~ arm + (1 | task)), focal = "arm", by = character(),
-        group = "gpr_calls", outcome = "calls", primary = TRUE)
-    add(name = "gpr_calls_size", dataset = "gpridge", data = ok, family = nb,
-        formula = bf(calls ~ arm * log_n_c + (1 | task)), focal = "arm", by = character(),
-        covars = list(log_n_c = 0), group = "gpr_calls", outcome = "calls")
-    add(name = "gpr_wall_main", dataset = "gpridge", data = ok, family = lnorm,
-        formula = bf(wall_s ~ arm + log_n_c + (1 | task)), focal = "arm", by = character(),
-        covars = list(log_n_c = 0), group = "gpr_wall", outcome = "wall")
-    add(name = "gpr_wall_size", dataset = "gpridge", data = ok, family = lnorm,
-        formula = bf(wall_s ~ arm * log_n_c + (1 | task)), focal = "arm", by = character(),
-        covars = list(log_n_c = 0), group = "gpr_wall", outcome = "wall", primary = TRUE)
-    if (has_failures(g)) {
-      add(name = "gpr_succ", dataset = "gpridge", data = g, family = bern,
-          formula = bf(success ~ arm + (1 | task)), focal = "arm", by = character(),
-          group = "gpr_succ", outcome = "success", primary = TRUE)
-    }
-  }
-
-  ro <- data$rotation
-  if (!is.null(ro)) {
-    add(name = "rot_calls", dataset = "rotation", data = ro |> filter(success == 1), family = nb,
-        formula = bf(calls ~ method + (1 | system), shape ~ method), shape_submodel = TRUE,
-        focal = "method", by = character(), group = "rot_calls", outcome = "calls", primary = TRUE)
-    if (has_failures(ro)) {
-      add(name = "rot_succ", dataset = "rotation", data = ro, family = bern,
-          formula = bf(success ~ method + (1 | task)), focal = "method", by = character(),
-          group = "rot_succ", outcome = "success", primary = TRUE)
-    }
-  }
   for (i in seq_along(specs)) {
     if (is.null(specs[[i]]$primary)) specs[[i]]$primary <- FALSE
     if (is.null(specs[[i]]$covars)) specs[[i]]$covars <- list()
@@ -144,7 +110,7 @@ contrast_grid <- function(spec) {
   for (b in spec$by) lv[[b]] <- levels(d[[b]])
   # Factors in the model but not in focal/by are held at their first level.
   vars <- all.vars(spec$formula$formula)
-  for (v in setdiff(vars, c(names(lv), "calls", "success", "wall_s", "task", "system", names(spec$covars)))) {
+  for (v in setdiff(vars, c(names(lv), "calls", "success", "task", names(spec$covars)))) {
     if (is.factor(d[[v]])) lv[[v]] <- levels(d[[v]])[1]
   }
   g <- expand.grid(lv, stringsAsFactors = FALSE)
@@ -158,11 +124,7 @@ contrast_grid <- function(spec) {
 # over strata ("all").
 contrast_draws <- function(fit, spec) {
   g <- contrast_grid(spec)
-  lp <- if (isTRUE(spec$shape_submodel)) {
-    posterior_linpred(fit, newdata = g, re_formula = NA, dpar = "mu")
-  } else {
-    posterior_linpred(fit, newdata = g, re_formula = NA)
-  }
+  lp <- posterior_linpred(fit, newdata = g, re_formula = NA)
   ref <- levels(spec$data[[spec$focal]])[1]
   strat <- if (length(spec$by)) do.call(paste, c(g[spec$by], sep = " | ")) else rep("all", nrow(g))
   out <- list()
@@ -270,7 +232,7 @@ prob_draws <- function(fit, spec) {
   g <- contrast_grid(spec)
   eta <- posterior_linpred(fit, newdata = g, re_formula = NA)
   dr <- as_draws_matrix(fit)
-  sd_cols <- grep("^sd_(task|system)__Intercept$", colnames(dr), value = TRUE)
+  sd_cols <- grep("^sd_task__Intercept$", colnames(dr), value = TRUE)
   if (length(sd_cols) == 1L) {
     sd_u <- as.numeric(dr[, sd_cols])
     gh <- gh_normal_quad(31L)
@@ -297,7 +259,7 @@ diag_table <- function(fit, spec) {
   names(sm)[3:4] <- c("q2.5", "q97.5")
   np <- nuts_params(fit)
   ndiv <- sum(np$Value[np$Parameter == "divergent__"])
-  sm |> mutate(model = spec$name, n_obs = nrow(spec$data), n_task = nlevels(droplevels(spec$data$task %||% spec$data$system)),
+  sm |> mutate(model = spec$name, n_obs = nrow(spec$data), n_task = nlevels(droplevels(spec$data$task)),
                divergences = ndiv, formula = paste(deparse(spec$formula$formula), collapse = ""),
                family = spec$family$family) |>
     relocate(model, family, formula, n_obs, n_task)
@@ -330,18 +292,6 @@ run_models <- function(data, out_dir, fit_dir, n_parallel = 6) {
         summarise(median = median(p), lo = quantile(p, 0.025), hi = quantile(p, 0.975), .groups = "drop") |>
         mutate(model = spec$name)
     }
-    if (isTRUE(spec$shape_submodel)) {
-      g <- contrast_grid(spec)
-      sh <- posterior_linpred(fit, newdata = g, re_formula = NA, dpar = "shape", transform = TRUE)
-      cv <- 1 / sqrt(sh)
-      ref_i <- which(g[[spec$focal]] == levels(spec$data[[spec$focal]])[1])[1]
-      res$shape <- bind_rows(lapply(seq_len(nrow(g)), function(i) tibble(
-        model = spec$name, level = as.character(g[[spec$focal]][i]),
-        cv_median = median(cv[, i]), cv_lo = quantile(cv[, i], 0.025), cv_hi = quantile(cv[, i], 0.975),
-        cv_ratio_to_ref = median(cv[, ref_i] / cv[, i]),
-        cv_ratio_lo = quantile(cv[, ref_i] / cv[, i], 0.025),
-        cv_ratio_hi = quantile(cv[, ref_i] / cv[, i], 0.975))))
-    }
     saveRDS(list(contrast_draws = cd, prob_draws = if (spec$outcome == "success") pd else NULL, cross_draws = xd),
             file.path(fit_dir, paste0(spec$name, "_draws.rds")))
     res
@@ -359,7 +309,6 @@ run_models <- function(data, out_dir, fit_dir, n_parallel = 6) {
             file.path(out_dir, "effects.csv"))
   write_csv(bind_rows(lapply(res, `[[`, "diag")), file.path(out_dir, "diagnostics.csv"))
   write_csv(bind_rows(lapply(res, `[[`, "prob")), file.path(out_dir, "success_prob.csv"))
-  write_csv(bind_rows(lapply(res, `[[`, "shape")), file.path(out_dir, "shape_cv.csv"))
 
   # LOO comparison within each group of candidate structures.
   groups <- split(specs, vapply(specs, `[[`, "", "group"))

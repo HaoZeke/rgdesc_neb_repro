@@ -1,5 +1,5 @@
 # Figures from the fitted models: posterior multiplicative effects, success
-# probabilities with odds-ratio insets, and per-task ratios ordered by size.
+# probabilities with odds ratios, and per-task ratios ordered by size.
 
 read_draws <- function(fit_dir, name) {
   p <- file.path(fit_dir, paste0(name, "_draws.rds"))
@@ -24,7 +24,7 @@ split_stratum <- function(d, names) {
 LEVEL_COLOURS <- new.env()
 
 register_level_colours <- function(data) {
-  focal <- c(band = "chart", small = "chart", rgmin = "solver", tangent = "variant", rotation = "method")
+  focal <- c(band = "chart", small = "chart", rgmin = "solver", tangent = "variant")
   for (nm in intersect(names(focal), names(data))) {
     d <- data[[nm]]
     if (is.null(d)) next
@@ -68,9 +68,40 @@ ratio_panel <- function(cd, fill_by = NULL, facet_by = NULL, xlab = "Multiplicat
   } else {
     p <- p + scale_fill_manual(values = PAL_GROUP, name = NULL)
   }
-  if (!is.null(facet_by)) p <- p + facet_wrap(vars(.data[[facet_by]]), nrow = 1)
+  if (!is.null(facet_by)) p <- p + facet_wrap(vars(.data[[facet_by]]), nrow = 1) + facet_gap()
   if (!is.null(ref_label)) p <- p + labs(subtitle = paste("Reference:", ref_label)) +
     theme(plot.subtitle = element_text(size = rel(0.9), colour = "grey25"))
+  p
+}
+
+# Room between neighbouring facets, so the last tick label of one does not
+# run into the first of the next.
+facet_gap <- function() theme(panel.spacing.x = unit(1, "lines"))
+
+# Odds ratios on a log axis with 1-3-10 breaks.
+odds_breaks <- c(0.01, 0.03, 0.1, 0.3, 1, 3, 10, 30, 100, 300, 1000)
+
+# Odds ratio of success against the reference level as a panel of its own:
+# one interval per level, coloured by `col_by` when the contrast is given
+# within the levels of that factor.
+odds_panel <- function(cd, order = NULL, col_by = NULL, tag = NULL) {
+  cd$or <- exp(cd$log_ratio)
+  lv <- unique(as.character(cd$level))
+  if (!is.null(order)) lv <- intersect(order, lv)
+  cd$level <- factor(cd$level, levels = rev(lv))
+  p <- ggplot(cd, aes(x = or, y = level)) +
+    geom_vline(xintercept = 1, linetype = "dashed", colour = "grey35", linewidth = 0.35) +
+    stat_pointinterval(aes(colour = if (is.null(col_by)) level else .data[[col_by]]),
+                       .width = c(0.66, 0.95), point_interval = "median_qi", point_size = 1.1,
+                       interval_size_range = c(0.5, 1.4),
+                       position = position_dodge(width = if (is.null(col_by)) 0 else 0.6)) +
+    scale_x_log10(breaks = odds_breaks, labels = function(x) format(x, drop0trailing = TRUE, scientific = FALSE)) +
+    labs(x = "Odds ratio of success vs Cartesian", y = NULL, colour = NULL) + theme_stats() +
+    theme(legend.position = if (is.null(col_by)) "none" else "top", legend.direction = "horizontal",
+          legend.key.size = unit(0.25, "cm"), legend.margin = margin(0, 0, 0, 0))
+  p <- if (is.null(col_by)) p + scale_colour_manual(values = level_colours(lv)) else
+    p + scale_colour_manual(values = c("CI-NEB" = "#4E5D6C", "OCI-NEB" = "#D81B60", "Metric OCI-NEB" = "#E69F00"))
+  if (!is.null(tag)) p <- p + labs(tag = tag)
   p
 }
 
@@ -86,9 +117,10 @@ success_panel <- function(pd, cd, facet_by = NULL, inset = TRUE, order = NULL, t
                  point_size = 1.1, interval_size_range = c(0.5, 1.4), normalize = "groups", height = 0.9) +
     scale_fill_manual(values = level_colours(lv), guide = "none") +
     scale_y_discrete(expand = expansion(add = c(pad, 0.9))) +
-    scale_x_continuous(limits = c(0, 1), breaks = c(0, 0.25, 0.5, 0.75, 1)) +
+    scale_x_continuous(limits = c(0, 1), breaks = c(0, 0.25, 0.5, 0.75, 1),
+                       labels = if (is.null(facet_by)) waiver() else c("0", "", "0.5", "", "1")) +
     labs(x = "Marginal success probability", y = NULL) + theme_stats()
-  if (!is.null(facet_by)) p <- p + facet_wrap(vars(.data[[facet_by]]), nrow = 1)
+  if (!is.null(facet_by)) p <- p + facet_wrap(vars(.data[[facet_by]]), nrow = 1) + facet_gap()
   if (!is.null(tag)) p <- p + labs(tag = tag)
   if (!inset || is.null(cd)) return(p)
   cd$or <- exp(cd$log_ratio)
@@ -142,6 +174,23 @@ task_label <- function(task) {
   ifelse(nzchar(mlip), paste0(base, " (", mlip, ")"), base)
 }
 
+# Plotmath source for a task label: digits that follow a letter are set as
+# subscripts (H2CO, LJ7), everything else is literal text.
+label_plotmath <- function(x) {
+  vapply(as.character(x), function(s) {
+    parts <- regmatches(s, gregexpr("[0-9]+|[^0-9]+", s))[[1]]
+    out <- character()
+    for (i in seq_along(parts)) {
+      if (grepl("^[0-9]+$", parts[i]) && i > 1 && grepl("[A-Za-z]$", parts[i - 1])) {
+        out[length(out)] <- paste0(out[length(out)], "[", parts[i], "]")
+      } else {
+        out <- c(out, deparse(parts[i]))
+      }
+    }
+    paste(out, collapse = " * ")
+  }, "", USE.NAMES = FALSE)
+}
+
 pair_ratios <- function(d, focal, keys = character()) {
   ref <- levels(d[[focal]])[1]
   r0 <- d |> filter(.data[[focal]] == ref) |>
@@ -184,6 +233,7 @@ pairs_panel <- function(pr, labels, band = NULL, facet_by = NULL, ylab = "Force 
     scale_shape_manual(values = shapes, name = NULL, drop = TRUE) +
     scale_colour_manual(values = level_colours(lv), name = NULL) +
     scale_y_log10(labels = function(x) format(x, drop0trailing = TRUE)) +
+    scale_x_discrete(labels = function(x) parse(text = label_plotmath(x))) +
     labs(x = NULL, y = ylab) + theme_stats() +
     theme(axis.text.x = element_text(angle = 40, hjust = 1, size = rel(0.85)), legend.position = "bottom",
           legend.box = "vertical", legend.spacing.y = unit(0, "cm"), legend.margin = margin(0, 0, 0, 0))
@@ -220,13 +270,11 @@ fig_bands <- function(data, fit_dir, fig_dir) {
       group_by(.draw, level, scheme) |> summarise(p = mean(p), .groups = "drop") |> in_order()
     sc <- ds$contrast_draws |> filter(grepl(" | ", stratum, fixed = TRUE)) |> split_stratum(c("scheme", "mlip")) |>
       filter(mlip == levels(b$mlip)[1]) |> in_order()
-    pb <- success_panel(pd, sc, facet_by = "scheme", order = levels(b$chart), tag = "b")
+    pb <- success_panel(pd, sc, facet_by = "scheme", order = levels(b$chart), tag = "b", inset = FALSE)
+    pc <- odds_panel(sc, order = levels(b$chart), col_by = "scheme", tag = "c")
   }
-  pr <- pair_ratios(b, "chart", keys = "scheme")
-  band <- band_from_draws(cd, "scheme")
   pa <- pa + labs(tag = "a")
-  top <- if (is.null(pb)) pa else (pa | pb) + plot_layout(widths = c(1, 1))
-  fig <- top
+  fig <- if (is.null(pb)) pa else (pa | pb | pc) + plot_layout(widths = c(1.15, 1.15, 0.7))
   save_pdf(fig, file.path(fig_dir, "fig_stats_mlip_bands.pdf"), FIG_DOUBLE_CM, 8.5)
 }
 
@@ -297,99 +345,6 @@ fig_tangent <- function(data, fit_dir, fig_dir) {
   save_pdf(fig, file.path(fig_dir, "fig_stats_tangent.pdf"), FIG_DOUBLE_CM, 15)
 }
 
-fig_gpridge <- function(data, fit_dir, fig_dir) {
-  g <- data$gpridge
-  dc <- read_draws(fit_dir, "gpr_calls")
-  if (is.null(g) || is.null(dc)) return(invisible(NULL))
-  dw <- read_draws(fit_dir, "gpr_wall_size")
-  cd <- dc$contrast_draws |> mutate(outcome = "Oracle calls")
-  if (!is.null(dw)) cd <- bind_rows(cd, dw$contrast_draws |> mutate(outcome = "Wall time (mean size)"))
-  pa <- ratio_panel(cd, fill_by = "outcome", xlab = "Change relative to pairwise GPRidge (ratio)",
-                    fill_values = c("Oracle calls" = "#004D40", "Wall time (mean size)" = "#E69F00")) +
-    theme(legend.position = "top")
-  pb <- NULL
-  fw <- read_fit(fit_dir, "gpr_wall_size")
-  if (!is.null(fw)) {
-    ok <- g |> filter(success == 1)
-    nn <- exp(seq(log(min(ok$n_atoms)), log(max(ok$n_atoms)), length.out = 40))
-    grid <- expand.grid(arm = levels(droplevels(ok$arm)), n_atoms = nn, stringsAsFactors = FALSE)
-    grid$log_n_c <- log(grid$n_atoms) - mean(log(ok$n_atoms))
-    grid$arm <- factor(grid$arm, levels = levels(droplevels(ok$arm)))
-    lp <- posterior_linpred(fw, newdata = grid, re_formula = NA)
-    ref <- levels(grid$arm)[1]
-    rows <- list()
-    for (n in nn) {
-      i0 <- which(grid$n_atoms == n & grid$arm == ref)
-      for (i in which(grid$n_atoms == n & grid$arm != ref)) {
-        rows[[length(rows) + 1]] <- tibble(n_atoms = n, level = as.character(grid$arm[i]),
-                                           ratio = exp(lp[, i] - lp[, i0]))
-      }
-    }
-    wr <- bind_rows(rows)
-    obs <- pair_ratios(ok |> mutate(calls = wall_s), "arm") |> select(task, level, ratio, n_atoms)
-    lv <- unique(wr$level)
-    pb <- ggplot(wr, aes(x = n_atoms, y = ratio)) +
-      stat_lineribbon(aes(fill = level, colour = level), .width = c(0.66, 0.95), alpha = 0.25, linewidth = 0.5) +
-      geom_point(data = obs, aes(colour = level), size = 0.9, alpha = 0.8) +
-      geom_hline(yintercept = 1, linetype = "dashed", colour = "grey35", linewidth = 0.35) +
-      scale_x_log10(breaks = c(3, 4, 6, 8, 10, 12, 16)) +
-      scale_y_log10(labels = function(x) format(x, drop0trailing = TRUE)) +
-      scale_fill_manual(values = level_colours(lv), guide = "none") +
-      scale_colour_manual(values = level_colours(lv), name = NULL) +
-      labs(x = "Atoms", y = "Wall time relative to pairwise") + theme_stats() +
-      theme(legend.position = "top", legend.direction = "vertical")
-  }
-  gg <- g |> filter(success == 1) |> mutate(ref_barrier = NA_real_)
-  pr <- pair_ratios(gg, "arm")
-  pc <- pairs_panel(pr, task_order(gg), band = band_from_draws(dc$contrast_draws),
-                    ylab = "Oracle calls relative to pairwise") + labs(tag = if (is.null(pb)) "b" else "c")
-  pa <- pa + labs(tag = "a")
-  if (!is.null(pb)) pb <- pb + labs(tag = "b")
-  top <- if (is.null(pb)) pa else (pa | pb)
-  fig <- (top / pc) + plot_layout(heights = c(1, 1.2))
-  save_pdf(fig, file.path(fig_dir, "fig_stats_gpridge.pdf"), FIG_DOUBLE_CM, 15)
-}
-
-fig_rotation <- function(data, fit_dir, fig_dir) {
-  ro <- data$rotation
-  if (is.null(ro)) return(invisible(NULL))
-  ds <- read_draws(fit_dir, "rot_succ")
-  pa <- if (!is.null(ds)) success_panel(ds$prob_draws, ds$contrast_draws, order = levels(ro$method), tag = "a") else NULL
-  fc <- read_fit(fit_dir, "rot_calls")
-  pb <- NULL
-  if (!is.null(fc)) {
-    ok <- droplevels(ro |> filter(success == 1))
-    grid <- data.frame(method = factor(levels(ok$method), levels = levels(ok$method)),
-                       system = levels(ok$system)[1])
-    sh <- posterior_linpred(fc, newdata = grid, re_formula = NA, dpar = "shape", transform = TRUE)
-    cv <- bind_rows(lapply(seq_len(nrow(grid)), function(i)
-      tibble(.draw = seq_len(nrow(sh)), level = as.character(grid$method[i]), cv = 1 / sqrt(sh[, i]))))
-    lv <- levels(ok$method)
-    cv$level <- factor(cv$level, levels = rev(lv))
-    pb <- ggplot(cv, aes(x = cv, y = level, fill = level)) +
-      stat_halfeye(.width = c(0.66, 0.95), point_interval = "median_qi", slab_alpha = 0.65,
-                   point_size = 1.1, interval_size_range = c(0.5, 1.4), normalize = "groups") +
-      scale_fill_manual(values = level_colours(lv), guide = "none") +
-      scale_x_log10(labels = function(x) format(x, drop0trailing = TRUE)) +
-      labs(x = "Angle-to-angle CV of force calls (1/sqrt(shape))", y = NULL,
-           tag = if (is.null(pa)) "a" else "b") + theme_stats()
-  }
-  lv <- levels(ro$method)
-  pc <- ggplot(ro, aes(x = angle_deg, y = calls, colour = method)) +
-    geom_line(data = ro |> filter(success == 1), linewidth = 0.35, alpha = 0.6) +
-    geom_point(aes(shape = ifelse(success == 1, "succeeded", "failed or other saddle")), size = 1.4, stroke = 0.6) +
-    scale_shape_manual(values = c("succeeded" = 16, "failed or other saddle" = 4), name = NULL) +
-    scale_colour_manual(values = level_colours(lv), name = NULL) +
-    scale_x_continuous(breaks = seq(0, 180, 30)) + scale_y_log10() +
-    facet_wrap(vars(task_label(as.character(system))), nrow = 1) +
-    labs(x = "Endpoint rotation (degrees)", y = "Force calls",
-         tag = letters[1 + (!is.null(pa)) + (!is.null(pb))]) + theme_stats() +
-    theme(legend.position = "bottom")
-  top <- if (is.null(pa)) pb else if (is.null(pb)) pa else (pa | pb)
-  fig <- (top / pc) + plot_layout(heights = c(1, 1.1))
-  save_pdf(fig, file.path(fig_dir, "fig_stats_rotation.pdf"), FIG_DOUBLE_CM, 13)
-}
-
 fig_ppc <- function(specs, fit_dir, fig_dir) {
   ps <- list()
   for (s in specs) {
@@ -410,6 +365,21 @@ fig_ppc <- function(specs, fit_dir, fig_dir) {
   save_pdf(fig, file.path(fig_dir, "fig_stats_ppc.pdf"), FIG_DOUBLE_CM, 4.5 * nr)
 }
 
+# Readable names for the coefficients of one model. brms builds a coefficient
+# name from the factor and its level with '-' as M, '+' as P, '/' as D and
+# spaces and brackets dropped; the level itself is the label shown.
+coef_labels <- function(spec) {
+  key <- function(x) gsub("[ ()]", "", gsub("-", "M", gsub("/", "D", gsub("+", "P", x, fixed = TRUE))))
+  lab <- c(b_Intercept = "Intercept", sd_task__Intercept = "SD of task intercept")
+  d <- spec$data
+  for (v in all.vars(spec$formula$formula)) {
+    if (!is.factor(d[[v]])) next
+    lv <- levels(d[[v]])
+    lab[paste0("b_", v, key(lv))] <- lv
+  }
+  lab
+}
+
 fig_trace <- function(specs, fit_dir, fig_dir) {
   ps <- list()
   for (s in specs) {
@@ -417,22 +387,31 @@ fig_trace <- function(specs, fit_dir, fig_dir) {
     f <- read_fit(fit_dir, s$name)
     if (is.null(f)) next
     vars <- grep("^(b_|sd_)", variables(f), value = TRUE)
-    vars <- vars[!grepl("^b_shape_", vars)][1:min(4, length(vars))]
+    vars <- vars[1:min(4, length(vars))]
     arr <- as.array(f)
-    arr <- arr[seq(1, dim(arr)[1], by = 20), , , drop = FALSE]  # thinned for display only
-    ps[[s$name]] <- bayesplot::mcmc_trace(arr, pars = vars, facet_args = list(nrow = 1)) +
-      ggtitle(s$name) + theme_stats(base_size = 5.5) + theme(legend.position = "none")
+    arr <- arr[seq(1, dim(arr)[1], by = 20), , vars, drop = FALSE]  # thinned for display only
+    lab <- coef_labels(s)
+    shown <- ifelse(vars %in% names(lab), lab[vars], sub("^b_", "", vars))
+    dimnames(arr)[[3]] <- make.unique(unname(shown))
+    ps[[s$name]] <- bayesplot::mcmc_trace(arr, facet_args = list(nrow = 2)) +
+      scale_x_continuous(breaks = c(0, 75, 150)) +
+      ggtitle(s$name) + theme_stats(base_size = 6) +
+      theme(legend.position = "none", axis.title = element_blank(),
+            strip.text = element_text(face = "plain", size = rel(0.95), margin = margin(1, 0, 1, 0)),
+            panel.spacing = unit(0.35, "lines"), plot.margin = margin(3, 4, 3, 4))
   }
   if (!length(ps)) return(invisible(NULL))
-  fig <- wrap_plots(ps, ncol = 1)
-  save_pdf(fig, file.path(fig_dir, "fig_stats_trace.pdf"), FIG_DOUBLE_CM, 3.2 * length(ps))
+  # Three models to a row, each with its first four coefficients two by two,
+  # so nine models fill a page at 0.8 of the text height.
+  fig <- wrap_plots(ps, ncol = 3)
+  save_pdf(fig, file.path(fig_dir, "fig_stats_trace.pdf"), FIG_DOUBLE_CM, 6.0 * ceiling(length(ps) / 3))
 }
 
 make_figures <- function(data, specs, fit_dir, fig_dir) {
   bayesplot::color_scheme_set("teal")
   register_level_colours(data)
   fns <- list(fig_bands = fig_bands, fig_small_neb = fig_small_neb, fig_rgmin = fig_rgmin,
-              fig_tangent = fig_tangent, fig_rotation = fig_rotation)
+              fig_tangent = fig_tangent)
   for (nm in names(fns)) {
     tryCatch(fns[[nm]](data, fit_dir, fig_dir), error = function(e) message(nm, " failed: ", conditionMessage(e)))
   }

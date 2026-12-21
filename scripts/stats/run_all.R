@@ -29,15 +29,12 @@ data <- list(
   band = prep_band(csv_dir, atoms),
   small = prep_small_neb(csv_dir, atoms),
   rgmin = prep_rgmin(csv_dir),
-  tangent = prep_tangent(csv_dir),
-  rotation = prep_rotation(csv_dir)
+  tangent = prep_tangent(csv_dir)
 )
 
 # Run counts behind every model, including success under the barrier check.
-focal_of <- c(band = "chart", small = "chart", rgmin = "solver", tangent = "variant", gpridge = "arm",
-              rotation = "method")
-strata_of <- list(band = c("scheme", "mlip"), small = "source", rgmin = character(), tangent = character(),
-                  gpridge = character(), rotation = character())
+focal_of <- c(band = "chart", small = "chart", rgmin = "solver", tangent = "variant")
+strata_of <- list(band = c("scheme", "mlip"), small = "source", rgmin = character(), tangent = character())
 ds <- list()
 for (nm in names(data)) {
   d <- data[[nm]]

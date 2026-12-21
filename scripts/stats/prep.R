@@ -182,42 +182,6 @@ prep_tangent <- function(csv_dir) {
               task = factor(task), calls = as.integer(force_calls))
 }
 
-# Three GPRidge arms on the Baker-24 reactions (UMA-S-1.1).
-prep_gpridge <- function(csv_dir) {
-  d <- read_opt(csv_dir, "gpridge_descriptors_all_uma")
-  if (is.null(d)) return(NULL)
-  lab <- c(vanilla_pair = "Pairwise", rgdesc_soap_resid = "SOAP residual (SE)",
-           rgdesc_soap_matern52 = "SOAP residual (Matern-5/2)")
-  d <- d |> mutate(arm_label = ifelse(is.na(lab[arm]), arm, lab[arm]),
-                   converged = as_bool(converged), success = as.integer(converged),
-                   task = factor(label), calls = as.integer(oracle_calls),
-                   wall_s = as.numeric(wall_s), n_atoms = as.numeric(n_atoms))
-  d$log_n_c <- log(d$n_atoms) - mean(log(d$n_atoms))
-  lv <- c("Pairwise", setdiff(intersect(unname(lab), unique(d$arm_label)), "Pairwise"),
-          setdiff(unique(d$arm_label), unname(lab)))
-  d |> mutate(arm = factor(arm_label, levels = lv))
-}
-
-# Endpoint-rotation sweep (0--180 degrees).
-prep_rotation <- function(csv_dir) {
-  d <- read_opt(csv_dir, "rotation_invariance_sweep")
-  if (is.null(d)) return(NULL)
-  lab <- c(cartesian_cineb = "Cartesian", soap_oas = "SOAP", morse_oas = "Morse-pair", ace_oas = "ACE")
-  d <- d |> filter(method != "cartesian_kabsch") |>
-    mutate(task = paste(system, angle_deg, sep = ":"), task_system = system,
-           method_label = ifelse(is.na(lab[method]), method, lab[method]))
-  # Reference barrier per reaction, pooled over angles.
-  d$converged <- as_bool(d$converged)
-  d <- d |> group_by(system) |>
-    mutate(ref_barrier = stats::median(barrier[converged], na.rm = TRUE)) |> ungroup()
-  si <- suppressWarnings(as.numeric(d$saddle_index))
-  d$success <- as.integer(d$converged & (is.na(si) | si == 1) &
-                            abs(d$barrier - d$ref_barrier) <= BARRIER_TOL_EV)
-  lv <- c("Cartesian", setdiff(unique(d$method_label), "Cartesian"))
-  d |> mutate(method = factor(method_label, levels = lv), system = factor(system),
-              task = factor(task), calls = as.integer(force_calls))
-}
-
 kabsch_counts <- function(csv_dir) {
   out <- list()
   for (nm in c("mlip_neb", "xtb_neb", "neb_comparison", "rotation_invariance_sweep")) {

@@ -5,7 +5,7 @@
 #   \MlipSoapCiCallsLo / Hi    95% CrI of that % change
 #   \MlipSoapCiCallsFold       median reduction factor (Cartesian / SOAP)
 #   \MlipSoapCiSuccOr          median odds ratio of success
-#   \GprMaternCallsPct, \GprCallsSigmaTask, ...
+#   \MlipCallsSigmaTask        median standard deviation of the task intercept
 # A scheme against the reference scheme within one chart puts the chart first
 # and names the reference, <Prefix><Chart><Scheme><Mlip>Vs<Reference><Outcome><Field>:
 #   \MlipSoapMetricOciCallsRatio       force calls, SOAP metric OCI-NEB over Cartesian OCI-NEB
@@ -17,9 +17,7 @@ model_prefix <- c(
   band_succ_full = "Mlip", band_succ_main = "MlipMain", band_calls_chartx_scheme = "Mlip",
   small_calls = "NebSmall", small_succ = "NebSmall",
   rgmin_calls_main = "Rgmin", rgmin_calls_full = "RgminFull", rgmin_succ = "Rgmin",
-  tangent_calls = "Tabl", tangent_succ = "Tabl",
-  gpr_calls = "Gpr", gpr_calls_size = "GprSize", gpr_wall_main = "GprMain", gpr_wall_size = "Gpr", gpr_succ = "Gpr",
-  rot_calls = "Rot", rot_succ = "Rot"
+  tangent_calls = "Tabl", tangent_succ = "Tabl"
 )
 
 # Models whose rows contrast schemes within a chart (models.R, cross_draws).
@@ -33,7 +31,6 @@ level_token <- c(
   "Riemannian SOAP L-BFGS" = "SoapManifold", "Riemannian Morse L-BFGS" = "MorseManifold",
   "Improved + EW-high" = "Improved", "Improved + DNEB" = "Dneb", "Improved + EW-low" = "EwLow",
   "Improved + uniform" = "Uniform", "Bisector + EW-high" = "Bisector", "Spline + EW-high" = "Spline",
-  "Pairwise" = "Pair", "SOAP residual (SE)" = "Se", "SOAP residual (Matern-5/2)" = "Matern",
   "CI-NEB" = "Ci", "OCI-NEB" = "Oci", "Metric OCI-NEB" = "MetricOci",
   "UMA-S-1.1" = "Uma", "PET-MAD" = "Pet",
   "GFN2-xTB" = "Xtb", "Model surfaces" = "Model", "all" = ""
@@ -61,7 +58,7 @@ fmt_pct <- function(x) ifelse(abs(x) >= 10, sprintf("%.0f", x), sprintf("%.1f", 
 fmt_ratio <- function(x) ifelse(x >= 10, sprintf("%.0f", x), sprintf("%.2f", x))
 fmt_p <- function(x) sprintf("%.2f", x)
 
-outcome_token <- c(calls = "Calls", success = "Succ", wall = "Wall")
+outcome_token <- c(calls = "Calls", success = "Succ")
 
 write_stats_macros <- function(stats_dir, out_path, existing = character()) {
   m <- list()
@@ -121,26 +118,11 @@ write_stats_macros <- function(stats_dir, out_path, existing = character()) {
 
   dg <- readr::read_csv(file.path(stats_dir, "diagnostics.csv"), show_col_types = FALSE)
   models <- readr::read_csv(file.path(stats_dir, "models.csv"), show_col_types = FALSE)
-  sd_rows <- dg[grepl("^sd_(task|system)__Intercept$", dg$variable), ]
+  sd_rows <- dg[grepl("^sd_task__Intercept$", dg$variable), ]
   for (i in seq_len(nrow(sd_rows))) {
     r <- sd_rows[i, ]
     oc <- models$outcome[models$model == r$model]
     base <- paste0(model_prefix[[r$model]] %||% camel(r$model), outcome_token[[oc]], "SigmaTask")
-    put(base, sprintf("%.2f", r$median)); put(paste0(base, "Lo"), sprintf("%.2f", r$q2.5))
-    put(paste0(base, "Hi"), sprintf("%.2f", r$q97.5))
-  }
-  # Size interactions (log n_atoms slopes of the log ratio), e.g. \GprSeWallSizeSlope.
-  eff_levels <- unique(eff$level)
-  # brms coefficient names mangle '-' to M, '/' to D, '+' to P and drop spaces and brackets.
-  key <- function(x) gsub("[ ()]", "", gsub("-", "M", gsub("/", "D", gsub("+", "P", x, fixed = TRUE))))
-  sl <- dg[grepl("^b_[A-Za-z]+.*:log_n_c$", dg$variable) & dg$model %in% names(model_prefix), ]
-  for (i in seq_len(nrow(sl))) {
-    r <- sl[i, ]
-    term <- sub("^b_(.*):log_n_c$", "\\1", r$variable)
-    lvl <- eff_levels[vapply(eff_levels, function(l) endsWith(term, key(l)), TRUE)]
-    if (length(lvl) != 1) next
-    oc <- models$outcome[models$model == r$model]
-    base <- paste0(model_prefix[[r$model]], camel(lvl), outcome_token[[oc]], "SizeSlope")
     put(base, sprintf("%.2f", r$median)); put(paste0(base, "Lo"), sprintf("%.2f", r$q2.5))
     put(paste0(base, "Hi"), sprintf("%.2f", r$q97.5))
   }
@@ -171,20 +153,6 @@ write_stats_macros <- function(stats_dir, out_path, existing = character()) {
     put(paste0(base, "Diff"), sprintf("%.1f", r$elpd_diff))
     put(paste0(base, "Se"), sprintf("%.1f", r$se_diff))
     put(paste0(base, "HighK"), as.character(r$n_pareto_k_gt_0.7))
-  }
-
-  sc_path <- file.path(stats_dir, "shape_cv.csv")
-  if (file.exists(sc_path) && length(readLines(sc_path, n = 2)) > 1) {
-    sc <- readr::read_csv(sc_path, show_col_types = FALSE)
-    for (i in seq_len(nrow(sc))) {
-      r <- sc[i, ]
-      base <- paste0(model_prefix[[r$model]] %||% camel(r$model), camel(r$level), "AngleCv")
-      put(base, sprintf("%.2f", r$cv_median)); put(paste0(base, "Lo"), sprintf("%.2f", r$cv_lo))
-      put(paste0(base, "Hi"), sprintf("%.2f", r$cv_hi))
-      put(paste0(base, "CartRatio"), fmt_ratio(r$cv_ratio_to_ref))
-      put(paste0(base, "CartRatioLo"), fmt_ratio(r$cv_ratio_lo))
-      put(paste0(base, "CartRatioHi"), fmt_ratio(r$cv_ratio_hi))
-    }
   }
 
   ds_path <- file.path(stats_dir, "data_summary.csv")
@@ -233,7 +201,7 @@ write_stats_tables <- function(stats_dir) {
                      tail = min(ess_tail, na.rm = TRUE), div = max(divergences), .groups = "drop") |>
     dplyr::right_join(models, by = "model")
   per <- per[match(models$model, per$model), ]
-  fam <- c(negbinomial = "NB", bernoulli = "Bern.", lognormal = "LogN")
+  fam <- c(negbinomial = "NB", bernoulli = "Bern.")
   rows <- sprintf("\\texttt{%s} & %s & \\texttt{%s} & %d & %.3f & %.0f & %.0f & %d \\\\",
                   tex_escape(per$model), fam[per$family], tex_escape(gsub(" +", " ", per$formula)),
                   as.integer(per$n_obs), per$rhat, per$bulk, per$tail, as.integer(per$div))
