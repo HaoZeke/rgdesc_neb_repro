@@ -82,7 +82,9 @@ from chemparseplot.plot.reaction import (
 from chemparseplot.plot.surrogate import rmsd_gradients
 
 from figstyle import (
+    ACE,
     CARTESIAN,
+    MORSE,
     MULTISADDLE_POLICIES,
     NAT_COMP_SCI,
     SANS,
@@ -830,6 +832,58 @@ def plot_reaction_map(
 #           via chemparseplot.plot.neb.plot_landscape_surface + rmsd_gradients
 #           + automatic Paton-style xyzrender plot_structure_strip
 # =============================================================================
+def plot_claisen_bonds(paths_dir: Path, out_path: Path) -> None:
+    """Claisen bands in the plane of the breaking and the forming bond.
+
+    The breaking C2-O5 and the forming C0-C4 distance are read from each image
+    of the converged UMA-S-1.1 bands, with the image energy relative to the
+    reactant. A concerted band shortens C0-C4 while C2-O5 opens; a band that
+    opens C2-O5 with C0-C4 still long has left for the dissociated pair.
+    """
+    bands = [
+        ("Cartesian", "uma_17_claisen_cartesian_cineb_idpp.con", CARTESIAN, "s"),
+        ("SOAP", "uma_17_claisen_soap_lbfgs_idpp.con", SOAP, "o"),
+        ("ACE", "uma_17_claisen_ace_lbfgs_idpp.con", ACE, "^"),
+        ("Morse-pair", "uma_17_claisen_morse_pair_lbfgs_idpp.con", MORSE, "D"),
+    ]
+    fig, (ax1, ax2) = journal_figure(
+        NAT_COMP_SCI, "double", nrows=1, ncols=2, height=cm(6.2)
+    )
+    for label, name, colour, marker in bands:
+        frames = _read_con(paths_dir / name)
+        pos = [fr["positions"] for fr in frames]
+        co = np.array([np.linalg.norm(x[2] - x[5]) for x in pos])
+        cc = np.array([np.linalg.norm(x[0] - x[4]) for x in pos])
+        energy = np.array([fr["energy"] for fr in frames])
+        energy = energy - energy[0]
+        top = int(np.nanargmax(energy))
+        style = {
+            "color": colour,
+            "lw": 1.3,
+            "marker": marker,
+            "ms": 3.2,
+            "mfc": "white",
+            "mew": 0.9,
+            "ls": "--" if label == "Cartesian" else "-",
+            "zorder": 2 if label == "Cartesian" else 3,
+        }
+        ax1.plot(co, cc, label=label, **style)
+        ax1.plot(co[top], cc[top], ls="", marker=marker, ms=4.6, color=colour, zorder=4)
+        ax2.plot(co, energy, label=label, **style)
+        ax2.plot(
+            co[top], energy[top], ls="", marker=marker, ms=4.6, color=colour, zorder=4
+        )
+    ax1.set_xlabel("breaking C2–O5 distance (Å)")
+    ax1.set_ylabel("forming C0–C4 distance (Å)")
+    ax1.set_title("Bond plane", loc="left", fontweight="bold")
+    ax2.set_xlabel("breaking C2–O5 distance (Å)")
+    ax2.set_ylabel("energy relative to reactant (eV)")
+    ax2.set_title("Energy along the bands", loc="left", fontweight="bold")
+    ax1.legend(frameon=False, fontsize=6.5, loc="best")
+    label_panels([ax1, ax2], journal=NAT_COMP_SCI, fontweight="bold")
+    save_figure(fig, out_path)
+
+
 def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> None:
     """Orthogonal deviation map (doi:10.1016/j.mex.2026.103851) with a gradient-informed Matern field."""
     systems = [
@@ -2249,6 +2303,7 @@ def main() -> None:
         plot_claisen_landscape(
             paths_dir, csv_dir, fig_dir / "fig_claisen_landscape.pdf"
         )
+        plot_claisen_bonds(paths_dir, fig_dir / "fig_claisen_bonds.pdf")
         plot_reaction_map(
             paths_dir,
             fig_dir / "fig_claisen_map.pdf",

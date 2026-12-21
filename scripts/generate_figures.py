@@ -122,9 +122,11 @@ def plot_descriptor_scaling(df: pd.DataFrame, out_path: Path) -> None:
     plt.close(fig)
 
 
-def plot_pullback_conditioning(df: pd.DataFrame, out_path: Path) -> None:
-    fig, (ax1, ax2) = journal_figure(
-        NAT_COMP_SCI, "double", nrows=1, ncols=2, height=cm(7.0)
+def plot_pullback_conditioning(
+    df: pd.DataFrame, oas: pd.DataFrame, out_path: Path
+) -> None:
+    fig, (ax1, ax2, ax3) = journal_figure(
+        NAT_COMP_SCI, "double", nrows=1, ncols=3, height=cm(6.4)
     )
     # The chart colours of the other figures (figstyle.py). The line type
     # still cycles, so the series stay apart without colour.
@@ -148,7 +150,37 @@ def plot_pullback_conditioning(df: pd.DataFrame, out_path: Path) -> None:
         ax.set_xlim(5e-7, 3e0)
         direct_labels(ax, side="right")
 
-    label_panels([ax1, ax2], journal=NAT_COMP_SCI, fontweight="bold")
+    # The OAS weight on every image of the converged UMA-S-1.1 bands, against
+    # the size of the molecule. The charts are offset sideways so that they
+    # do not overprint, and the clip at 1 is the Euclidean limit of the band.
+    sub = oas[oas["system"].str.startswith("uma_") & ~oas["system"].str.endswith("_rot30")]
+    sizes = sorted(sub["n_atoms"].unique())
+    place = {n: i for i, n in enumerate(sizes)}
+    for idx, dname in enumerate(["soap", "ace", "morse_pair"]):
+        grp = sub[sub["descriptor"] == dname]
+        label, colour = charts[dname]
+        x = grp["n_atoms"].map(place) + (idx - 1) * 0.22
+        ax3.plot(
+            x,
+            grp["rho_oas"],
+            ls="",
+            marker="o^D"[idx],
+            ms=2.6,
+            mfc="white",
+            mec=colour,
+            mew=0.7,
+            label=label,
+        )
+    ax3.axhline(1.0, color="#8A8A8A", lw=0.8, ls="--", zorder=1)
+    ax3.set_xticks(range(len(sizes)))
+    ax3.set_xticklabels([str(n) for n in sizes])
+    ax3.set_xlabel("Atoms in the molecule")
+    ax3.set_ylabel(r"OAS weight $\rho_{\mathrm{OAS}}$ per image")
+    ax3.set_ylim(0.0, 1.08)
+    ax3.set_title("Shrinkage on the bands")
+    ax3.legend(frameon=False, fontsize=6.0, loc="lower left")
+
+    label_panels([ax1, ax2, ax3], journal=NAT_COMP_SCI, fontweight="bold")
     save_figure(fig, out_path)
     plt.close(fig)
 
@@ -913,7 +945,11 @@ def main() -> None:
     summary = json.loads((args.results / "checks" / "phase1_summary.json").read_text())
 
     plot_descriptor_scaling(scaling, fig_dir / "fig_descriptor_scaling.pdf")
-    plot_pullback_conditioning(pullback, fig_dir / "fig_pullback_conditioning.pdf")
+    plot_pullback_conditioning(
+        pullback,
+        pd.read_csv(csv_dir / "oas_profile.csv"),
+        fig_dir / "fig_pullback_conditioning.pdf",
+    )
     if args.paired:
         plot_neb_comparison(neb, fig_dir / "fig_neb_comparison.pdf")
         plot_xtb_reactions(xtb, fig_dir / "fig_xtb_reactions.pdf")

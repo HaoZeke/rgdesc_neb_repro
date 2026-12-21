@@ -254,6 +254,7 @@ OCINEB_ARMS = {
     "cartesian_ocineb": ("Cartesian", "o"),
     "riemannian_soap_ocineb": ("SOAP band, Euclidean hand-off", "^"),
     "riemannian_soap_metric_ocineb": ("SOAP band, metric hand-off", "o"),
+    "riemannian_soap_cineb": ("SOAP band, CI-NEB", "D"),
 }
 # A run counts when it converges to an index-1 point within this of the task
 # reference, the median barrier of the metric hand-off arms.
@@ -267,12 +268,18 @@ def task_label(system: str) -> str:
     return f"{name}{', 30°' if rot else ''} · {POTENTIAL_NAMES[pot]}"
 
 
-def panel_ocineb(ax, df: pd.DataFrame) -> None:
+def panel_ocineb(ax, df: pd.DataFrame, neb: pd.DataFrame) -> None:
     """Force calls of OCI-NEB per task, by where the hand-off is measured.
+
+    The SOAP CI-NEB band of `neb` is drawn on the same rows for reference.
 
     A filled marker certifies the reference saddle of the task and an open
     one does not, drawn at the calls the run used.
     """
+    cineb = neb[(neb["method"] == "descriptor_cineb") & (neb["descriptor"] == "soap")]
+    df = pd.concat(
+        [df, cineb.assign(method="riemannian_soap_cineb")], ignore_index=True
+    )
     df = df.assign(
         ok=(df["converged"].astype(str).str.lower() == "true")
         & (pd.to_numeric(df["saddle_index"], errors="coerce") == 1)
@@ -291,6 +298,7 @@ def panel_ocineb(ax, df: pd.DataFrame) -> None:
         "cartesian_ocineb": GREY,
         "riemannian_soap_ocineb": soap,
         "riemannian_soap_metric_ocineb": soap,
+        "riemannian_soap_cineb": soap,
     }
     for yi, system in enumerate(order):
         sub = df[df["system"] == system]
@@ -309,7 +317,7 @@ def panel_ocineb(ax, df: pd.DataFrame) -> None:
                 yi,
                 ls="",
                 marker=marker,
-                ms=4.0 if marker == "o" else 3.6,
+                ms={"o": 4.0, "^": 3.6, "D": 3.0}[marker],
                 mfc=col if r.ok else "white",
                 mec=col,
                 mew=0.9,
@@ -321,7 +329,7 @@ def panel_ocineb(ax, df: pd.DataFrame) -> None:
     ax.spines["left"].set_visible(False)
     ax.set_xscale("log")
     plain_log(ax)
-    ax.set_xlabel("OCI-NEB force calls")
+    ax.set_xlabel("force calls")
     ax.set_title("OCI-NEB hand-off", loc="left", fontweight="bold")
     handles = [
         Line2D([], [], ls="", marker=marker, ms=3.8, color=colours[method], label=label)
@@ -424,7 +432,7 @@ def main() -> None:
     panel_rotation(axes[0], pd.read_csv(csv / "rotation_invariance_sweep.csv"))
     panel_multisaddle(axes[1], pd.read_csv(csv / "multisaddle_lj7_seeds.csv"))
     neb = pd.read_csv(csv / "mlip_neb.csv")
-    panel_ocineb(axes[2], pd.read_csv(csv / "mlip_ocineb.csv"))
+    panel_ocineb(axes[2], pd.read_csv(csv / "mlip_ocineb.csv"), neb)
     panel_dolan_more(axes[3], neb)
     label_panels(axes, journal=NAT_COMP_SCI, fontweight="bold")
     save_figure(fig, args.results / "figures" / "fig_operations.pdf")
