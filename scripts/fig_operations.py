@@ -3,7 +3,8 @@
 Panels, each comparing the Euclidean (Cartesian) metric with the descriptor
 pullback metric on the same tasks:
 
-  a  local relaxation: evaluations per Baker task (results/csv/rgmin_descriptor_relax.csv)
+  a  CI-NEB force calls against a rigid rotation of the product endpoint
+     (results/csv/rotation_invariance_sweep.csv)
   b  single-ended multi-saddle search on LJ7: index-1 saddles found against
      cumulative force calls, mean over paired seeds (results/csv/multisaddle_lj7_seeds.csv)
   c  double-ended CI-NEB: per-task force calls, Cartesian against each chart
@@ -66,15 +67,6 @@ CHART = {
     "morse_pair": ("Morse-pair", MORSE),
 }
 
-NAMES = {
-    "01_hcn": "HCN",
-    "03_h2co": "H$_2$CO",
-    "09_parentdielsalder": "Diels–Alder",
-    "14_vinyl_alcohol": "vinyl alcohol",
-    "17_claisen": "Claisen",
-    "19_hnccs": "HNCCS",
-}
-POT = {"uma": "UMA", "metatomic": "PET-MAD"}
 # The Cartesian UMA Claisen band converged to the dissociated radical-pair
 # saddle (2.26 eV), not the concerted transition structure.
 WRONG_SADDLE = {("uma_17_claisen", "cartesian_cineb")}
@@ -87,90 +79,90 @@ def plain_log(ax, axis: str = "x") -> None:
     target.set_minor_formatter(FuncFormatter(lambda _v, _p: ""))
 
 
-def task_name(backend: str, system: str) -> str:
-    return f"{NAMES[system]} · {POT[backend]}"
+ROTATION = {
+    "cartesian_kabsch": ("Cartesian, Kabsch-aligned", MUTE),
+    "cartesian_cineb": ("Cartesian", GREY),
+    "morse_oas": ("Morse-pair", MORSE),
+    "soap_oas": ("SOAP", SOAP),
+}
+ROTATION_SYSTEMS = {
+    "uma_03_h2co": ("H$_2$CO", "-", 4.2),
+    "uma_01_hcn": ("HCN", "--", 3.0),
+}
 
 
-def panel_relax(ax, df: pd.DataFrame) -> None:
-    piv = df.pivot_table(index=["backend", "system"], columns="solver", values="evals")
-    piv = piv.sort_values("lbfgs_euclidean")
-    y = np.arange(len(piv))
-    for yi, (_, r) in zip(y, piv.iterrows()):
-        lo = min(
-            r["lbfgs_euclidean"], r["rlbfgs_morse_manifold"], r["rlbfgs_soap_manifold"]
-        )
-        hi = max(
-            r["lbfgs_euclidean"], r["rlbfgs_morse_manifold"], r["rlbfgs_soap_manifold"]
-        )
-        ax.plot(
-            [lo, hi],
-            [yi, yi],
-            color="#d9d9d9",
-            lw=1.6,
-            solid_capstyle="round",
-            zorder=1,
-        )
-    ax.scatter(
-        piv["lbfgs_euclidean"],
-        y,
-        s=16,
-        color=GREY,
-        zorder=3,
-        edgecolors="white",
-        linewidths=0.5,
-    )
-    ax.scatter(
-        piv["rlbfgs_soap_manifold"],
-        y,
-        s=16,
-        color=SOAP,
-        zorder=3,
-        edgecolors="white",
-        linewidths=0.5,
-    )
-    ax.scatter(
-        piv["rlbfgs_morse_manifold"],
-        y,
-        s=16,
-        color=MORSE,
-        zorder=4,
-        edgecolors="white",
-        linewidths=0.5,
-    )
-    ax.set_yticks(y)
-    ax.set_yticklabels([task_name(b, s) for b, s in piv.index], fontsize=5.8)
-    ax.tick_params(axis="y", length=0)
-    ax.spines["left"].set_visible(False)
-    ax.set_xscale("log")
-    plain_log(ax)
-    ax.set_xlabel("energy and force evaluations")
-    ax.set_title("Relaxation", loc="left", fontweight="bold")
-    ax.legend(
-        handles=[
-            Line2D(
-                [], [], ls="", marker="o", ms=4, color=GREY, label="Euclidean L-BFGS"
-            ),
-            Line2D(
-                [],
-                [],
+def panel_rotation(ax, df: pd.DataFrame) -> None:
+    """Force calls of one band against the rigid rotation of its product.
+
+    A filled marker is a certified saddle and an open one a run that spent its
+    step budget, drawn at the calls it used.
+    """
+    for system, (_, ls, ms) in ROTATION_SYSTEMS.items():
+        for method, (_, col) in ROTATION.items():
+            sub = df[(df["system"] == system) & (df["method"] == method)].sort_values(
+                "angle_deg"
+            )
+            ok = sub["converged"].astype(str).str.lower() == "true"
+            ax.plot(
+                sub["angle_deg"], sub["force_calls"], ls=ls, lw=1.1, color=col, zorder=2
+            )
+            ax.plot(
+                sub["angle_deg"][ok],
+                sub["force_calls"][ok],
                 ls="",
                 marker="o",
-                ms=4,
-                color=MORSE,
-                label="Riemannian, Morse-pair",
-            ),
-            Line2D(
-                [], [], ls="", marker="o", ms=4, color=SOAP, label="Riemannian, SOAP"
-            ),
-        ],
+                ms=ms,
+                color=col,
+                zorder=3,
+            )
+            ax.plot(
+                sub["angle_deg"][~ok],
+                sub["force_calls"][~ok],
+                ls="",
+                marker="o",
+                ms=ms,
+                mfc="white",
+                mec=col,
+                mew=0.9,
+                zorder=3,
+            )
+    ax.set_yscale("log")
+    plain_log(ax, "y")
+    ax.set_xticks(np.arange(0, 181, 30))
+    ax.set_xlabel("rigid rotation of the product endpoint (°)")
+    ax.set_ylabel("CI-NEB force calls")
+    ax.set_title("Endpoint rotation", loc="left", fontweight="bold")
+    handles = [
+        Line2D([], [], ls="-", lw=1.1, marker="o", ms=3.6, color=col, label=name)
+        for name, col in ROTATION.values()
+    ]
+    handles += [
+        Line2D([], [], ls=ls, lw=1.1, color=INK, label=name)
+        for name, ls, _ in ROTATION_SYSTEMS.values()
+    ]
+    handles.append(
+        Line2D(
+            [],
+            [],
+            ls="",
+            marker="o",
+            ms=3.6,
+            mfc="white",
+            mec=INK,
+            mew=0.9,
+            label="not converged",
+        )
+    )
+    ax.legend(
+        handles=handles,
         loc="upper center",
         bbox_to_anchor=(0.45, -0.2),
-        ncol=3,
+        ncol=4,
         fontsize=5.6,
-        handletextpad=0.1,
+        handletextpad=0.3,
         columnspacing=0.8,
     )
-    ax.grid(axis="x", which="major", color="#ececec", lw=0.5)
+    ax.grid(axis="y", which="major", color="#ececec", lw=0.5)
     ax.set_axisbelow(True)
 
 
@@ -429,7 +421,7 @@ def main() -> None:
         NAT_COMP_SCI, "double", nrows=2, ncols=2, height=cm(12.6)
     )
     axes = list(grid.flat)
-    panel_relax(axes[0], pd.read_csv(csv / "rgmin_descriptor_relax.csv"))
+    panel_rotation(axes[0], pd.read_csv(csv / "rotation_invariance_sweep.csv"))
     panel_multisaddle(axes[1], pd.read_csv(csv / "multisaddle_lj7_seeds.csv"))
     neb = pd.read_csv(csv / "mlip_neb.csv")
     panel_neb_pairs(axes[2], neb)
