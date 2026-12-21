@@ -103,12 +103,12 @@
     }
   ],
   "summary": {
-    "total_files": 451,
-    "total_bytes": 6442485,
+    "total_files": 450,
+    "total_bytes": 6404243,
     "trajectories_con": 286,
     "readcon_db_files": 0,
     "csv_tables": 27,
-    "figures_pdf": 29,
+    "figures_pdf": 28,
     "figure_provenance_json": 16,
     "check_reports_json": 7,
     "macros_tex": 1,
@@ -117,7 +117,7 @@
       "checks": 8,
       "csv": 27,
       "derived_macros.tex": 1,
-      "figures": 45,
+      "figures": 44,
       "figures_native": 16,
       "macros.tex": 1,
       "paths": 286,
@@ -725,11 +725,6 @@
       "path": "figures/fig_spectral_kernel.pdf.provenance.json",
       "bytes": 799,
       "sha256": "247c6a7ab507da72f0939d2b286d009bad39d145d23bb3a44373508ff72670e2"
-    },
-    {
-      "path": "figures/fig_stats_gpridge.pdf",
-      "bytes": 38242,
-      "sha256": "7498a482686bb4734832d360086e286da3114f5c47aa416c2f37d281212eded8"
     },
     {
       "path": "figures/fig_stats_mlip_bands.pdf",

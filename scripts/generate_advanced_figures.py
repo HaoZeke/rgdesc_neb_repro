@@ -27,7 +27,7 @@ SI, slides, and A0 poster:
 The per-reaction panels that used to sit beside the Dolan-More profiles in
 `fig_rgmin_relax.pdf` and `fig_tangent_ablation.pdf` are replaced by the
 hierarchical-model figures `fig_stats_rgmin.pdf` and `fig_stats_tangent.pdf`
-(`scripts/stats/`); the GPRidge arm comparison is in `fig_stats_gpridge.pdf`.
+(`scripts/stats/`).
 """
 
 from __future__ import annotations
