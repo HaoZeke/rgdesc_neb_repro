@@ -7,9 +7,9 @@ authors:
     given-names: Rohit
     affiliation: "TurtleTech ehf., Reykjavik, Iceland; Science Institute, University of Iceland, VR-III, 107 Reykjavik, Iceland; SURF B.V., Amsterdam, The Netherlands"
     orcid: "https://orcid.org/0000-0002-2393-8056"
-version: "1.4.0"
+version: "1.4.1"
 date-released: "2026-12-19"
-doi: "10.5281/zenodo.25467907"
+doi: "10.5281/zenodo.25469186"
 repository-code: "https://github.com/HaoZeke/rgdesc_neb_repro"
 license: MIT
 keywords:

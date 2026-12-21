@@ -14,7 +14,7 @@ tags:
 # Descriptor-space NEB reproducibility records (`rgoswami/rgdesc-neb-repro`)
 
 Benchmark archive for the Snakemake reproducibility
-package in `HaoZeke/rgdesc_neb_repro` (version `1.4.0`). Every path in this
+package in `HaoZeke/rgdesc_neb_repro` (version `1.4.1`). Every path in this
 dataset corresponds to a path under `results/` in the workflow repository.
 
 ## Contents
@@ -123,7 +123,7 @@ Snakemake marker files (`unit_tests.ok`), and LMDB runtime lock files
 @software{goswami2026rgdesc_neb_repro,
   author       = {Goswami, Rohit},
   title        = {Descriptor-space nudged elastic band benchmarks: reproducibility package},
-  version      = {1.4.0},
+  version      = {1.4.1},
   year         = {2026},
   month        = dec,
   affiliation  = {TurtleTech ehf., Reykjavik, Iceland; Science Institute, University of Iceland, VR-III, 107 Reykjavik, Iceland; SURF B.V., Amsterdam, The Netherlands},
@@ -131,4 +131,4 @@ Snakemake marker files (`unit_tests.ok`), and LMDB runtime lock files
 }
 ```
 
-Archive DOI: [10.5281/zenodo.25467907](https://doi.org/10.5281/zenodo.25467907).
+Archive DOI: [10.5281/zenodo.25469186](https://doi.org/10.5281/zenodo.25469186).

@@ -4751,6 +4751,82 @@ fn run_sota_audit_benchmarks(results_dir: &Path) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+/// Shrinkage weight of the pullback metric on every image of the converged
+/// Riemannian CI-NEB bands of the MLIP stage, read from `results/paths`.
+///
+/// One row per image: the free dimension of the metric and the closed-form
+/// OAS weight, for the chart that relaxed the band.
+fn run_oas_profile(results_dir: &Path) -> Result<(), Box<dyn Error>> {
+    let csv_dir = results_dir.join("csv");
+    let con_dir = results_dir.join("paths");
+    fs::create_dir_all(&csv_dir)?;
+    let mut w = File::create(csv_dir.join("oas_profile.csv"))?;
+    writeln!(w, "system,descriptor,image,n_atoms,k_free,rho_oas")?;
+    let labels = [
+        ("01_hcn", true),
+        ("03_h2co", true),
+        ("14_vinyl_alcohol", true),
+        ("19_hnccs", false),
+        ("09_parentdielsalder", false),
+        ("17_claisen", false),
+    ];
+    for backend in ["uma", "metatomic"] {
+        for (label, rot) in labels {
+            let tags: Vec<String> = if rot {
+                vec![format!("{backend}_{label}"), format!("{backend}_{label}_rot30")]
+            } else {
+                vec![format!("{backend}_{label}")]
+            };
+            for sys_tag in tags {
+                for dname in ["soap", "ace", "morse_pair"] {
+                    let path = con_dir.join(format!("{sys_tag}_{dname}_lbfgs_idpp.con"));
+                    if !path.exists() {
+                        eprintln!("  [oas_profile] skipping missing {}", path.display());
+                        continue;
+                    }
+                    let frames = frames_from_con(&path)?;
+                    let Some(first) = frames.first() else { continue };
+                    let z: Vec<u32> = first.masses.iter().map(|&m| mass_to_element(m).1).collect();
+                    let vocab = unique_sorted_z(&z);
+                    let desc: Arc<dyn Descriptor> = match dname {
+                        "soap" => Arc::new(SoapDescriptor::new(SoapConfig {
+                            cutoff: 5.0,
+                            max_radial: 4,
+                            max_angular: 3,
+                            gaussian_width: 0.35,
+                            species_vocab: vocab,
+                            aggregation: Aggregation::PerAtom,
+                            ..Default::default()
+                        })?),
+                        "ace" => Arc::new(AceDescriptor::new(AceConfig {
+                            cutoff: 5.0,
+                            max_radial: 3,
+                            max_angular: 3,
+                            gaussian_width: 0.35,
+                            species_vocab: vocab,
+                            aggregation: Aggregation::PerAtom,
+                            ..Default::default()
+                        })?),
+                        _ => Arc::new(MorsePairDescriptor::new(MorsePairConfig::default())?),
+                    };
+                    let n_atoms = z.len();
+                    let chart = DescriptorChart::new(desc, n_atoms, Some(z), None)?;
+                    for (image, fr) in frames.iter().enumerate() {
+                        let metric = chart.pullback_metric(fr.positions.view(), 0.0, false)?;
+                        let rho = metric.oas_rho().unwrap_or(f64::NAN);
+                        writeln!(
+                            w,
+                            "{sys_tag},{dname},{image},{n_atoms},{},{rho:.6e}",
+                            metric.free_dim()
+                        )?;
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().collect();
     let mut stage = "all".to_string();
@@ -4843,6 +4919,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     if stage == "sota_audit" || stage == "all" {
         eprintln!("[sota_audit] Running 0..180 deg rotation-invariance sweep & Claisen IRC connectivity verification...");
         run_sota_audit_benchmarks(&results_dir)?;
+    }
+    if stage == "oas_profile" {
+        eprintln!("[oas_profile] Shrinkage weight on the images of the converged MLIP bands...");
+        run_oas_profile(&results_dir)?;
     }
     eprintln!("DONE stage={stage} in {:.2}s", t_start.elapsed().as_secs_f64());
     Ok(())

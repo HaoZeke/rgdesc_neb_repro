@@ -1,8 +1,8 @@
 {
-  "version": "1.4.0",
+  "version": "1.4.1",
   "dataset": "rgoswami/rgdesc-neb-repro",
   "dataset_visibility": "public",
-  "dataset_revision": "abdddaa65457db2c63c11b9f1df972051a6d4dab",
+  "dataset_revision": "17ad27bb32c77dd5e1a3cb4d2b116eb001238048",
   "dataset_revision_note": "Populated automatically by scripts/publish_data.py upon uploading to the private Hugging Face dataset rgoswami/rgdesc-neb-repro; re-run python3 scripts/pack_zenodo.py afterwards so the archive records the pinned revision OID.",
   "license": {
     "code": "MIT",
@@ -106,21 +106,21 @@
     }
   ],
   "summary": {
-    "total_files": 549,
-    "total_bytes": 7293245,
+    "total_files": 552,
+    "total_bytes": 7340118,
     "trajectories_con": 386,
     "readcon_db_files": 0,
-    "csv_tables": 28,
-    "figures_pdf": 27,
+    "csv_tables": 29,
+    "figures_pdf": 28,
     "figure_provenance_json": 16,
     "check_reports_json": 7,
     "macros_tex": 1,
     "category_counts": {
-      "benchmarks": 55,
+      "benchmarks": 56,
       "checks": 8,
-      "csv": 28,
+      "csv": 29,
       "derived_macros.tex": 1,
-      "figures": 43,
+      "figures": 44,
       "figures_native": 16,
       "macros.tex": 1,
       "paths": 386,
@@ -228,6 +228,11 @@
       "path": "benchmarks/neb.tsv",
       "bytes": 131,
       "sha256": "68c205f303626014fdbbfb1079b666baf0d892f6b3cfc0876efd6e07638d3401"
+    },
+    {
+      "path": "benchmarks/oas_profile.tsv",
+      "bytes": 125,
+      "sha256": "8a9c9a2ba59eb9bed1f92ee7f89ba94ed6eec07fefa922fbbdc3e54a7ce463df"
     },
     {
       "path": "benchmarks/ocineb.tsv",
@@ -530,6 +535,11 @@
       "sha256": "ac65561437970f281bdfe34f2211f1f272384329e4a45509e8003f424d1e0bad"
     },
     {
+      "path": "csv/oas_profile.csv",
+      "bytes": 17284,
+      "sha256": "587380606d9ceda665345bcbc70745daf49bb50975d839ba36bb2465f2853306"
+    },
+    {
       "path": "csv/pullback_conditioning.csv",
       "bytes": 9090,
       "sha256": "a5599293e801a8aeb7feade70e35df2942cb891ab54a6f13d6f9e069283e78dd"
@@ -587,7 +597,7 @@
     {
       "path": "derived_macros.tex",
       "bytes": 89763,
-      "sha256": "65ff9a976badaf03eee84de2092b4b15e14085ffaa39013e44b301d9c28e252d"
+      "sha256": "82c8c494efad818132e735a8499c14d21f5544346c5cab1d3af80f380d341987"
     },
     {
       "path": "figures/fig_benchmark_profiles.pdf",
@@ -598,6 +608,11 @@
       "path": "figures/fig_benchmark_profiles.pdf.provenance.json",
       "bytes": 843,
       "sha256": "22d556b1c22c545e7eed32b50918f774941f7aa85c95ced851dc4558aefce377"
+    },
+    {
+      "path": "figures/fig_claisen_bonds.pdf",
+      "bytes": 26283,
+      "sha256": "14ce10e092c6481907e73e3ee0b93df6752a4263d496d26028be4ee523468637"
     },
     {
       "path": "figures/fig_claisen_landscape.pdf",
@@ -612,7 +627,7 @@
     {
       "path": "figures/fig_claisen_map.pdf",
       "bytes": 159741,
-      "sha256": "09053ad3cedd9dafb56f72391ca855ebdce15760383bf4a117f80e6ef3164d3c"
+      "sha256": "36d55a92420a6c62bdcee5a5dca5740e2d438a308b172b37f42dbc134c9af999"
     },
     {
       "path": "figures/fig_descriptor_scaling.pdf",
@@ -627,7 +642,7 @@
     {
       "path": "figures/fig_dielsalder_map.pdf",
       "bytes": 207116,
-      "sha256": "193e30f826818f97137a27f26510059450d11325d41edacf3d14f99b39718381"
+      "sha256": "b6db76edf1e63f5b9cbfc18e6416019216cdbcc2c4c0a5c70112ec129abc306c"
     },
     {
       "path": "figures/fig_gpridge_sparse_soap.pdf",
@@ -701,13 +716,13 @@
     },
     {
       "path": "figures/fig_operations.pdf",
-      "bytes": 54181,
-      "sha256": "a9ad245bb9736a6ac882bc73f0245c50189c551078c69e92e3630a50f801c706"
+      "bytes": 54973,
+      "sha256": "6f2537b72decd9ecad7299d9dee2247e3ee492cb7ff59926589feeb169512c34"
     },
     {
       "path": "figures/fig_pullback_conditioning.pdf",
-      "bytes": 28978,
-      "sha256": "9d5293fac53ad71c7d6bc9d13a4c7d4d64db64120d45336dc8fd2412fd935dd5"
+      "bytes": 31377,
+      "sha256": "3bf238e81af6ef0bc8586bc28c8a7e37a960e05b920ede2ad563e9e7204713bf"
     },
     {
       "path": "figures/fig_pullback_conditioning.pdf.provenance.json",
@@ -736,33 +751,33 @@
     },
     {
       "path": "figures/fig_stats_mlip_bands.pdf",
-      "bytes": 92146,
-      "sha256": "fb0704fbe04c1061fdfc92ed46e71c8f8c4509726dbf663c0091b6fe4a0c5824"
+      "bytes": 92145,
+      "sha256": "de93a92cc42177e09c49448313164db8de31edee0b63660be6fbc13a3a104461"
     },
     {
       "path": "figures/fig_stats_ppc.pdf",
-      "bytes": 131458,
-      "sha256": "50d14872584a23db35e4879dc169d98b4004b440744737414dd89013868dea4b"
+      "bytes": 131457,
+      "sha256": "05c71fc2df1b11bc1719e6b19b6ea867079dddca5540ed233a1aa44326a3199e"
     },
     {
       "path": "figures/fig_stats_rgmin.pdf",
-      "bytes": 38272,
-      "sha256": "8fd6f4f6e1d3e76ac14c4c27b7765ec6b335daf0dd29d046c5cf567c760099f4"
+      "bytes": 38270,
+      "sha256": "c655274d038ed3d345ef2b6de1b7e1170db0662f6247a5a9d2431401f1e0c5a3"
     },
     {
       "path": "figures/fig_stats_small_neb.pdf",
-      "bytes": 39240,
-      "sha256": "10866ba2f96258b55f588c053f2ec7c6bbd88ccf71cd9849da0b5230a9aa9fee"
+      "bytes": 39238,
+      "sha256": "e96ef28663214c2723233f010626891a756798d6ce613941d502a28203f849de"
     },
     {
       "path": "figures/fig_stats_tangent.pdf",
-      "bytes": 47762,
-      "sha256": "1238ed136954207cd5c113586c0ab044978bdf3dd337749776df4cb70b1ee38e"
+      "bytes": 47760,
+      "sha256": "1b1e8cdac1f0a22a959febb9384b0746cd6303f45b43831161961420f37f24a3"
     },
     {
       "path": "figures/fig_stats_trace.pdf",
-      "bytes": 124161,
-      "sha256": "5a4ff67ca4293a3a12c49cff0dd154f5abad47dd3d94ff8763af1edc3803d217"
+      "bytes": 124159,
+      "sha256": "666236b0f9329d307ffcaf7176890d2a24cf3a810d0e2041304c21971df561e7"
     },
     {
       "path": "figures/fig_tangent_ablation.pdf",
