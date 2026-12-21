@@ -3,14 +3,14 @@
 Reproducibility companion for Riemannian descriptor-space nudged elastic band
 (NEB), geometry relaxation, and Gaussian-process descriptor kernel benchmarks
 using `rgdesc`, `rgmin`, `rgsaddle`, `rgsafemath`, and `TheochemUI/gpridge`. It provides
-a Snakemake workflow, the 386-trajectory `readcon-db` corpus, 28 CSV benchmark
+a Snakemake workflow, the 386-trajectory `readcon-db` corpus, 29 CSV benchmark
 tables, SHA-256 verification inventories, and scripts that rebuild all 17
 publication figures and `results/macros.tex`.
 
-- Workflow version: `1.4.0` (see `CITATION.cff` and `.zenodo.json`)
+- Workflow version: `1.4.1` (see `CITATION.cff` and `.zenodo.json`)
 - Licenses: `MIT` for workflow and code; `CC-BY-4.0` for archived benchmark
   data records under `results/`
-- Archive: [10.5281/zenodo.25467907](https://doi.org/10.5281/zenodo.25467907) (`rgdesc-neb-repro-v1.4.0.tar.gz`; all versions: [10.5281/zenodo.25381438](https://doi.org/10.5281/zenodo.25381438)); data mirror: [rgoswami/rgdesc-neb-repro](https://huggingface.co/datasets/rgoswami/rgdesc-neb-repro) on Hugging Face
+- Archive: [10.5281/zenodo.25469186](https://doi.org/10.5281/zenodo.25469186) (`rgdesc-neb-repro-v1.4.1.tar.gz`; all versions: [10.5281/zenodo.25381438](https://doi.org/10.5281/zenodo.25381438)); data mirror: [rgoswami/rgdesc-neb-repro](https://huggingface.co/datasets/rgoswami/rgdesc-neb-repro) on Hugging Face
 
 ## Quickstart
 
@@ -78,7 +78,7 @@ pixi run pack-zenodo
 # or directly:
 python3 scripts/pack_zenodo.py
 sha256sum --quiet -c SHA256SUMS
-sha256sum --quiet -c dist/rgdesc-neb-repro-v1.4.0.tar.gz.sha256
+sha256sum --quiet -c dist/rgdesc-neb-repro-v1.4.1.tar.gz.sha256
 ```
 
 `scripts/pack_zenodo.py` produces:
@@ -87,8 +87,8 @@ sha256sum --quiet -c dist/rgdesc-neb-repro-v1.4.0.tar.gz.sha256
 | --- | --- |
 | `SHA256SUMS` | Tracked SHA-256 list of all 345 archived files under `results/` (paths from repo root). |
 | `config/records.sha256` | Identical 345 digests with paths relative to `results/` (matching the HF dataset layout). |
-| `dist/rgdesc-neb-repro-v1.4.0.tar.gz` | Deterministic Supplementary Software / Zenodo archive (fixed mtime, excluding `.git`, `.pixi`, `bench/target/`, `__pycache__/`, `dist/`, `.snakemake/`, `slurm-logs/`, `wbo_cache/`, `unit_tests.ok`, `lock.mdb`, and duplicate `figures_native/*.pdf`). |
-| `dist/rgdesc-neb-repro-v1.4.0.tar.gz.sha256` | Detached SHA-256 checksum for the tarball. |
+| `dist/rgdesc-neb-repro-v1.4.1.tar.gz` | Deterministic Supplementary Software / Zenodo archive (fixed mtime, excluding `.git`, `.pixi`, `bench/target/`, `__pycache__/`, `dist/`, `.snakemake/`, `slurm-logs/`, `wbo_cache/`, `unit_tests.ok`, `lock.mdb`, and duplicate `figures_native/*.pdf`). |
+| `dist/rgdesc-neb-repro-v1.4.1.tar.gz.sha256` | Detached SHA-256 checksum for the tarball. |
 
 ### 6. Re-run full benchmark stages (Snakemake / Slurm)
 
@@ -156,7 +156,7 @@ have SHA-256 provenance sidecars (`*.pdf.provenance.json`) under
   386 trajectories (gitignored and not archived; the 386 trajectories are
   archived as `.con` files under `results/paths/`, from which
   `scripts/build_paper_figures_native.sh` rebuilds the corpus).
-- `results/csv/`: 28 CSV benchmark tables.
+- `results/csv/`: 29 CSV benchmark tables.
 - `results/figures/`: 27 publication PDFs.
 - `results/figures_native/`: 16 `.provenance.json` sidecars matching the native
   `rgpycrumbs` build.
@@ -186,11 +186,11 @@ Please cite `CITATION.cff` when using this workflow or its archived records:
 @software{goswami2026rgdesc_neb_repro,
   author       = {Goswami, Rohit},
   title        = {Descriptor-space nudged elastic band benchmarks: reproducibility package},
-  version      = {1.4.0},
+  version      = {1.4.1},
   year         = {2026},
   month        = dec,
   affiliation  = {TurtleTech ehf., Reykjavik, Iceland; Science Institute, University of Iceland, VR-III, 107 Reykjavik, Iceland; SURF B.V., Amsterdam, The Netherlands},
-  doi          = {10.5281/zenodo.25467907},
+  doi          = {10.5281/zenodo.25469186},
   url          = {https://github.com/HaoZeke/rgdesc_neb_repro}
 }
 ```
