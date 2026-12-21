@@ -275,7 +275,7 @@ def panel_ocineb(ax, df: pd.DataFrame) -> None:
     """
     df = df.assign(
         ok=(df["converged"].astype(str).str.lower() == "true")
-        & (df["saddle_index"].astype(str) == "1")
+        & (pd.to_numeric(df["saddle_index"], errors="coerce") == 1)
     )
     metric = df[df["method"].str.endswith("_metric_ocineb") & df["ok"]]
     ref = metric.groupby("system")["barrier"].median()
