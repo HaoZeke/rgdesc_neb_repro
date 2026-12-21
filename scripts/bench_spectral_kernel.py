@@ -1091,149 +1091,159 @@ def _run_cutoff_study(paths_dir: Path, csv_dir: Path) -> pd.DataFrame:
     return out
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--results", type=Path, default=Path("results"))
-    ap.add_argument("--plot-only", action="store_true")
-    ap.add_argument("--dump-dd64-dir", type=Path, default=None)
-    ap.add_argument(
-        "--cutoff-study",
-        action="store_true",
-        help="only run the rank-deficient (pair cutoff) chart study",
-    )
-    args = ap.parse_args()
-    paths_dir = args.results / "paths"
-    csv_dir = args.results / "csv"
-    fig_dir = args.results / "figures"
+SYSTEMS = (
+    ("uma_17_claisen", "Claisen", TEAL),
+    ("uma_09_parentdielsalder", "Diels–Alder", COPPER),
+)
 
-    if args.cutoff_study:
-        _run_cutoff_study(paths_dir, csv_dir)
-        return
 
-    if args.plot_only:
-        df = pd.read_csv(csv_dir / "spectral_kernel_bench.csv")
-        rdf = pd.read_csv(csv_dir / "spectral_kernel_rff.csv")
-    else:
-        df, rdf = _run_benchmarks(paths_dir, csv_dir)
+def _cell(df: pd.DataFrame, system: str, variant: str, col: str) -> float:
+    return float(df[(df["system"] == system) & (df["variant"] == variant)][col].iloc[0])
 
-    if args.dump_dd64_dir is not None:
-        dump_dd64_matrices(paths_dir, df, args.dump_dd64_dir)
+
+def plot_figure(csv_dir: Path, fig_dir: Path) -> None:
+    """Draw the kernel figure from the benchmark, cutoff and feature tables.
+
+    Panel a compares the distinct kernels on the complete chart. Panel b follows
+    the Matern-5/2 pullback through chart truncation, where the Cartesian
+    residual has signal to carry. Panel c places every fit on error against
+    conditioning. Panel d is the random-feature convergence.
+    """
+    df = pd.read_csv(csv_dir / "spectral_kernel_bench.csv")
+    cdf = pd.read_csv(csv_dir / "spectral_kernel_cutoff.csv")
+    rdf = pd.read_csv(csv_dir / "spectral_kernel_rff.csv")
+    e_col, k_col = "loo_e_mae_meV", "kappa_reg"
 
     apply_style(NAT_COMP_SCI)
-    fig, axes = journal_figure(NAT_COMP_SCI, "double", nrows=1, ncols=3, height=cm(6.6))
+    fig, axes = journal_figure(
+        NAT_COMP_SCI, "double", nrows=2, ncols=2, height=cm(12.4)
+    )
+    axes = np.asarray(axes).ravel()
 
     ax = axes[0]
     order = [
         "cart_matern52",
         "se_pullback_raw",
         "matern52_pullback_raw",
-        "matern52_spectral",
         "matern72_pullback_raw",
-        "matern72_spectral",
     ]
     short = [
-        "Cart.\nMat-5/2",
-        "SE\nPullback",
-        "Mat-5/2\n(unreg.)",
-        "Spectral\nMat-5/2",
-        "Mat-7/2\n(unreg.)",
-        "Spectral\nMat-7/2",
+        "Cartesian\nMatérn-5/2",
+        "SE\npullback",
+        "Matérn-5/2\npullback",
+        "Matérn-7/2\npullback",
     ]
     x = np.arange(len(order))
     w = 0.36
-    cl_f = [
-        float(
-            df[(df["system"] == "uma_17_claisen") & (df["variant"] == k)][
-                "loo_f_mae_eV_A"
-            ].iloc[0]
-        )
-        for k in order
-    ]
-    da_f = [
-        float(
-            df[(df["system"] == "uma_09_parentdielsalder") & (df["variant"] == k)][
-                "loo_f_mae_eV_A"
-            ].iloc[0]
-        )
-        for k in order
-    ]
-    ax.bar(x - w / 2, cl_f, w, color=TEAL, label="Claisen (14 at.)")
-    ax.bar(x + w / 2, da_f, w, color=COPPER, label="Diels-Alder (16 at.)")
+    for off, (system, name, col) in zip((-w / 2, w / 2), SYSTEMS):
+        vals = [_cell(df, system, k, e_col) for k in order]
+        bars = ax.bar(x + off, vals, w - 0.03, color=col, label=name)
+        ax.bar_label(bars, fmt="%.0f", fontsize=5.2, padding=1.5)
     ax.set_xticks(x)
-    ax.set_xticklabels(
-        short, fontsize=5, rotation=35, ha="right", rotation_mode="anchor"
-    )
-    ax.yaxis.set_major_formatter(plt.FormatStrFormatter("%.3f"))
-    ax.set_ylabel(r"Nested LOO force MAE (eV $\mathrm{\AA}^{-1}$)")
-    ax.set_title("Nested LOO force error")
-    ax.legend(frameon=False, fontsize=5.4)
+    ax.set_xticklabels(short, fontsize=5.6)
+    ax.set_ylabel("Held-out energy MAE (meV)")
+    ax.set_title("Complete chart")
+    ax.legend(frameon=False, fontsize=5.6)
 
     ax = axes[1]
-    cl_k = [
-        float(
-            df[(df["system"] == "uma_17_claisen") & (df["variant"] == k)][
-                "kappa_reg"
-            ].iloc[0]
+    stages = ["complete\nchart", "truncated\nchart", "truncated\n+ residual"]
+    xs = np.arange(len(stages))
+    for system, name, col in SYSTEMS:
+        ys = [
+            _cell(df, system, "matern52_pullback_raw", e_col),
+            _cell(cdf, system, "matern52_pullback_raw", e_col),
+            _cell(cdf, system, "matern52_spectral", e_col),
+        ]
+        ax.plot(
+            xs, ys, color=col, marker="o", markersize=5.0, linewidth=1.6, label=name
         )
-        for k in order
-    ]
-    da_k = [
-        float(
-            df[(df["system"] == "uma_09_parentdielsalder") & (df["variant"] == k)][
-                "kappa_reg"
-            ].iloc[0]
+        for xi, yi in zip(xs, ys):
+            ax.annotate(
+                f"{yi:.0f}",
+                (xi, yi),
+                xytext=(0, 5),
+                textcoords="offset points",
+                ha="center",
+                fontsize=5.2,
+            )
+        ax.axhline(
+            _cell(df, system, "cart_matern52", e_col),
+            color=col,
+            linestyle="--",
+            linewidth=0.8,
         )
-        for k in order
-    ]
-    ax.bar(x - w / 2, cl_k, w, color=TEAL, label="Claisen")
-    ax.bar(x + w / 2, da_k, w, color=COPPER, label="Diels-Alder")
-    ax.set_yscale("log")
-    ax.set_ylim(1e2, max(max(cl_k), max(da_k)) * 10.0)
-    ax.set_xticks(x)
-    ax.set_xticklabels(
-        short, fontsize=5, rotation=35, ha="right", rotation_mode="anchor"
+    ax.plot(
+        [], [], color=SLATE, linestyle="--", linewidth=0.8, label="Cartesian kernel"
     )
-    ax.set_ylabel(r"Regularized condition $\kappa(K_{\mathrm{reg}})$")
-    ax.set_title("Gram conditioning and rank")
-    for idx_v, k in enumerate(order):
-        r_eff = int(
-            df[(df["system"] == "uma_17_claisen") & (df["variant"] == k)][
-                "rank_eff"
-            ].iloc[0]
-        )
-        tot = int(
-            df[(df["system"] == "uma_17_claisen") & (df["variant"] == k)][
-                "total_dim"
-            ].iloc[0]
-        )
-        y_top = max(cl_k[idx_v], da_k[idx_v])
-        if r_eff < tot:
-            ax.annotate(
-                f"def. {tot - r_eff}",
-                (idx_v, y_top),
-                xytext=(0, 3),
-                textcoords="offset points",
-                ha="center",
-                fontsize=5.0,
-                color=CORAL,
-                fontweight="bold",
-            )
-        else:
-            ax.annotate(
-                "full",
-                (idx_v, y_top),
-                xytext=(0, 3),
-                textcoords="offset points",
-                ha="center",
-                fontsize=5.0,
-                color=TEAL,
-                fontweight="bold",
-            )
+    ax.set_yscale("log")
+    ax.set_xlim(-0.35, 2.35)
+    ax.set_xticks(xs)
+    ax.set_xticklabels(stages, fontsize=5.6)
+    ax.set_ylabel("Held-out energy MAE (meV)")
+    cut = float(cdf["pair_cutoff"].iloc[0])
+    ax.set_title(f"Matérn-5/2 pullback, chart cut at {cut:g} Å")
+    ax.legend(frameon=False, fontsize=5.6, loc="upper left")
 
     ax = axes[2]
+    groups = (
+        ("Cartesian", "s", df, ("cart_matern52",), True),
+        ("SE pullback", "^", df, ("se_pullback_raw",), True),
+        (
+            "Matérn pullback",
+            "o",
+            df,
+            ("matern52_pullback_raw", "matern72_pullback_raw"),
+            True,
+        ),
+        (
+            "truncated",
+            "X",
+            cdf,
+            ("matern52_pullback_raw", "matern72_pullback_raw"),
+            False,
+        ),
+        (
+            "truncated + residual",
+            "D",
+            cdf,
+            ("matern52_spectral", "matern72_spectral"),
+            True,
+        ),
+    )
+    for label, marker, table, variants, filled in groups:
+        for system, _name, col in SYSTEMS:
+            for v in variants:
+                ax.scatter(
+                    _cell(table, system, v, k_col),
+                    _cell(table, system, v, e_col),
+                    marker=marker,
+                    s=26,
+                    linewidths=1.0,
+                    edgecolors=col,
+                    facecolors=col if filled else "none",
+                    zorder=3,
+                )
+        ax.scatter(
+            [],
+            [],
+            marker=marker,
+            s=22,
+            linewidths=1.0,
+            edgecolors=SLATE,
+            facecolors=SLATE if filled else "none",
+            label=label,
+        )
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlabel(r"Gram condition number $\kappa(K_{\mathrm{reg}})$")
+    ax.set_ylabel("Held-out energy MAE (meV)")
+    ax.set_title("Error against conditioning")
+    ax.legend(frameon=False, fontsize=5.2, loc="upper left")
+
+    ax = axes[3]
     for kind, col, lbl, mk in (
-        ("matern52", TEAL, r"Bochner Matérn-5/2 ($\nu=5/2$)", "o"),
-        ("matern72", INDIGO, r"Bochner Matérn-7/2 ($\nu=7/2$)", "s"),
+        ("matern52", TEAL, "Matérn-5/2", "o"),
+        ("matern72", INDIGO, "Matérn-7/2", "s"),
     ):
         sub = rdf[rdf["smoothness"] == kind]
         ax.errorbar(
@@ -1259,19 +1269,48 @@ def main() -> None:
         linestyle="--",
         color=SLATE,
         linewidth=0.9,
-        label=r"$O(M^{-1/2})$ slope",
+        label=r"$M^{-1/2}$",
     )
     ax.set_xscale("log")
     ax.set_yscale("log")
-    ax.set_xlabel(r"Spectral features $M$")
+    ax.set_xlabel(r"Random features $M$")
     ax.set_ylabel(r"$\|\Psi\Psi^\top - K_{EG}\|_F / \|K_{EG}\|_F$")
-    ax.set_title("Bochner random features")
-    ax.legend(frameon=False, fontsize=5.3, loc="lower left")
+    ax.set_title("Random-feature convergence")
+    ax.legend(frameon=False, fontsize=5.6, loc="lower left")
 
     label_panels(list(axes), journal=NAT_COMP_SCI, fontweight="bold")
     save_figure(fig, fig_dir / "fig_spectral_kernel.pdf")
     plt.close(fig)
     print("Saved", fig_dir / "fig_spectral_kernel.pdf")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--results", type=Path, default=Path("results"))
+    ap.add_argument("--plot-only", action="store_true")
+    ap.add_argument("--dump-dd64-dir", type=Path, default=None)
+    ap.add_argument(
+        "--cutoff-study",
+        action="store_true",
+        help="only run the rank-deficient (pair cutoff) chart study",
+    )
+    args = ap.parse_args()
+    paths_dir = args.results / "paths"
+    csv_dir = args.results / "csv"
+    fig_dir = args.results / "figures"
+
+    if args.cutoff_study:
+        _run_cutoff_study(paths_dir, csv_dir)
+        plot_figure(csv_dir, fig_dir)
+        return
+
+    if args.plot_only:
+        plot_figure(csv_dir, fig_dir)
+        return
+
+    df, _ = _run_benchmarks(paths_dir, csv_dir)
+    if args.dump_dd64_dir is not None:
+        dump_dd64_matrices(paths_dir, df, args.dump_dd64_dir)
 
 
 if __name__ == "__main__":

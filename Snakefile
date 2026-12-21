@@ -359,7 +359,6 @@ rule spectral:
         "scripts/bench_spectral_kernel.py",
     output:
         SPECTRAL_TABLES,
-        "results/figures/fig_spectral_kernel.pdf",
         manifest=f"{WORK}/dd64/manifest.tsv",
     benchmark:
         "results/benchmarks/spectral.tsv",
@@ -377,8 +376,10 @@ rule spectral:
 rule spectral_cutoff:
     input:
         "scripts/bench_spectral_kernel.py",
+        SPECTRAL_TABLES,
     output:
         "results/csv/spectral_kernel_cutoff.csv",
+        "results/figures/fig_spectral_kernel.pdf",
     benchmark:
         "results/benchmarks/spectral_cutoff.tsv",
     threads: 4
