@@ -2,7 +2,7 @@
   "rgdesc_conf_version": "0.1.1",
   "rgdesc_core_version": "0.1.2-dev",
   "rgsaddle_version": "1.1.2-dev",
-  "wall_seconds": 60.539700741,
-  "worst_e3_permutation_invariance_error": 3.3306690738754696e-16,
-  "worst_fd_jacobian_error": 3.262162124630097e-10
+  "wall_seconds": 23.142829427,
+  "worst_e3_permutation_invariance_error": 4.440892098500626e-16,
+  "worst_fd_jacobian_error": 4.2509608203303295e-10
 }

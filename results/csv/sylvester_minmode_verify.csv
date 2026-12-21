@@ -1,5 +1,5 @@
 system,n_atoms,k_int,n_neg_eucl,n_neg_riem,sylvester_match,lam0_eucl,mu0_riem,kappa_pos_eucl,kappa_pos_riem,cond_ratio,hvp_eucl,hvp_riem
-uma_03_h2co,4,6,1,1,true,-3.1452e1,-4.7254e1,40.78,157.64,0.26,21,43
-uma_14_vinyl_alcohol,7,15,1,1,true,-3.0188e1,-4.6164e1,61.41,108.43,0.57,11,32
-uma_09_parentdielsalder,16,42,1,1,true,-1.5440e1,-1.2274e1,818.01,113.12,7.23,46,100
-uma_17_claisen,14,36,1,1,true,-1.6715e1,-2.1016e1,344.50,73.31,4.70,40,200
+uma_03_h2co,4,6,1,1,true,-3.1444e1,-3.1444e1,40.75,40.75,1.00,22,22
+uma_14_vinyl_alcohol,7,15,1,1,true,-3.0595e1,-3.1399e1,60.62,38.60,1.57,10,7
+uma_09_parentdielsalder,16,42,1,1,true,-1.5535e1,-1.2305e1,789.61,266.39,2.96,46,62
+uma_17_claisen,14,36,1,1,true,-1.6715e1,-1.8505e1,344.51,114.00,3.02,40,23

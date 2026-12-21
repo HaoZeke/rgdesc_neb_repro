@@ -9,8 +9,8 @@
       "abs_dE_eV": 6.361306077451445e-07,
       "max_abs_dF_eV_A": 3.637570258607781e-05,
       "passed": true,
-      "create_s": 0.0025868130032904446,
-      "force_s": 13.98928189498838
+      "create_s": 0.005503722466528416,
+      "force_s": 1.7923201862722635
     },
     "metatomic": {
       "library": "upstream/rgpot/build-engines/CppCore/rgpot/MetatomicPot/libmetatomic_engine.so",
@@ -19,8 +19,8 @@
       "abs_dE_eV": 1.9073486328125e-06,
       "max_abs_dF_eV_A": 0.0,
       "passed": true,
-      "create_s": 1.0129873150144704,
-      "force_s": 0.5035144379944541
+      "create_s": 0.46032415982335806,
+      "force_s": 1.1333569940179586
     }
   },
   "tolerances": {

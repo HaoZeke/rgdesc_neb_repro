@@ -11,12 +11,27 @@
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "uma_01_hcn_riemannian_soap_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "uma_01_hcn_riemannian_ace_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "uma_01_hcn_riemannian_ace_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "uma_01_hcn_riemannian_morse_pair_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_01_hcn_riemannian_morse_pair_metric_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
@@ -31,12 +46,27 @@
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "uma_01_hcn_rot30_riemannian_soap_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "uma_01_hcn_rot30_riemannian_ace_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "uma_01_hcn_rot30_riemannian_ace_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "uma_01_hcn_rot30_riemannian_morse_pair_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_01_hcn_rot30_riemannian_morse_pair_metric_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
@@ -51,12 +81,27 @@
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "uma_03_h2co_riemannian_soap_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "uma_03_h2co_riemannian_ace_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "uma_03_h2co_riemannian_ace_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "uma_03_h2co_riemannian_morse_pair_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_03_h2co_riemannian_morse_pair_metric_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
@@ -71,12 +116,27 @@
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "uma_03_h2co_rot30_riemannian_soap_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "uma_03_h2co_rot30_riemannian_ace_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "uma_03_h2co_rot30_riemannian_ace_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "uma_03_h2co_rot30_riemannian_morse_pair_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_03_h2co_rot30_riemannian_morse_pair_metric_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
@@ -91,12 +151,27 @@
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "uma_14_vinyl_alcohol_riemannian_soap_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "uma_14_vinyl_alcohol_riemannian_ace_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "uma_14_vinyl_alcohol_riemannian_ace_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "uma_14_vinyl_alcohol_riemannian_morse_pair_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_14_vinyl_alcohol_riemannian_morse_pair_metric_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
@@ -111,12 +186,27 @@
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "uma_14_vinyl_alcohol_rot30_riemannian_soap_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "uma_14_vinyl_alcohol_rot30_riemannian_ace_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "uma_14_vinyl_alcohol_rot30_riemannian_ace_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "uma_14_vinyl_alcohol_rot30_riemannian_morse_pair_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_14_vinyl_alcohol_rot30_riemannian_morse_pair_metric_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
@@ -131,12 +221,27 @@
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "uma_19_hnccs_riemannian_soap_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "uma_19_hnccs_riemannian_ace_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "uma_19_hnccs_riemannian_ace_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "uma_19_hnccs_riemannian_morse_pair_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_19_hnccs_riemannian_morse_pair_metric_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
@@ -151,12 +256,27 @@
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "uma_09_parentdielsalder_riemannian_soap_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "uma_09_parentdielsalder_riemannian_ace_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "uma_09_parentdielsalder_riemannian_ace_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "uma_09_parentdielsalder_riemannian_morse_pair_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_09_parentdielsalder_riemannian_morse_pair_metric_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
@@ -171,12 +291,27 @@
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "uma_17_claisen_riemannian_soap_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "uma_17_claisen_riemannian_ace_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "uma_17_claisen_riemannian_ace_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "uma_17_claisen_riemannian_morse_pair_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "uma_17_claisen_riemannian_morse_pair_metric_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
@@ -191,12 +326,27 @@
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "metatomic_01_hcn_riemannian_soap_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "metatomic_01_hcn_riemannian_ace_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "metatomic_01_hcn_riemannian_ace_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "metatomic_01_hcn_riemannian_morse_pair_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_01_hcn_riemannian_morse_pair_metric_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
@@ -211,12 +361,27 @@
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "metatomic_01_hcn_rot30_riemannian_soap_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "metatomic_01_hcn_rot30_riemannian_ace_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "metatomic_01_hcn_rot30_riemannian_ace_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "metatomic_01_hcn_rot30_riemannian_morse_pair_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_01_hcn_rot30_riemannian_morse_pair_metric_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
@@ -231,12 +396,27 @@
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "metatomic_03_h2co_riemannian_soap_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "metatomic_03_h2co_riemannian_ace_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "metatomic_03_h2co_riemannian_ace_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "metatomic_03_h2co_riemannian_morse_pair_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_03_h2co_riemannian_morse_pair_metric_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
@@ -251,12 +431,27 @@
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "metatomic_03_h2co_rot30_riemannian_soap_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "metatomic_03_h2co_rot30_riemannian_ace_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "metatomic_03_h2co_rot30_riemannian_ace_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "metatomic_03_h2co_rot30_riemannian_morse_pair_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_03_h2co_rot30_riemannian_morse_pair_metric_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
@@ -271,12 +466,27 @@
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "metatomic_14_vinyl_alcohol_riemannian_soap_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "metatomic_14_vinyl_alcohol_riemannian_ace_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "metatomic_14_vinyl_alcohol_riemannian_ace_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "metatomic_14_vinyl_alcohol_riemannian_morse_pair_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_14_vinyl_alcohol_riemannian_morse_pair_metric_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
@@ -291,12 +501,27 @@
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "metatomic_14_vinyl_alcohol_rot30_riemannian_soap_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "metatomic_14_vinyl_alcohol_rot30_riemannian_ace_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "metatomic_14_vinyl_alcohol_rot30_riemannian_ace_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "metatomic_14_vinyl_alcohol_rot30_riemannian_morse_pair_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_14_vinyl_alcohol_rot30_riemannian_morse_pair_metric_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
@@ -311,12 +536,27 @@
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "metatomic_19_hnccs_riemannian_soap_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "metatomic_19_hnccs_riemannian_ace_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "metatomic_19_hnccs_riemannian_ace_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "metatomic_19_hnccs_riemannian_morse_pair_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_19_hnccs_riemannian_morse_pair_metric_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
@@ -331,12 +571,27 @@
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "metatomic_09_parentdielsalder_riemannian_soap_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "metatomic_09_parentdielsalder_riemannian_ace_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "metatomic_09_parentdielsalder_riemannian_ace_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "metatomic_09_parentdielsalder_riemannian_morse_pair_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_09_parentdielsalder_riemannian_morse_pair_metric_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
@@ -351,7 +606,17 @@
       "max_roundtrip_coord_err": 0.0
     },
     {
+      "file": "metatomic_17_claisen_riemannian_soap_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
       "file": "metatomic_17_claisen_riemannian_ace_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_17_claisen_riemannian_ace_metric_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
     },
@@ -359,8 +624,13 @@
       "file": "metatomic_17_claisen_riemannian_morse_pair_ocineb_idpp.con",
       "frames": 7,
       "max_roundtrip_coord_err": 0.0
+    },
+    {
+      "file": "metatomic_17_claisen_riemannian_morse_pair_metric_ocineb_idpp.con",
+      "frames": 7,
+      "max_roundtrip_coord_err": 0.0
     }
   ],
-  "n_con_files": 72,
+  "n_con_files": 126,
   "worst_roundtrip_coord_err": 0.0
 }

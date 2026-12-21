@@ -1,18 +1,14 @@
 model,dataset,outcome,primary,family,formula,n_obs
-band_calls_main,band,calls,FALSE,negbinomial,calls ~ chart + scheme + mlip + (1 | task),123
-band_calls_chartx,band,calls,TRUE,negbinomial,calls ~ chart * (scheme + mlip) + (1 | task),123
-band_calls_full,band,calls,FALSE,negbinomial,calls ~ chart * scheme * mlip + (1 | task),123
-band_succ_main,band,success,FALSE,bernoulli,success ~ chart + scheme + mlip + (1 | task),144
-band_succ_full,band,success,TRUE,bernoulli,success ~ chart * scheme + mlip + (1 | task),144
-small_calls,small,calls,TRUE,negbinomial,calls ~ chart + source + (1 | task),33
+band_calls_main,band,calls,FALSE,negbinomial,calls ~ chart + scheme + mlip + (1 | task),189
+band_calls_chartx,band,calls,TRUE,negbinomial,calls ~ chart * (scheme + mlip) + (1 | task),189
+band_calls_full,band,calls,FALSE,negbinomial,calls ~ chart * scheme * mlip + (1 | task),189
+band_succ_main,band,success,FALSE,bernoulli,success ~ chart + scheme + mlip + (1 | task),216
+band_succ_full,band,success,TRUE,bernoulli,success ~ chart * scheme + mlip + (1 | task),216
+small_calls,small,calls,TRUE,negbinomial,calls ~ chart + source + (1 | task),34
 small_succ,small,success,TRUE,bernoulli,success ~ chart + (1 | task),40
 rgmin_calls_main,rgmin,calls,TRUE,negbinomial,calls ~ solver + backend + (1 | task),83
 rgmin_calls_full,rgmin,calls,FALSE,negbinomial,calls ~ solver * backend + (1 | task),83
 tangent_calls,tangent,calls,TRUE,negbinomial,calls ~ variant + mlip + (1 | task),39
 tangent_succ,tangent,success,TRUE,bernoulli,success ~ variant + (1 | task),48
-gpr_calls,gpridge,calls,TRUE,negbinomial,calls ~ arm + (1 | task),72
-gpr_calls_size,gpridge,calls,FALSE,negbinomial,calls ~ arm * log_n_c + (1 | task),72
-gpr_wall_main,gpridge,wall,FALSE,lognormal,wall_s ~ arm + log_n_c + (1 | task),72
-gpr_wall_size,gpridge,wall,TRUE,lognormal,wall_s ~ arm * log_n_c + (1 | task),72
-rot_calls,rotation,calls,TRUE,negbinomial,calls ~ method + (1 | system),29
+rot_calls,rotation,calls,TRUE,negbinomial,calls ~ method + (1 | system),33
 rot_succ,rotation,success,TRUE,bernoulli,success ~ method + (1 | task),42
