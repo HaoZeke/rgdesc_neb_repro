@@ -119,6 +119,34 @@ def mlip_macros(csv_dir: Path) -> list[str]:
     out.append(macro("MlipCartConcertedConv", str(cart_concerted)))
     out.append(macro("MlipRiemMatchedPairs", str(matched_pairs)))
     out.append(macro("MlipRiemFewerCalls", str(riem_fewer)))
+    # Geometric-mean call ratio on the matched comparisons, with and without
+    # HCN, where full shrinkage gives all three charts the same band.
+    for dkey, desc in [("Soap", "soap"), ("Ace", "ace"), ("Morse", "morse_pair")]:
+        logs: dict[bool, list[float]] = {True: [], False: []}
+        for r in cart_rows:
+            if not (truthy(r["converged"]) and r["saddle_index"] == "1"):
+                continue
+            refs = sorted(riem_by_sys.get(r["system"], []))
+            if not refs or abs(float(r["barrier"]) - refs[len(refs) // 2]) > 0.05:
+                continue
+            for c in cert:
+                if c["system"] == r["system"] and c["descriptor"] == desc:
+                    ratio = math.log(int(c["force_calls"]) / int(r["force_calls"]))
+                    logs["_hcn" in r["system"]].append(ratio)
+        every = logs[True] + logs[False]
+        out.append(
+            macro(
+                f"Mlip{dkey}MatchedGeoRatio", f"{math.exp(statistics.fmean(every)):.2f}"
+            )
+        )
+        out.append(macro(f"Mlip{dkey}MatchedPairs", str(len(every))))
+        out.append(
+            macro(
+                f"Mlip{dkey}NoHcnGeoRatio",
+                f"{math.exp(statistics.fmean(logs[False])):.2f}",
+            )
+        )
+        out.append(macro(f"Mlip{dkey}NoHcnPairs", str(len(logs[False]))))
     # Curvature range of the certified concerted Claisen TS across the three charts.
     for key, system in [
         ("UmaClaisen", "uma_17_claisen"),
@@ -561,7 +589,9 @@ def irc_si_table_macros(csv_dir: Path, mlip_log: Path | None) -> list[str]:
             f"{name} & {float(r['barrier_eV']):.3f} & ${lam_text(float(r['lambda0']))}$ & "
             f"{float(r['c2_o5_ts']):.2f} & {float(r['c0_c4_ts']):.2f} & "
             f"${float(r['e_plus_eV']):.3f}$ & ${float(r['e_minus_eV']):.3f}$ & "
-            f"{float(r['dmat_plus_to_p']):.3f} & {float(r['dmat_minus_to_r']):.3f} & "
+            # Each branch is reported against the endpoint it lies closer to.
+            f"{min(float(r['dmat_plus_to_r']), float(r['dmat_minus_to_r'])):.3f} & "
+            f"{min(float(r['dmat_plus_to_p']), float(r['dmat_minus_to_p'])):.3f} & "
             f"{bold_text('Yes', True) if joins else 'No'} \\\\"
         )
     out = [macro("ClaisenIrcSiRows", "\n".join(body))]
