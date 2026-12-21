@@ -84,6 +84,8 @@ FIGURES = [
     "fig_xtb_wbo_atlas",
     "fig_mlip_bonding_atlas",
     "fig_claisen_landscape",
+    "fig_claisen_map",
+    "fig_dielsalder_map",
     "fig_benchmark_profiles",
     "fig_tangent_ablation",
     "fig_ocineb_gpridge_ladder",
@@ -121,8 +123,6 @@ STATS_FIGURES = [
     "fig_stats_small_neb",
     "fig_stats_rgmin",
     "fig_stats_tangent",
-    "fig_stats_gpridge",
-    "fig_stats_rotation",
     "fig_stats_ppc",
     "fig_stats_trace",
 ]
@@ -133,9 +133,12 @@ STATS_TABLES = [
     "results/csv/mlip_ocineb.csv",
     "results/csv/rgmin_descriptor_relax.csv",
     "results/csv/descriptor_tangent_ablation.csv",
-    "results/csv/gpridge_descriptors_all_uma.csv",
     "results/csv/rotation_invariance_sweep.csv",
 ]
+
+
+# Figures that a dedicated rule draws.
+OWN_RULE_FIGURES = {"fig_spectral_kernel", "fig_operations"}
 
 
 rule all:
@@ -357,7 +360,6 @@ rule spectral:
         "scripts/bench_spectral_kernel.py",
     output:
         SPECTRAL_TABLES,
-        "results/figures/fig_spectral_kernel.pdf",
         manifest=f"{WORK}/dd64/manifest.tsv",
     benchmark:
         "results/benchmarks/spectral.tsv",
@@ -375,8 +377,10 @@ rule spectral:
 rule spectral_cutoff:
     input:
         "scripts/bench_spectral_kernel.py",
+        SPECTRAL_TABLES,
     output:
         "results/csv/spectral_kernel_cutoff.csv",
+        "results/figures/fig_spectral_kernel.pdf",
     benchmark:
         "results/benchmarks/spectral_cutoff.tsv",
     threads: 4
@@ -431,10 +435,19 @@ rule figures:
         "results/checks/phase1_summary.json",
         THEORY_TABLES,
         "results/csv/spectral_kernel_cutoff.csv",
+        # derived_macros.py reads the dimer iteration budgets from the harness.
+        harness="bench/src/main.rs",
+        # A change to a plotting or macro script reruns the rule.
+        scripts=[
+            "scripts/generate_figures.py",
+            "scripts/generate_advanced_figures.py",
+            "scripts/derived_macros.py",
+            "scripts/figstyle.py",
+        ],
     output:
-        # bench_spectral_kernel.py draws fig_spectral_kernel in rule spectral;
-        # listing it here too made Snakemake delete it before this rule ran.
-        expand("results/figures/{f}.pdf", f=[f for f in FIGURES if f != "fig_spectral_kernel"]),
+        # Figures drawn by their own rules are left out here; listing one in
+        # two rules makes Snakemake delete it before the second rule runs.
+        expand("results/figures/{f}.pdf", f=[f for f in FIGURES if f not in OWN_RULE_FIGURES]),
         "results/macros.tex",
         "results/derived_macros.tex",
     benchmark:
@@ -449,14 +462,35 @@ rule figures:
         rm -rf results/corpus/readcon.db
         python scripts/generate_figures.py --results results --xtb "$xtb" --no-stats
         python scripts/generate_advanced_figures.py --results results
+        python scripts/derived_macros.py --results results --bench-src {input.harness}
+        """
+
+
+# The metric across operations: endpoint rotation, single-ended search and
+# double-ended bands, drawn from the recorded tables alone.
+rule operations_figure:
+    input:
+        "scripts/fig_operations.py",
+        "scripts/figstyle.py",
+        "results/csv/rotation_invariance_sweep.csv",
+        "results/csv/multisaddle_lj7_seeds.csv",
+        "results/csv/mlip_neb.csv",
+        "results/csv/mlip_ocineb.csv",
+    output:
+        "results/figures/fig_operations.pdf",
+    shell:
+        """
+        export MPLBACKEND=Agg RGPYCRUMBS_NO_CITE=1 CHEMPARSEPLOT_NO_CITE=1
         python scripts/fig_operations.py --results results
-        python scripts/derived_macros.py --results results
         """
 
 
 # Proposition 1 on the Mueller--Brown surface: stationary points, Morse
 # indices and basins under the Euclidean and the pullback metric.
 rule theory_figure:
+    input:
+        "scripts/fig_metric_theory.py",
+        "scripts/figstyle.py",
     output:
         THEORY_TABLES,
         "results/figures/fig_metric_theory.pdf",

@@ -5,7 +5,7 @@ channels = ["conda-forge", "bioconda"]
 description = "Reproducible Snakemake benchmark companion for Riemannian descriptor-space NEB, readcon paths, and gpridge sparse SOAP (rgdesc + rgsaddle)"
 name = "rgdesc_neb_repro"
 platforms = ["linux-64"]
-version = "1.2.0"
+version = "1.4.0"
 
 [tasks]
 fetch = "snakemake fetch --profile profiles/local"
@@ -36,7 +36,8 @@ snakemake-executor-plugin-slurm = "*"
 huggingface_hub = ">=0.30"
 
 [pypi-dependencies]
-chemparseplot = { version = "==1.17.2", extras = ["plot", "neb"] }
+# Commit after v1.17.2 that adds the shared-scale, shared-view structure strip.
+chemparseplot = { git = "https://github.com/HaoZeke/chemparseplot", rev = "7aef035cdf83b66674a98ed7b061ac20a9c8b502", extras = ["plot", "neb"] }
 rgpycrumbs = "==1.17.2"
 jax = ">=0.4.30"
 readcon = ">=0.23"

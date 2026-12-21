@@ -282,7 +282,7 @@ rule build_mlip_engines:
         ' > ../../{log} 2>&1
         cd ../..
         ls -l {output.uma} {output.mta}
-        grep -E "Maximum resident|Elapsed|^rgpot " {log}
+        grep -E "Maximum resident|Elapsed|^rgpot " {log} || true
         """
 
 
@@ -353,7 +353,7 @@ rule uma_package:
           --charge {params.charge} --spin {params.spin} --label {wildcards.label} \
           --molecular-box {params.box} --out "$top/{output}" > "$top/{log}" 2>&1
         rm -rf "$scratch"
-        grep -E "Maximum resident|Elapsed" "$top/{log}"
+        grep -E "Maximum resident|Elapsed" "$top/{log}" || true
         """
 
 

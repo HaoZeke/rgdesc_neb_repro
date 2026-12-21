@@ -16,12 +16,13 @@ slurm-logdir: results/slurm-logs
 slurm-keep-successful-logs: true
 configfile: config/site-terra.yaml
 
+# Cores per job follow each rule's threads; a cpus_per_task default here
+# would pin every threaded rule to one core.
 default-resources:
   slurm_partition: cpu
   runtime: 60
   mem_mb: attempt * 2000
   tasks: 1
-  cpus_per_task: 1
 
 set-threads:
   build_bench: 4
@@ -32,6 +33,9 @@ set-threads:
   figures: 4
 
 set-resources:
+  stats:
+    runtime: 180
+    mem_mb: 12000
   build_bench:
     runtime: 60
     mem_mb: attempt * 8000
@@ -71,4 +75,8 @@ set-resources:
     mem_mb: attempt * 4000
   figures:
     runtime: 180
+    mem_mb: attempt * 6000
+  # The AOTI trace peaks near 4.3 GB (docs/running-on-a-new-site.md).
+  uma_package:
+    runtime: 60
     mem_mb: attempt * 6000

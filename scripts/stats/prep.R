@@ -54,7 +54,9 @@ atom_lookup <- function(csv_dir) {
     if (is.null(d) || !all(c(s[2], "n_atoms") %in% names(d))) next
     out[[s[1]]] <- tibble(key = reaction_key(d[[s[2]]]), n_atoms = as.numeric(d$n_atoms))
   }
-  if (!length(out)) return(tibble(key = character(), n_atoms = numeric()))
+  # The model surfaces are in none of those tables: the seven-atom
+  # Lennard-Jones cluster and the 33-atom Cu(100) slab with its adatom.
+  out$model <- tibble(key = c("lj7", "lj7_clean", "cu100_hop"), n_atoms = c(7, 7, 33))
   bind_rows(out) |> distinct(key, .keep_all = TRUE)
 }
 
@@ -94,8 +96,16 @@ prep_band <- function(csv_dir, atoms) {
   keep <- c("system", "descriptor", "converged", "force_calls", "barrier", "saddle_index", "scheme")
   parts <- list(ci |> mutate(saddle_index = as.character(saddle_index)) |> select(any_of(keep)))
   if (!is.null(oci)) {
-    parts[[2]] <- oci |> mutate(scheme = "OCI-NEB", saddle_index = as.character(saddle_index)) |>
-      select(any_of(keep))
+    # A Riemannian band can hand off to a Euclidean climbing-image search or to
+    # one run in the band's own metric. The Cartesian run is the reference of both.
+    metric <- grepl("_metric_ocineb$", oci$method)
+    oci <- oci |> mutate(scheme = ifelse(metric, "Metric OCI-NEB", "OCI-NEB"),
+                         saddle_index = as.character(saddle_index))
+    parts[[2]] <- oci |> select(any_of(keep))
+    if (any(metric)) {
+      parts[[3]] <- oci |> filter(method == "cartesian_ocineb") |>
+        mutate(scheme = "Metric OCI-NEB") |> select(any_of(keep))
+    }
   }
   d <- bind_rows(parts) |>
     mutate(task = system, task_system = system,
@@ -104,7 +114,7 @@ prep_band <- function(csv_dir, atoms) {
   d <- add_covariates(d, atoms)
   lv <- c("Cartesian", setdiff(intersect(names(PAL_CHART), unique(d$chart)), "Cartesian"))
   d |> mutate(chart = factor(chart, levels = lv),
-              scheme = factor(scheme, levels = intersect(c("CI-NEB", "OCI-NEB"), unique(scheme))),
+              scheme = factor(scheme, levels = intersect(c("CI-NEB", "OCI-NEB", "Metric OCI-NEB"), unique(scheme))),
               mlip = factor(mlip, levels = intersect(c("UMA-S-1.1", "PET-MAD"), unique(mlip))),
               task = factor(task), calls = as.integer(round(force_calls)))
 }
@@ -171,42 +181,6 @@ prep_tangent <- function(csv_dir) {
   lv <- c("Improved + EW-high", setdiff(intersect(unname(lab), unique(d$variant_label)), "Improved + EW-high"),
           setdiff(unique(d$variant_label), unname(lab)))
   d |> mutate(variant = factor(variant_label, levels = lv), mlip = factor(mlip),
-              task = factor(task), calls = as.integer(force_calls))
-}
-
-# Three GPRidge arms on the Baker-24 reactions (UMA-S-1.1).
-prep_gpridge <- function(csv_dir) {
-  d <- read_opt(csv_dir, "gpridge_descriptors_all_uma")
-  if (is.null(d)) return(NULL)
-  lab <- c(vanilla_pair = "Pairwise", rgdesc_soap_resid = "SOAP residual (SE)",
-           rgdesc_soap_matern52 = "SOAP residual (Matern-5/2)")
-  d <- d |> mutate(arm_label = ifelse(is.na(lab[arm]), arm, lab[arm]),
-                   converged = as_bool(converged), success = as.integer(converged),
-                   task = factor(label), calls = as.integer(oracle_calls),
-                   wall_s = as.numeric(wall_s), n_atoms = as.numeric(n_atoms))
-  d$log_n_c <- log(d$n_atoms) - mean(log(d$n_atoms))
-  lv <- c("Pairwise", setdiff(intersect(unname(lab), unique(d$arm_label)), "Pairwise"),
-          setdiff(unique(d$arm_label), unname(lab)))
-  d |> mutate(arm = factor(arm_label, levels = lv))
-}
-
-# Endpoint-rotation sweep (0--180 degrees).
-prep_rotation <- function(csv_dir) {
-  d <- read_opt(csv_dir, "rotation_invariance_sweep")
-  if (is.null(d)) return(NULL)
-  lab <- c(cartesian_cineb = "Cartesian", soap_oas = "SOAP", morse_oas = "Morse-pair", ace_oas = "ACE")
-  d <- d |> filter(method != "cartesian_kabsch") |>
-    mutate(task = paste(system, angle_deg, sep = ":"), task_system = system,
-           method_label = ifelse(is.na(lab[method]), method, lab[method]))
-  # Reference barrier per reaction, pooled over angles.
-  d$converged <- as_bool(d$converged)
-  d <- d |> group_by(system) |>
-    mutate(ref_barrier = stats::median(barrier[converged], na.rm = TRUE)) |> ungroup()
-  si <- suppressWarnings(as.numeric(d$saddle_index))
-  d$success <- as.integer(d$converged & (is.na(si) | si == 1) &
-                            abs(d$barrier - d$ref_barrier) <= BARRIER_TOL_EV)
-  lv <- c("Cartesian", setdiff(unique(d$method_label), "Cartesian"))
-  d |> mutate(method = factor(method_label, levels = lv), system = factor(system),
               task = factor(task), calls = as.integer(force_calls))
 }
 

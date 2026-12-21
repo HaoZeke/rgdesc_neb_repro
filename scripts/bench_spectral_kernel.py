@@ -24,6 +24,7 @@ Outputs:
   results/csv/spectral_kernel_rff.csv
   results/figures/fig_spectral_kernel.pdf
 """
+
 from __future__ import annotations
 
 import argparse
@@ -31,6 +32,7 @@ import sys
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -39,7 +41,11 @@ from scipy.linalg import cho_factor, cho_solve
 from scipy.optimize import minimize
 
 from chemparseplot.plot.journal import (
-    apply_style, cm, journal_figure, label_panels, save_figure,
+    apply_style,
+    cm,
+    journal_figure,
+    label_panels,
+    save_figure,
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -56,12 +62,14 @@ EPS = float(np.finfo(np.float64).eps)
 def read_con_frames(path: Path) -> list[dict]:
     frames = []
     for fr in _read_con(path):
-        frames.append({
-            "pos": fr["positions"].reshape(-1),
-            "grad": -fr["forces"].reshape(-1),
-            "energy": float(fr["energy"]),
-            "n_atoms": len(fr["atoms"]),
-        })
+        frames.append(
+            {
+                "pos": fr["positions"].reshape(-1),
+                "grad": -fr["forces"].reshape(-1),
+                "energy": float(fr["energy"]),
+                "n_atoms": len(fr["atoms"]),
+            }
+        )
     return frames
 
 
@@ -186,7 +194,9 @@ class PrecomputedChartGeometry:
                 ]
             zs, js = [], []
             for i in range(self.n_pts):
-                z, j = morse_pair_chart(positions[i], alpha=self.alpha, pairs=chart_pairs)
+                z, j = morse_pair_chart(
+                    positions[i], alpha=self.alpha, pairs=chart_pairs
+                )
                 zs.append(z)
                 js.append(j)
             self.chart_dim = len(zs[0])
@@ -210,7 +220,11 @@ class PrecomputedChartGeometry:
             self.oas_rho = 0.0
 
         # Precompute exact pair invariants (independent of all kernel hyperparameters)
-        self.pairs: list[tuple[int, int, float, np.ndarray, np.ndarray, np.ndarray, float, np.ndarray]] = []
+        self.pairs: list[
+            tuple[
+                int, int, float, np.ndarray, np.ndarray, np.ndarray, float, np.ndarray
+            ]
+        ] = []
         z_dists = []
         x_dists = []
         for i in range(self.n_pts):
@@ -233,7 +247,16 @@ class PrecomputedChartGeometry:
         self.max_x_dist = float(np.max(x_dists)) if x_dists else 1.0
         self._eye_dim = np.eye(self.dim)
 
-    def _scatter_sym(self, out: np.ndarray, i: int, j: int, ee: float, eg: np.ndarray, ge: np.ndarray, gg: np.ndarray) -> None:
+    def _scatter_sym(
+        self,
+        out: np.ndarray,
+        i: int,
+        j: int,
+        ee: float,
+        eg: np.ndarray,
+        ge: np.ndarray,
+        gg: np.ndarray,
+    ) -> None:
         n = self.n_pts
         out[i, j] = ee
         out[j, i] = ee
@@ -277,7 +300,7 @@ class PrecomputedChartGeometry:
             ee_p = rho
             eg_p = -2.0 * inv_l2 * d1 * dR
             ge_p = 2.0 * inv_l2 * d1 * dL
-            gg_p = -4.0 * (inv_l2 ** 2) * d2 * outer_lr - 2.0 * inv_l2 * d1 * gram
+            gg_p = -4.0 * (inv_l2**2) * d2 * outer_lr - 2.0 * inv_l2 * d1 * gram
 
             self._scatter_sym(dK_sf2, i, j, ee_p, eg_p, ge_p, gg_p)
 
@@ -285,7 +308,10 @@ class PrecomputedChartGeometry:
             ee_l = -2.0 * q * d1
             eg_l = 4.0 * inv_l2 * c1 * dR
             ge_l = -4.0 * inv_l2 * c1 * dL
-            gg_l = 8.0 * (inv_l2 ** 2) * (2.0 * d2 + qd3) * outer_lr + 4.0 * inv_l2 * c1 * gram
+            gg_l = (
+                8.0 * (inv_l2**2) * (2.0 * d2 + qd3) * outer_lr
+                + 4.0 * inv_l2 * c1 * gram
+            )
             self._scatter_sym(dK_ell, i, j, ee_l, eg_l, ge_l, gg_l)
 
             ee = ee_p
@@ -300,7 +326,7 @@ class PrecomputedChartGeometry:
                 ee_r = irho
                 eg_r = -2.0 * inv_lp2 * id1 * dx
                 ge_r = 2.0 * inv_lp2 * id1 * dx
-                gg_r = -4.0 * (inv_lp2 ** 2) * id2 * outer_x - 2.0 * inv_lp2 * id1 * eye
+                gg_r = -4.0 * (inv_lp2**2) * id2 * outer_x - 2.0 * inv_lp2 * id1 * eye
 
                 ee = ee + ee_r
                 eg = eg + eg_r
@@ -314,7 +340,10 @@ class PrecomputedChartGeometry:
                     ee_rl = -2.0 * q_iso * id1
                     eg_rl = 4.0 * inv_lp2 * ic1 * dx
                     ge_rl = -4.0 * inv_lp2 * ic1 * dx
-                    gg_rl = 8.0 * (inv_lp2 ** 2) * (2.0 * id2 + iqd3) * outer_x + 4.0 * inv_lp2 * ic1 * eye
+                    gg_rl = (
+                        8.0 * (inv_lp2**2) * (2.0 * id2 + iqd3) * outer_x
+                        + 4.0 * inv_lp2 * ic1 * eye
+                    )
                     self._scatter_sym(dK_rell, i, j, ee_rl, eg_rl, ge_rl, gg_rl)
 
             self._scatter_sym(K, i, j, ee, eg, ge, gg)
@@ -349,11 +378,13 @@ def fit_nlml_hyperparameters(
     """
     n_pts, dim = grads.shape
     y = np.concatenate([energies - energies[0], grads.T.reshape(-1)])
-    diag_noise = np.concatenate([np.full(n_pts, noise_e), np.full(n_pts * dim, noise_g)])
+    diag_noise = np.concatenate(
+        [np.full(n_pts, noise_e), np.full(n_pts * dim, noise_g)]
+    )
     n_obs = len(y)
     # Data-derived energy variance anchor
     e_centered = energies - np.mean(energies)
-    var_y = max(float(np.var(e_centered)), float(np.mean(grads ** 2)), EPS)
+    var_y = max(float(np.var(e_centered)), float(np.mean(grads**2)), EPS)
     log_var_y = np.log(var_y)
     log_ell0 = np.log(max(geom.median_z_dist, EPS))
     log_rell0 = np.log(max(geom.median_x_dist, EPS))
@@ -389,13 +420,13 @@ def fit_nlml_hyperparameters(
         else:
             sv_max2 = float(np.linalg.eigvalsh(geom.js[0].T @ geom.js[0])[-1])
             lam_max_grad = max(
-                c_nu * var_y / max(geom.median_z_dist ** 2, EPS) * sv_max2,
+                c_nu * var_y / max(geom.median_z_dist**2, EPS) * sv_max2,
                 EPS,
             )
         rell_min = max(geom.r_nn, EPS)
         rell_max = max(geom.max_x_dist, rell_min * (1.0 + np.sqrt(EPS)))
         res_sf2_floor = np.log(
-            max(0.6 * float(n_obs) * np.sqrt(EPS) * lam_max_grad * (rell_max ** 2), EPS)
+            max(0.6 * float(n_obs) * np.sqrt(EPS) * lam_max_grad * (rell_max**2), EPS)
         )
         bounds = [
             sf2_bounds,
@@ -405,10 +436,21 @@ def fit_nlml_hyperparameters(
         ]
         starts = [
             np.array([log_var_y, log_ell0, np.log(sf2_res0), log_rell0], dtype=float),
-            np.array([log_var_y, log_ell0 + np.log(2.0), res_sf2_floor + np.log(2.0), log_rell0], dtype=float),
+            np.array(
+                [
+                    log_var_y,
+                    log_ell0 + np.log(2.0),
+                    res_sf2_floor + np.log(2.0),
+                    log_rell0,
+                ],
+                dtype=float,
+            ),
         ]
         starts += [
-            np.array([log_var_y, log_ell0 + m, res_sf2_floor + np.log(2.0), log_rell0], dtype=float)
+            np.array(
+                [log_var_y, log_ell0 + m, res_sf2_floor + np.log(2.0), log_rell0],
+                dtype=float,
+            )
             for m in ELL_START_OFFSETS
         ]
         if warm_start is not None:
@@ -419,7 +461,12 @@ def fit_nlml_hyperparameters(
             # local optimum on one Diels-Alder fold).
             starts.append(
                 np.array(
-                    [np.log(warm_start[0]), np.log(warm_start[1]), res_sf2_floor, log_rell0],
+                    [
+                        np.log(warm_start[0]),
+                        np.log(warm_start[1]),
+                        res_sf2_floor,
+                        log_rell0,
+                    ],
                     dtype=float,
                 )
             )
@@ -429,7 +476,9 @@ def fit_nlml_hyperparameters(
             np.array([log_var_y, log_ell0], dtype=float),
             np.array([log_var_y, log_ell0 + np.log(2.0)], dtype=float),
         ]
-        starts += [np.array([log_var_y, log_ell0 + m], dtype=float) for m in ELL_START_OFFSETS]
+        starts += [
+            np.array([log_var_y, log_ell0 + m], dtype=float) for m in ELL_START_OFFSETS
+        ]
 
     def nlml_and_grad(theta: np.ndarray) -> tuple[float, np.ndarray]:
         sf2 = float(np.exp(theta[0]))
@@ -450,7 +499,11 @@ def fit_nlml_hyperparameters(
             return 1e30, np.zeros_like(theta)
         alpha = cho_solve((c, lower), y, check_finite=False)
         logdet = 2.0 * float(np.sum(np.log(np.diag(c))))
-        nlml = 0.5 * float(np.dot(y, alpha)) + 0.5 * logdet + 0.5 * n_obs * np.log(2.0 * np.pi)
+        nlml = (
+            0.5 * float(np.dot(y, alpha))
+            + 0.5 * logdet
+            + 0.5 * n_obs * np.log(2.0 * np.pi)
+        )
         K_inv = cho_solve((c, lower), np.eye(n_obs), check_finite=False)
         W = K_inv - np.outer(alpha, alpha)
         grad = np.array([0.5 * float(np.sum(W * dK)) for dK in derivs], dtype=float)
@@ -480,7 +533,9 @@ def fit_nlml_hyperparameters(
     # Which parameters ended within 1e-6 (log units) of a bound.
     at_bound = [
         name
-        for name, v, (lo, hi) in zip(("sf2", "ell", "residual_sf2", "residual_ell"), theta_opt, bounds)
+        for name, v, (lo, hi) in zip(
+            ("sf2", "ell", "residual_sf2", "residual_ell"), theta_opt, bounds
+        )
         if v - lo < 1e-6 or hi - v < 1e-6
     ]
     sf2_opt = float(np.exp(theta_opt[0]))
@@ -562,7 +617,9 @@ def eval_spectral_diagnostics(
     """Compute both regularized (K_reg) and unjittered (K) spectral diagnostics."""
     n_pts, dim = grads.shape
     n_obs = n_pts * (1 + dim)
-    diag_noise = np.concatenate([np.full(n_pts, noise_e), np.full(n_pts * dim, noise_g)])
+    diag_noise = np.concatenate(
+        [np.full(n_pts, noise_e), np.full(n_pts * dim, noise_g)]
+    )
     K_reg = K + np.diag(diag_noise)
 
     evals_raw = np.linalg.eigvalsh(K)
@@ -571,7 +628,9 @@ def eval_spectral_diagnostics(
     tol_rank = float(n_obs) * EPS * max(lam_max_raw, 1.0)
     rank_eff = int(np.sum(evals_raw > tol_rank))
     kappa_reg = float(np.linalg.cond(K_reg))
-    kappa_raw = float(lam_max_raw / lam_min_raw) if lam_min_raw > tol_rank else float("inf")
+    kappa_raw = (
+        float(lam_max_raw / lam_min_raw) if lam_min_raw > tol_rank else float("inf")
+    )
     grad_block = K[n_pts:, n_pts:]
     lam_max_grad = float(np.linalg.eigvalsh(grad_block)[-1])
 
@@ -614,7 +673,9 @@ def eval_nested_loo(
     """
     n_pts, dim = grads.shape
     y = np.concatenate([energies - energies[0], grads.T.reshape(-1)])
-    diag_noise = np.concatenate([np.full(n_pts, noise_e), np.full(n_pts * dim, noise_g)])
+    diag_noise = np.concatenate(
+        [np.full(n_pts, noise_e), np.full(n_pts * dim, noise_g)]
+    )
 
     e_errs, f_errs = [], []
     for hold in range(1, n_pts - 1):
@@ -638,7 +699,12 @@ def eval_nested_loo(
             lam_max_ref=lam_ref,
             warm_start=fold_warm_cache.get((kkind, hold)) if with_res else None,
         )
-        if use_chart and scale_norm and not with_res and kkind in ("matern52", "matern72"):
+        if (
+            use_chart
+            and scale_norm
+            and not with_res
+            and kkind in ("matern52", "matern72")
+        ):
             fold_warm_cache[(kkind, hold)] = (fold_fit["sf2"], fold_fit["ell"])
             n_tr = len(train_pts)
             fold_lam_cache[(kkind, hold)] = float(
@@ -671,19 +737,52 @@ def eval_nested_loo(
     }
 
 
-def _run_benchmarks(paths_dir: Path, csv_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+def _run_benchmarks(
+    paths_dir: Path, csv_dir: Path
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     systems = [
         ("uma_17_claisen", paths_dir / "uma_17_claisen_soap_lbfgs_idpp.con"),
-        ("uma_09_parentdielsalder", paths_dir / "uma_09_parentdielsalder_soap_lbfgs_idpp.con"),
+        (
+            "uma_09_parentdielsalder",
+            paths_dir / "uma_09_parentdielsalder_soap_lbfgs_idpp.con",
+        ),
     ]
 
     variants = [
         ("cart_matern52", "Cartesian Matérn-5/2", "matern52", False, False, False),
         ("se_pullback_raw", "SE Pullback (unreg.)", "se", True, True, False),
-        ("matern52_pullback_raw", "Matérn-5/2 Pullback (unreg.)", "matern52", True, True, False),
-        ("matern52_spectral", "Spectral Matérn-5/2 + $\\sigma_\\perp^2$", "matern52", True, True, True),
-        ("matern72_pullback_raw", "Matérn-7/2 Pullback (unreg.)", "matern72", True, True, False),
-        ("matern72_spectral", "Spectral Matérn-7/2 + $\\sigma_\\perp^2$", "matern72", True, True, True),
+        (
+            "matern52_pullback_raw",
+            "Matérn-5/2 Pullback (unreg.)",
+            "matern52",
+            True,
+            True,
+            False,
+        ),
+        (
+            "matern52_spectral",
+            "Spectral Matérn-5/2 + $\\sigma_\\perp^2$",
+            "matern52",
+            True,
+            True,
+            True,
+        ),
+        (
+            "matern72_pullback_raw",
+            "Matérn-7/2 Pullback (unreg.)",
+            "matern72",
+            True,
+            True,
+            False,
+        ),
+        (
+            "matern72_spectral",
+            "Spectral Matérn-7/2 + $\\sigma_\\perp^2$",
+            "matern72",
+            True,
+            True,
+            True,
+        ),
     ]
 
     # Standard GP observation noise variance matching GPRidge (sigma_E = 1e-3 eV, sigma_G = 1e-2 eV/A)
@@ -726,7 +825,12 @@ def _run_benchmarks(paths_dir: Path, csv_dir: Path) -> tuple[pd.DataFrame, pd.Da
             diag = eval_spectral_diagnostics(
                 fit["K"], energies, grads, noise_e=noise_e, noise_g=noise_g
             )
-            if use_chart and scale_norm and not with_res and kkind in ("matern52", "matern72"):
+            if (
+                use_chart
+                and scale_norm
+                and not with_res
+                and kkind in ("matern52", "matern72")
+            ):
                 full_lam_cache[kkind] = diag["lam_max_grad"]
                 full_warm_cache[kkind] = (fit["sf2"], fit["ell"])
             loo = eval_nested_loo(
@@ -802,12 +906,14 @@ def _run_benchmarks(paths_dir: Path, csv_dir: Path) -> tuple[pd.DataFrame, pd.Da
                     seed=seed,
                 )
                 errs.append(float(np.linalg.norm(psi @ psi.T - K_ex) / k_norm))
-            rff_rows.append({
-                "smoothness": kind,
-                "n_features": m,
-                "rel_frob_err_mean": float(np.mean(errs)),
-                "rel_frob_err_std": float(np.std(errs)),
-            })
+            rff_rows.append(
+                {
+                    "smoothness": kind,
+                    "n_features": m,
+                    "rel_frob_err_mean": float(np.mean(errs)),
+                    "rel_frob_err_std": float(np.std(errs)),
+                }
+            )
     rdf = pd.DataFrame(rff_rows)
     rdf.to_csv(csv_dir / "spectral_kernel_rff.csv", index=False)
     return df, rdf
@@ -820,7 +926,11 @@ def dump_dd64_matrices(paths_dir: Path, df: pd.DataFrame, out_dir: Path) -> Path
     out_dir.mkdir(parents=True, exist_ok=True)
     sys_specs = [
         ("uma_17_claisen", "Claisen", paths_dir / "uma_17_claisen_soap_lbfgs_idpp.con"),
-        ("uma_09_parentdielsalder", "DielsAlder", paths_dir / "uma_09_parentdielsalder_soap_lbfgs_idpp.con"),
+        (
+            "uma_09_parentdielsalder",
+            "DielsAlder",
+            paths_dir / "uma_09_parentdielsalder_soap_lbfgs_idpp.con",
+        ),
     ]
     var_specs = [
         ("se_pullback_raw", "SE_pullback", "se"),
@@ -835,7 +945,9 @@ def dump_dd64_matrices(paths_dir: Path, df: pd.DataFrame, out_dir: Path) -> Path
         pos = np.array([f["pos"] for f in frames])
         grads = np.array([f["grad"] for f in frames])
         energies = np.array([f["energy"] for f in frames])
-        y = np.concatenate([energies - energies[0], grads.T.reshape(-1)]).astype(np.float64)
+        y = np.concatenate([energies - energies[0], grads.T.reshape(-1)]).astype(
+            np.float64
+        )
         geom = PrecomputedChartGeometry(pos, use_chart=True, scale_normalize=True)
         for vkey, ktag, kkind in var_specs:
             hit = df[(df["system"] == sys_name) & (df["variant"] == vkey)]
@@ -873,7 +985,10 @@ def _run_cutoff_study(paths_dir: Path, csv_dir: Path) -> pd.DataFrame:
     """
     systems = [
         ("uma_17_claisen", paths_dir / "uma_17_claisen_soap_lbfgs_idpp.con"),
-        ("uma_09_parentdielsalder", paths_dir / "uma_09_parentdielsalder_soap_lbfgs_idpp.con"),
+        (
+            "uma_09_parentdielsalder",
+            paths_dir / "uma_09_parentdielsalder_soap_lbfgs_idpp.con",
+        ),
     ]
     cutoff = 2.6
     variants = [
@@ -899,7 +1014,9 @@ def _run_cutoff_study(paths_dir: Path, csv_dir: Path) -> pd.DataFrame:
             _, sv, vt = np.linalg.svd(j_i, full_matrices=True)
             r_i = int(np.sum(sv > sv[0] * 1e-10))
             ranks.append(r_i)
-            fracs.append(float(np.linalg.norm(vt[r_i:] @ g) / max(np.linalg.norm(g), EPS)))
+            fracs.append(
+                float(np.linalg.norm(vt[r_i:] @ g) / max(np.linalg.norm(g), EPS))
+            )
         min_rank = min(ranks)
         ker_frac = float(np.mean(fracs))
         fold_geom_cache: dict = {}
@@ -909,18 +1026,33 @@ def _run_cutoff_study(paths_dir: Path, csv_dir: Path) -> pd.DataFrame:
         full_warm_cache: dict = {}
         for vkey, kkind, with_res in variants:
             fit = fit_nlml_hyperparameters(
-                geom, kkind, energies, grads, with_res,
-                noise_e=noise_e, noise_g=noise_g,
+                geom,
+                kkind,
+                energies,
+                grads,
+                with_res,
+                noise_e=noise_e,
+                noise_g=noise_g,
                 lam_max_ref=full_lam_cache.get(kkind) if with_res else None,
                 warm_start=full_warm_cache.get(kkind) if with_res else None,
             )
-            diag = eval_spectral_diagnostics(fit["K"], energies, grads, noise_e=noise_e, noise_g=noise_g)
+            diag = eval_spectral_diagnostics(
+                fit["K"], energies, grads, noise_e=noise_e, noise_g=noise_g
+            )
             if not with_res:
                 full_lam_cache[kkind] = diag["lam_max_grad"]
                 full_warm_cache[kkind] = (fit["sf2"], fit["ell"])
             loo = eval_nested_loo(
-                geom, pos, energies, grads, kkind, True, True, with_res,
-                noise_e=noise_e, noise_g=noise_g,
+                geom,
+                pos,
+                energies,
+                grads,
+                kkind,
+                True,
+                True,
+                with_res,
+                noise_e=noise_e,
+                noise_g=noise_g,
                 fold_geom_cache=fold_geom_cache,
                 fold_lam_cache=fold_lam_cache,
                 fold_warm_cache=fold_warm_cache,
@@ -959,6 +1091,199 @@ def _run_cutoff_study(paths_dir: Path, csv_dir: Path) -> pd.DataFrame:
     return out
 
 
+SYSTEMS = (
+    ("uma_17_claisen", "Claisen", TEAL),
+    ("uma_09_parentdielsalder", "Diels–Alder", COPPER),
+)
+
+
+def _cell(df: pd.DataFrame, system: str, variant: str, col: str) -> float:
+    return float(df[(df["system"] == system) & (df["variant"] == variant)][col].iloc[0])
+
+
+def plot_figure(csv_dir: Path, fig_dir: Path) -> None:
+    """Draw the kernel figure from the benchmark, cutoff and feature tables.
+
+    Panel a compares the distinct kernels on the complete chart. Panel b follows
+    the Matern-5/2 pullback through chart truncation, where the Cartesian
+    residual has signal to carry. Panel c places every fit on error against
+    conditioning. Panel d is the random-feature convergence.
+    """
+    df = pd.read_csv(csv_dir / "spectral_kernel_bench.csv")
+    cdf = pd.read_csv(csv_dir / "spectral_kernel_cutoff.csv")
+    rdf = pd.read_csv(csv_dir / "spectral_kernel_rff.csv")
+    e_col, k_col = "loo_e_mae_meV", "kappa_reg"
+
+    apply_style(NAT_COMP_SCI)
+    fig, axes = journal_figure(
+        NAT_COMP_SCI, "double", nrows=2, ncols=2, height=cm(12.4)
+    )
+    axes = np.asarray(axes).ravel()
+
+    ax = axes[0]
+    order = [
+        "cart_matern52",
+        "se_pullback_raw",
+        "matern52_pullback_raw",
+        "matern72_pullback_raw",
+    ]
+    short = [
+        "Cartesian\nMatérn-5/2",
+        "SE\npullback",
+        "Matérn-5/2\npullback",
+        "Matérn-7/2\npullback",
+    ]
+    x = np.arange(len(order))
+    w = 0.36
+    for off, (system, name, col) in zip((-w / 2, w / 2), SYSTEMS):
+        vals = [_cell(df, system, k, e_col) for k in order]
+        bars = ax.bar(x + off, vals, w - 0.03, color=col, label=name)
+        ax.bar_label(bars, fmt="%.0f", fontsize=5.2, padding=1.5)
+    ax.set_xticks(x)
+    ax.set_xticklabels(short, fontsize=5.6)
+    ax.set_ylabel("Held-out energy MAE (meV)")
+    ax.set_title("Complete chart")
+    ax.legend(frameon=False, fontsize=5.6)
+
+    ax = axes[1]
+    stages = ["complete\nchart", "truncated\nchart", "truncated\n+ residual"]
+    xs = np.arange(len(stages))
+    for system, name, col in SYSTEMS:
+        ys = [
+            _cell(df, system, "matern52_pullback_raw", e_col),
+            _cell(cdf, system, "matern52_pullback_raw", e_col),
+            _cell(cdf, system, "matern52_spectral", e_col),
+        ]
+        ax.plot(
+            xs, ys, color=col, marker="o", markersize=5.0, linewidth=1.6, label=name
+        )
+        for xi, yi in zip(xs, ys):
+            ax.annotate(
+                f"{yi:.0f}",
+                (xi, yi),
+                xytext=(0, 5),
+                textcoords="offset points",
+                ha="center",
+                fontsize=5.2,
+            )
+        ax.axhline(
+            _cell(df, system, "cart_matern52", e_col),
+            color=col,
+            linestyle="--",
+            linewidth=0.8,
+        )
+    ax.plot(
+        [], [], color=SLATE, linestyle="--", linewidth=0.8, label="Cartesian kernel"
+    )
+    ax.set_yscale("log")
+    ax.set_xlim(-0.35, 2.35)
+    ax.set_xticks(xs)
+    ax.set_xticklabels(stages, fontsize=5.6)
+    ax.set_ylabel("Held-out energy MAE (meV)")
+    cut = float(cdf["pair_cutoff"].iloc[0])
+    ax.set_title(f"Matérn-5/2 pullback, chart cut at {cut:g} Å")
+    ax.legend(frameon=False, fontsize=5.6, loc="upper left")
+
+    ax = axes[2]
+    groups = (
+        ("Cartesian", "s", df, ("cart_matern52",), True),
+        ("SE pullback", "^", df, ("se_pullback_raw",), True),
+        (
+            "Matérn pullback",
+            "o",
+            df,
+            ("matern52_pullback_raw", "matern72_pullback_raw"),
+            True,
+        ),
+        (
+            "truncated",
+            "X",
+            cdf,
+            ("matern52_pullback_raw", "matern72_pullback_raw"),
+            False,
+        ),
+        (
+            "truncated + residual",
+            "D",
+            cdf,
+            ("matern52_spectral", "matern72_spectral"),
+            True,
+        ),
+    )
+    for label, marker, table, variants, filled in groups:
+        for system, _name, col in SYSTEMS:
+            for v in variants:
+                ax.scatter(
+                    _cell(table, system, v, k_col),
+                    _cell(table, system, v, e_col),
+                    marker=marker,
+                    s=26,
+                    linewidths=1.0,
+                    edgecolors=col,
+                    facecolors=col if filled else "none",
+                    zorder=3,
+                )
+        ax.scatter(
+            [],
+            [],
+            marker=marker,
+            s=22,
+            linewidths=1.0,
+            edgecolors=SLATE,
+            facecolors=SLATE if filled else "none",
+            label=label,
+        )
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlabel(r"Gram condition number $\kappa(K_{\mathrm{reg}})$")
+    ax.set_ylabel("Held-out energy MAE (meV)")
+    ax.set_title("Error against conditioning")
+    ax.legend(frameon=False, fontsize=5.2, loc="upper left")
+
+    ax = axes[3]
+    for kind, col, lbl, mk in (
+        ("matern52", TEAL, "Matérn-5/2", "o"),
+        ("matern72", INDIGO, "Matérn-7/2", "s"),
+    ):
+        sub = rdf[rdf["smoothness"] == kind]
+        ax.errorbar(
+            sub["n_features"],
+            sub["rel_frob_err_mean"],
+            yerr=sub["rel_frob_err_std"],
+            color=col,
+            marker=mk,
+            markersize=4.0,
+            linewidth=1.4,
+            capsize=2.0,
+            label=lbl,
+        )
+    ms = np.array([64.0, 4096.0])
+    ref0 = float(
+        rdf[(rdf["smoothness"] == "matern52") & (rdf["n_features"] == 64)][
+            "rel_frob_err_mean"
+        ].iloc[0]
+    )
+    ax.plot(
+        ms,
+        ref0 * np.sqrt(64.0 / ms),
+        linestyle="--",
+        color=SLATE,
+        linewidth=0.9,
+        label=r"$M^{-1/2}$",
+    )
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlabel(r"Random features $M$")
+    ax.set_ylabel(r"$\|\Psi\Psi^\top - K_{EG}\|_F / \|K_{EG}\|_F$")
+    ax.set_title("Random-feature convergence")
+    ax.legend(frameon=False, fontsize=5.6, loc="lower left")
+
+    label_panels(list(axes), journal=NAT_COMP_SCI, fontweight="bold")
+    save_figure(fig, fig_dir / "fig_spectral_kernel.pdf")
+    plt.close(fig)
+    print("Saved", fig_dir / "fig_spectral_kernel.pdf")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", type=Path, default=Path("results"))
@@ -976,140 +1301,16 @@ def main() -> None:
 
     if args.cutoff_study:
         _run_cutoff_study(paths_dir, csv_dir)
+        plot_figure(csv_dir, fig_dir)
         return
 
     if args.plot_only:
-        df = pd.read_csv(csv_dir / "spectral_kernel_bench.csv")
-        rdf = pd.read_csv(csv_dir / "spectral_kernel_rff.csv")
-    else:
-        df, rdf = _run_benchmarks(paths_dir, csv_dir)
+        plot_figure(csv_dir, fig_dir)
+        return
 
+    df, _ = _run_benchmarks(paths_dir, csv_dir)
     if args.dump_dd64_dir is not None:
         dump_dd64_matrices(paths_dir, df, args.dump_dd64_dir)
-
-    apply_style(NAT_COMP_SCI)
-    fig, axes = journal_figure(NAT_COMP_SCI, "double", nrows=1, ncols=3, height=cm(6.6))
-
-    ax = axes[0]
-    order = [
-        "cart_matern52",
-        "se_pullback_raw",
-        "matern52_pullback_raw",
-        "matern52_spectral",
-        "matern72_pullback_raw",
-        "matern72_spectral",
-    ]
-    short = [
-        "Cart.\nMat-5/2",
-        "SE\nPullback",
-        "Mat-5/2\n(unreg.)",
-        "Spectral\nMat-5/2",
-        "Mat-7/2\n(unreg.)",
-        "Spectral\nMat-7/2",
-    ]
-    x = np.arange(len(order))
-    w = 0.36
-    cl_f = [
-        float(df[(df["system"] == "uma_17_claisen") & (df["variant"] == k)]["loo_f_mae_eV_A"].iloc[0])
-        for k in order
-    ]
-    da_f = [
-        float(df[(df["system"] == "uma_09_parentdielsalder") & (df["variant"] == k)]["loo_f_mae_eV_A"].iloc[0])
-        for k in order
-    ]
-    ax.bar(x - w / 2, cl_f, w, color=TEAL, label="Claisen (14 at.)")
-    ax.bar(x + w / 2, da_f, w, color=COPPER, label="Diels-Alder (16 at.)")
-    ax.set_xticks(x)
-    ax.set_xticklabels(short, fontsize=5, rotation=35, ha="right", rotation_mode="anchor")
-    ax.yaxis.set_major_formatter(plt.FormatStrFormatter("%.3f"))
-    ax.set_ylabel(r"Nested LOO force MAE (eV $\mathrm{\AA}^{-1}$)")
-    ax.set_title("Nested LOO force error")
-    ax.legend(frameon=False, fontsize=5.4)
-
-    ax = axes[1]
-    cl_k = [
-        float(df[(df["system"] == "uma_17_claisen") & (df["variant"] == k)]["kappa_reg"].iloc[0])
-        for k in order
-    ]
-    da_k = [
-        float(df[(df["system"] == "uma_09_parentdielsalder") & (df["variant"] == k)]["kappa_reg"].iloc[0])
-        for k in order
-    ]
-    ax.bar(x - w / 2, cl_k, w, color=TEAL, label="Claisen")
-    ax.bar(x + w / 2, da_k, w, color=COPPER, label="Diels-Alder")
-    ax.set_yscale("log")
-    ax.set_ylim(1e2, max(max(cl_k), max(da_k)) * 10.0)
-    ax.set_xticks(x)
-    ax.set_xticklabels(short, fontsize=5, rotation=35, ha="right", rotation_mode="anchor")
-    ax.set_ylabel(r"Regularized condition $\kappa(K_{\mathrm{reg}})$")
-    ax.set_title("Gram conditioning and rank")
-    for idx_v, k in enumerate(order):
-        r_eff = int(df[(df["system"] == "uma_17_claisen") & (df["variant"] == k)]["rank_eff"].iloc[0])
-        tot = int(df[(df["system"] == "uma_17_claisen") & (df["variant"] == k)]["total_dim"].iloc[0])
-        y_top = max(cl_k[idx_v], da_k[idx_v])
-        if r_eff < tot:
-            ax.annotate(
-                f"def. {tot - r_eff}",
-                (idx_v, y_top),
-                xytext=(0, 3),
-                textcoords="offset points",
-                ha="center",
-                fontsize=5.0,
-                color=CORAL,
-                fontweight="bold",
-            )
-        else:
-            ax.annotate(
-                "full",
-                (idx_v, y_top),
-                xytext=(0, 3),
-                textcoords="offset points",
-                ha="center",
-                fontsize=5.0,
-                color=TEAL,
-                fontweight="bold",
-            )
-
-    ax = axes[2]
-    for kind, col, lbl, mk in (
-        ("matern52", TEAL, r"Bochner Matérn-5/2 ($\nu=5/2$)", "o"),
-        ("matern72", INDIGO, r"Bochner Matérn-7/2 ($\nu=7/2$)", "s"),
-    ):
-        sub = rdf[rdf["smoothness"] == kind]
-        ax.errorbar(
-            sub["n_features"],
-            sub["rel_frob_err_mean"],
-            yerr=sub["rel_frob_err_std"],
-            color=col,
-            marker=mk,
-            markersize=4.0,
-            linewidth=1.4,
-            capsize=2.0,
-            label=lbl,
-        )
-    ms = np.array([64.0, 4096.0])
-    ref0 = float(
-        rdf[(rdf["smoothness"] == "matern52") & (rdf["n_features"] == 64)]["rel_frob_err_mean"].iloc[0]
-    )
-    ax.plot(
-        ms,
-        ref0 * np.sqrt(64.0 / ms),
-        linestyle="--",
-        color=SLATE,
-        linewidth=0.9,
-        label=r"$O(M^{-1/2})$ slope",
-    )
-    ax.set_xscale("log")
-    ax.set_yscale("log")
-    ax.set_xlabel(r"Spectral features $M$")
-    ax.set_ylabel(r"$\|\Psi\Psi^\top - K_{EG}\|_F / \|K_{EG}\|_F$")
-    ax.set_title("Bochner random features")
-    ax.legend(frameon=False, fontsize=5.3, loc="lower left")
-
-    label_panels(list(axes), journal=NAT_COMP_SCI, fontweight="bold")
-    save_figure(fig, fig_dir / "fig_spectral_kernel.pdf")
-    plt.close(fig)
-    print("Saved", fig_dir / "fig_spectral_kernel.pdf")
 
 
 if __name__ == "__main__":
