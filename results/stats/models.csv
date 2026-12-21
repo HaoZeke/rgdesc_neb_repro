@@ -10,5 +10,3 @@ rgmin_calls_main,rgmin,calls,TRUE,negbinomial,calls ~ solver + backend + (1 | ta
 rgmin_calls_full,rgmin,calls,FALSE,negbinomial,calls ~ solver * backend + (1 | task),83
 tangent_calls,tangent,calls,TRUE,negbinomial,calls ~ variant + mlip + (1 | task),39
 tangent_succ,tangent,success,TRUE,bernoulli,success ~ variant + (1 | task),48
-rot_calls,rotation,calls,TRUE,negbinomial,calls ~ method + (1 | system),33
-rot_succ,rotation,success,TRUE,bernoulli,success ~ method + (1 | task),42

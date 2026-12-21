@@ -52,6 +52,3 @@ tangent,Improved + EW-high,all,8,8,8
 tangent,Improved + EW-low,all,8,7,7
 tangent,Improved + uniform,all,8,7,7
 tangent,Spline + EW-high,all,8,3,3
-rotation,Cartesian,all,14,7,7
-rotation,Morse-pair,all,14,12,12
-rotation,SOAP,all,14,14,14
