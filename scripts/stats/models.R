@@ -346,9 +346,11 @@ run_models <- function(data, out_dir, fit_dir, n_parallel = 6) {
             file.path(fit_dir, paste0(spec$name, "_draws.rds")))
     res
   }
-  res <- parallel::mclapply(specs, function(s) tryCatch(one(s), error = function(e) {
+  # One model at a time: each fit already runs its chains in parallel, and a
+  # forked pool around Stan and its summaries has hung on shared state.
+  res <- lapply(specs, function(s) tryCatch(one(s), error = function(e) {
     message("model ", s$name, " failed: ", conditionMessage(e)); list(name = s$name, error = conditionMessage(e))
-  }), mc.cores = n_parallel, mc.preschedule = FALSE)
+  }))
   names(res) <- vapply(specs, `[[`, "", "name")
   failed <- Filter(function(r) !is.null(r$error), res)
   if (length(failed)) stop("models failed: ", paste(names(failed), collapse = ", "))
