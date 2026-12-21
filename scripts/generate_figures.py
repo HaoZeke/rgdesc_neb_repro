@@ -49,7 +49,7 @@ from chemparseplot.plot.journal import (
     series_style,
 )
 from chemparseplot.plot.neb import plot_neb_profile
-from chemparseplot.plot.palette import RUHI_CYCLE
+from chemparseplot.plot.palette import RUHI_COLORS, RUHI_CYCLE
 from chemparseplot.plot.reaction import (
     align_reaction,
     changed_bonds,
@@ -129,11 +129,15 @@ def plot_pullback_conditioning(df: pd.DataFrame, out_path: Path) -> None:
     fig, (ax1, ax2) = journal_figure(
         NAT_COMP_SCI, "double", nrows=1, ncols=2, height=cm(7.0)
     )
-    pretty = {
-        "soap": "SOAP",
-        "ace": "ACE",
-        "morse_pair": "MorsePair",
-        "inv_dist": "InvDist",
+    # The chart colours of the operations figure (fig_operations.py): SOAP
+    # teal, ACE sky, Morse-pair coral. The inverse-distance chart, which that
+    # figure does not draw, takes a neutral slate. The line type still cycles,
+    # so the series stay apart without colour.
+    charts = {
+        "soap": ("SOAP", RUHI_COLORS["teal"]),
+        "ace": ("ACE", RUHI_COLORS["sky"]),
+        "morse_pair": ("Morse-pair", RUHI_COLORS["coral"]),
+        "inv_dist": ("InvDist", SLATE),
     }
     for ax, mode, subtitle in zip(
         (ax1, ax2),
@@ -144,7 +148,8 @@ def plot_pullback_conditioning(df: pd.DataFrame, out_path: Path) -> None:
         for idx, (dname, grp) in enumerate(sub.groupby("descriptor")):
             grp = grp.sort_values("lambda")
             st = series_style(idx)
-            ax.loglog(grp["lambda"], grp["rel_res"], label=pretty.get(dname, dname), **st)
+            label, st["color"] = charts.get(dname, (dname, st["color"]))
+            ax.loglog(grp["lambda"], grp["rel_res"], label=label, **st)
         ax.set_xlabel(r"Tikhonov damping $\lambda$")
         ax.set_ylabel(r"Pullback residual $\|J\Delta x - \Delta p\|_2 / \|\Delta p\|_2$")
         ax.set_title(subtitle)

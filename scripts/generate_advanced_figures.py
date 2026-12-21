@@ -41,6 +41,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.gridspec import GridSpec
 from matplotlib.lines import Line2D
+from matplotlib.text import Text
 from matplotlib.ticker import FuncFormatter
 import numpy as np
 import pandas as pd
@@ -537,17 +538,19 @@ def plot_reaction_map(
     band: str,
     others: list[str],
     title: str,
-    reference: tuple[str, str] | None = None,
+    reference: tuple[str, str, str] | None = None,
 ) -> None:
     """RMSD map, energy relief and structures of one converged band.
 
     The plate is ``chemparseplot.plot.neb_map.plot_neb_map`` (MethodsX 2026,
     doi:10.1016/j.mex.2026.103851). ``band`` is the path that is drawn; the
     images of the ``others`` add energies and projected gradients to the
-    gradient-informed Matern fit. ``reference`` names a label and a band whose
-    highest interior image is marked on the map and shown beside the path. A
-    band that ends on a different saddle belongs in ``reference`` and not in
-    ``others``: its images project close to the drawn path at other energies.
+    gradient-informed Matern fit. ``reference`` names a label, a band whose
+    highest interior image is marked on the map and shown beside the path,
+    and the line printed under that structure where the path structures carry
+    an energy. A band that ends on a different saddle belongs in ``reference``
+    and not in ``others``: its images project close to the drawn path at other
+    energies.
     """
     band_path = paths_dir / band
     if not band_path.exists():
@@ -612,6 +615,18 @@ def plot_reaction_map(
     with matplotlib.rc_context():
         matplotlib.rcdefaults()
         fig = plot_neb_map(data, [frame["atoms"] for frame in final], title=title, show_height=True)
+        # The plate names the highest interior image by its index in the band
+        # and prints "Reference" under a comparison structure. The highest
+        # image of a climbing-image band is the climbing image, and the
+        # comparison structure is described by the caller.
+        for artist in fig.findobj(Text):
+            text = artist.get_text()
+            if text.startswith("Highest image "):
+                artist.set_text("Climbing image")
+            elif reference is not None and text == "Reference":
+                artist.set_text(reference[2])
+            elif references and text == references[0].label and len(text) > 30:
+                artist.set_fontsize(10.0)
         # The relief, the field and its contours go into the PDF as images;
         # the band, the markers and the text stay vector. This keeps each
         # plate a small file.
@@ -903,22 +918,33 @@ def plot_claisen_landscape(paths_dir: Path, csv_dir: Path, out_path: Path) -> No
 # =============================================================================
 def plot_mlip_bonding_atlas(paths_dir: Path, out_path: Path) -> None:
     """100% vector molecular bonding atlas exposing the UMA Claisen spurious vs concerted TS."""
+    # The Cartesian Claisen band meets its force tolerance on a dissociated
+    # pair, which is not the concerted transition structure: its column is
+    # named after what it is, the highest image of that band.
     specs = [
         (
-            "UMA-S-1.1 Claisen rearrangement (14 atoms): Riemannian SOAP vs Cartesian spurious TS",
+            "UMA-S-1.1 Claisen rearrangement",
             paths_dir / "uma_17_claisen_soap_lbfgs_idpp.con",
             paths_dir / "uma_17_claisen_cartesian_cineb_idpp.con",
             "Riemannian SOAP TS",
-            "Cartesian spurious TS",
+            "Cartesian band, highest image",
         ),
         (
-            "UMA-S-1.1 Parent Diels–Alder cycloaddition (16 atoms): Concerted pericyclic TS",
+            "UMA-S-1.1 parent Diels–Alder cycloaddition",
             paths_dir / "uma_09_parentdielsalder_soap_lbfgs_idpp.con",
             paths_dir / "uma_09_parentdielsalder_cartesian_cineb_idpp.con",
             "Riemannian SOAP TS",
             "Cartesian CI-NEB TS",
         ),
+        (
+            "UMA-S-1.1 vinyl alcohol tautomerization",
+            paths_dir / "uma_14_vinyl_alcohol_soap_lbfgs_idpp.con",
+            paths_dir / "uma_14_vinyl_alcohol_cartesian_cineb_idpp.con",
+            "Riemannian SOAP TS",
+            "Cartesian CI-NEB TS",
+        ),
     ]
+    specs = [spec for spec in specs if spec[1].exists() and spec[2].exists()]
 
     cases = []
     for title, soap_con, cart_con, soap_lbl, cart_lbl in specs:
@@ -939,24 +965,31 @@ def plot_mlip_bonding_atlas(paths_dir: Path, out_path: Path) -> None:
         aligned = align_reaction([s[1] for s in raw_states], reference=1, weights="mass")
         pairs = changed_bonds(aligned[0], aligned[2], limit=2)
 
+        # Atoms are numbered from zero, as in the text and the tables;
+        # changed_bonds and the bond-order keys count from one.
         states = []
         for (st_title, _, de_ev), frame in zip(raw_states, aligned, strict=True):
             bo = _pauling_bond_orders(frame)
             bonds = []
+            labels = {}
             for a, b in pairs:
                 key = tuple(sorted((a, b)))
+                i, j = a - 1, b - 1
+                labels[i] = f"{frame[i].symbol}{i}"
+                labels[j] = f"{frame[j].symbol}{j}"
                 bonds.append(
                     {
                         "atom_i": a,
                         "atom_j": b,
-                        "label": f"{frame[a - 1].symbol}{a}\u2013{frame[b - 1].symbol}{b}",
-                        "distance_A": float(frame.get_distance(a - 1, b - 1)),
+                        "label": f"{labels[i]}\u2013{labels[j]}",
+                        "distance_A": float(frame.get_distance(i, j)),
                         "wbo": bo.get(key),
                     }
                 )
             states.append(
                 {
                     "title": st_title,
+                    "labels": labels,
                     "subtitle": f"\u0394E = {de_ev:+.3f} eV" if de_ev != 0.0 else "\u0394E = 0.000 eV",
                     "symbols": frame.get_chemical_symbols(),
                     "positions": frame.positions.copy(),
@@ -964,7 +997,7 @@ def plot_mlip_bonding_atlas(paths_dir: Path, out_path: Path) -> None:
                     "bonds": bonds,
                 }
             )
-        cases.append({"title": title, "states": states})
+        cases.append({"title": f"{title} ({len(aligned[0])} atoms)", "states": states})
 
     fig = plot_bonding_atlas(
         cases,
@@ -989,6 +1022,28 @@ def plot_mlip_bonding_atlas(paths_dir: Path, out_path: Path) -> None:
     for txt in fig.texts:
         if "Wiberg" in txt.get_text():
             txt.set_text(txt.get_text().replace("Wiberg", "Pauling"))
+    # The atlas letters its rows "(a) title" in bold. The other figures carry
+    # a bold lowercase letter without parentheses and a title in regular
+    # weight, so each row title is split into those two.
+    row_titles = {
+        f"({letter}) {case['title']}": (letter, case["title"])
+        for letter, case in zip("abcdefgh", cases)
+    }
+    for txt in list(fig.texts):
+        if txt.get_text() not in row_titles:
+            continue
+        letter, title = row_titles[txt.get_text()]
+        x, y = txt.get_position()
+        size = txt.get_fontsize()
+        txt.set_text(letter)
+        fig.text(
+            x + 1.5 * size / (fig.get_figwidth() * 72),
+            y,
+            title,
+            fontsize=size,
+            color=txt.get_color(),
+            va="baseline",
+        )
     save_figure(fig, out_path)
     plt.close(fig)
 
@@ -1311,7 +1366,7 @@ def plot_multisaddle_akmc(
             height=h,
             color=SLATE,
             alpha=0.85,
-            label=r"Euclidean $H_E$",
+            label=r"Euclidean $H_Z$",
         )
         ax_l.barh(
             y - h / 2,
@@ -1670,7 +1725,11 @@ def main() -> None:
                 "uma_17_claisen_riemannian_soap_ocineb_idpp.con",
             ],
             "Claisen rearrangement, SOAP metric",
-            reference=("Cartesian saddle", "uma_17_claisen_cartesian_cineb_idpp.con"),
+            reference=(
+                "Cartesian band, highest image",
+                "uma_17_claisen_cartesian_cineb_idpp.con",
+                "dissociated pair",
+            ),
         )
         plot_reaction_map(
             paths_dir,
