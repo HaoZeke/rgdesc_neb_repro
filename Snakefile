@@ -123,7 +123,6 @@ STATS_FIGURES = [
     "fig_stats_small_neb",
     "fig_stats_rgmin",
     "fig_stats_tangent",
-    "fig_stats_gpridge",
     "fig_stats_rotation",
     "fig_stats_ppc",
     "fig_stats_trace",
@@ -135,7 +134,6 @@ STATS_TABLES = [
     "results/csv/mlip_ocineb.csv",
     "results/csv/rgmin_descriptor_relax.csv",
     "results/csv/descriptor_tangent_ablation.csv",
-    "results/csv/gpridge_descriptors_all_uma.csv",
     "results/csv/rotation_invariance_sweep.csv",
 ]
 

@@ -25,12 +25,6 @@ STATS_WARMUP <- 1000L
 STATS_ADAPT_DELTA <- 0.99
 BARRIER_TOL_EV <- 0.05
 
-stats_backend <- function() {
-  ok <- requireNamespace("cmdstanr", quietly = TRUE) &&
-    !is.null(tryCatch(cmdstanr::cmdstan_path(), error = function(e) NULL))
-  if (ok) "cmdstanr" else "rstan"
-}
-
 # Weakly informative priors (stated in the paper's Methods):
 #   b          ~ Normal(0, 1)            fixed effects on the link scale
 #   Intercept  ~ Student-t(3, 0, 2.5)
@@ -57,26 +51,66 @@ stats_priors <- function(family, shape_submodel = FALSE) {
   pr
 }
 
-fit_model <- function(spec, data, fit_dir) {
+# The pieces brms hands to Stan for one model: the program and its data.
+stan_inputs <- function(spec, data) {
+  pr <- stats_priors(spec$family, isTRUE(spec$shape_submodel))
+  list(
+    code = make_stancode(spec$formula, data = data, family = spec$family, prior = pr,
+                         save_pars = save_pars(all = TRUE)),
+    data = make_standata(spec$formula, data = data, family = spec$family, prior = pr)
+  )
+}
+
+# Compile each distinct Stan program once, in the calling process. Models that
+# share a likelihood and a random-effect structure share a program, and no
+# compiler runs inside a sampling worker.
+compile_programs <- function(specs) {
+  codes <- vapply(specs, function(s) as.character(stan_inputs(s, s$data)$code), "")
+  keys <- vapply(codes, rlang::hash, "")
+  programs <- list()
+  for (k in unique(keys)) {
+    message("compiling Stan program ", k, " for ", paste(names(specs)[keys == k], collapse = ", "))
+    programs[[k]] <- rstan::stan_model(model_code = codes[match(k, keys)], auto_write = FALSE)
+  }
+  list(programs = programs, keys = keys)
+}
+
+# Sample a precompiled program and wrap the draws as a brmsfit. The fit is
+# cached on disk and reused while the program, the data and the sampler
+# settings are unchanged.
+fit_model <- function(spec, data, fit_dir, program) {
   dir.create(fit_dir, recursive = TRUE, showWarnings = FALSE)
-  brm(
+  inp <- stan_inputs(spec, data)
+  key <- rlang::hash(list(as.character(inp$code), unclass(inp$data), STATS_CHAINS, STATS_ITER, STATS_WARMUP,
+                          STATS_SEED, STATS_ADAPT_DELTA))
+  file <- file.path(fit_dir, paste0(spec$name, ".rds"))
+  if (file.exists(file)) {
+    old <- readRDS(file)
+    if (identical(attr(old, "stats_key"), key)) return(old)
+  }
+  fit <- brm(
     formula = spec$formula,
     data = data,
     family = spec$family,
     prior = stats_priors(spec$family, isTRUE(spec$shape_submodel)),
+    save_pars = save_pars(all = TRUE),
+    empty = TRUE
+  )
+  fit$fit <- rstan::sampling(
+    program,
+    data = inp$data,
     chains = STATS_CHAINS,
     iter = STATS_ITER,
     warmup = STATS_WARMUP,
     cores = STATS_CHAINS,
     seed = STATS_SEED,
     control = list(adapt_delta = STATS_ADAPT_DELTA, max_treedepth = 12),
-    backend = stats_backend(),
-    save_pars = save_pars(all = TRUE),
-    refresh = 0,
-    silent = 2,
-    file = file.path(fit_dir, spec$name),
-    file_refit = "on_change"
+    refresh = 0
   )
+  fit <- rename_pars(fit)
+  attr(fit, "stats_key") <- key
+  saveRDS(fit, file)
+  fit
 }
 
 # Figure style: matches the Python figures (Helvetica, Nature Computational

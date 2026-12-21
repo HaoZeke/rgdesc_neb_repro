@@ -316,9 +316,11 @@ loo_of <- function(fit) {
 run_models <- function(data, out_dir, fit_dir, n_parallel = 6) {
   specs <- model_specs(data)
   dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+  names(specs) <- vapply(specs, `[[`, "", "name")
+  compiled <- compile_programs(specs)
   one <- function(spec) {
     set.seed(STATS_SEED)
-    fit <- fit_model(spec, spec$data, fit_dir)
+    fit <- fit_model(spec, spec$data, fit_dir, compiled$programs[[compiled$keys[[spec$name]]]])
     cd <- contrast_draws(fit, spec)
     res <- list(name = spec$name, contrasts = summarise_contrasts(cd, spec), diag = diag_table(fit, spec),
                 loo = loo_of(fit))

@@ -415,7 +415,7 @@ fig_trace <- function(specs, fit_dir, fig_dir) {
 make_figures <- function(data, specs, fit_dir, fig_dir) {
   bayesplot::color_scheme_set("teal")
   fns <- list(fig_bands = fig_bands, fig_small_neb = fig_small_neb, fig_rgmin = fig_rgmin,
-              fig_tangent = fig_tangent, fig_gpridge = fig_gpridge, fig_rotation = fig_rotation)
+              fig_tangent = fig_tangent, fig_rotation = fig_rotation)
   for (nm in names(fns)) {
     tryCatch(fns[[nm]](data, fit_dir, fig_dir), error = function(e) message(nm, " failed: ", conditionMessage(e)))
   }

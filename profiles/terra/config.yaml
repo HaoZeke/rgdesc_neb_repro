@@ -16,12 +16,13 @@ slurm-logdir: results/slurm-logs
 slurm-keep-successful-logs: true
 configfile: config/site-terra.yaml
 
+# Cores per job follow each rule's threads; a cpus_per_task default here
+# would pin every threaded rule to one core.
 default-resources:
   slurm_partition: cpu
   runtime: 60
   mem_mb: attempt * 2000
   tasks: 1
-  cpus_per_task: 1
 
 set-threads:
   build_bench: 4
@@ -32,10 +33,7 @@ set-threads:
   figures: 4
 
 set-resources:
-  # The stats rule runs its chains in parallel; without cores of its own
-  # they share one.
   stats:
-    cpus_per_task: 24
     runtime: 180
     mem_mb: 12000
   build_bench:

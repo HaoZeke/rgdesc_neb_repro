@@ -30,7 +30,6 @@ data <- list(
   small = prep_small_neb(csv_dir, atoms),
   rgmin = prep_rgmin(csv_dir),
   tangent = prep_tangent(csv_dir),
-  gpridge = prep_gpridge(csv_dir),
   rotation = prep_rotation(csv_dir)
 )
 
