@@ -741,7 +741,8 @@ def plot_reaction_map(
             for artist in (*ax.images, *ax.collections):
                 artist.set_rasterized(True)
         _plate_to_column(fig, NAT_COMP_SCI.width("double"))
-        fig.savefig(out_path, dpi=200)
+        # 130 dpi at the column width keeps each plate under 256 KiB.
+        fig.savefig(out_path, dpi=130)
         plt.close(fig)
 
 
