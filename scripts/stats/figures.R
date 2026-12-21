@@ -68,7 +68,7 @@ ratio_panel <- function(cd, fill_by = NULL, facet_by = NULL, xlab = "Multiplicat
   } else {
     p <- p + scale_fill_manual(values = PAL_GROUP, name = NULL)
   }
-  if (!is.null(facet_by)) p <- p + facet_wrap(vars(.data[[facet_by]]), nrow = 1) + facet_gap()
+  if (!is.null(facet_by)) p <- p + facet_row(facet_by)
   if (!is.null(ref_label)) p <- p + labs(subtitle = paste("Reference:", ref_label)) +
     theme(plot.subtitle = element_text(size = rel(0.9), colour = "grey25"))
   p
@@ -77,6 +77,11 @@ ratio_panel <- function(cd, fill_by = NULL, facet_by = NULL, xlab = "Multiplicat
 # Room between neighbouring facets, so the last tick label of one does not
 # run into the first of the next.
 facet_gap <- function() theme(panel.spacing.x = unit(1, "lines"))
+
+# Facets in one row, with long strip labels broken over two lines.
+facet_row <- function(facet_by) {
+  list(facet_wrap(vars(.data[[facet_by]]), nrow = 1, labeller = label_wrap_gen(width = 8)), facet_gap())
+}
 
 # Odds ratios on a log axis with 1-3-10 breaks.
 odds_breaks <- c(0.01, 0.03, 0.1, 0.3, 1, 3, 10, 30, 100, 300, 1000)
@@ -97,10 +102,10 @@ odds_panel <- function(cd, order = NULL, col_by = NULL, tag = NULL) {
                        position = position_dodge(width = if (is.null(col_by)) 0 else 0.6)) +
     scale_x_log10(breaks = odds_breaks, labels = function(x) format(x, drop0trailing = TRUE, scientific = FALSE)) +
     labs(x = "Odds ratio of success vs Cartesian", y = NULL, colour = NULL) + theme_stats() +
-    theme(legend.position = if (is.null(col_by)) "none" else "top", legend.direction = "horizontal",
+    theme(legend.position = if (is.null(col_by)) "none" else "top", legend.direction = "vertical",
           legend.key.size = unit(0.25, "cm"), legend.margin = margin(0, 0, 0, 0))
   p <- if (is.null(col_by)) p + scale_colour_manual(values = level_colours(lv)) else
-    p + scale_colour_manual(values = c("CI-NEB" = "#4E5D6C", "OCI-NEB" = "#D81B60", "Metric OCI-NEB" = "#E69F00"))
+    p + scale_colour_manual(values = PAL_SCHEME)
   if (!is.null(tag)) p <- p + labs(tag = tag)
   p
 }
@@ -120,7 +125,7 @@ success_panel <- function(pd, cd, facet_by = NULL, inset = TRUE, order = NULL, t
     scale_x_continuous(limits = c(0, 1), breaks = c(0, 0.25, 0.5, 0.75, 1),
                        labels = if (is.null(facet_by)) waiver() else c("0", "", "0.5", "", "1")) +
     labs(x = "Marginal success probability", y = NULL) + theme_stats()
-  if (!is.null(facet_by)) p <- p + facet_wrap(vars(.data[[facet_by]]), nrow = 1) + facet_gap()
+  if (!is.null(facet_by)) p <- p + facet_row(facet_by)
   if (!is.null(tag)) p <- p + labs(tag = tag)
   if (!inset || is.null(cd)) return(p)
   cd$or <- exp(cd$log_ratio)
@@ -139,7 +144,7 @@ success_panel <- function(pd, cd, facet_by = NULL, inset = TRUE, order = NULL, t
           legend.position = if (is.null(col_by)) "none" else "right",
           legend.key.size = unit(0.2, "cm"), legend.margin = margin(0, 0, 0, 0))
   ins <- if (is.null(col_by)) ins + scale_colour_manual(values = level_colours(lv2)) else
-    ins + scale_colour_manual(values = c("CI-NEB" = "#4E5D6C", "OCI-NEB" = "#D81B60", "Metric OCI-NEB" = "#E69F00"))
+    ins + scale_colour_manual(values = PAL_SCHEME)
   top <- 0.9 * pad / (length(lv) - 1 + pad + 0.9)
   right <- if (is.null(facet_by)) 0.62 else 0.5
   p + inset_element(ins, left = 0.01, bottom = 0.01, right = right, top = top, align_to = "panel",
@@ -171,6 +176,7 @@ task_label <- function(task) {
     base[hit] <- sub(pat, pretty[[pat]], base[hit])
   }
   base <- sub(" (arc|linear|idpp)$", ", \\1", base)
+  base <- sub(", idpp$", ", IDPP", base)
   ifelse(nzchar(mlip), paste0(base, " (", mlip, ")"), base)
 }
 
@@ -260,7 +266,7 @@ fig_bands <- function(data, fit_dir, fig_dir) {
   cd <- dc$contrast_draws |> filter(grepl(" | ", stratum, fixed = TRUE)) |> split_stratum(c("scheme", "mlip")) |>
     in_order()
   pa <- ratio_panel(cd, fill_by = "mlip", facet_by = "scheme",
-                    fill_values = c("UMA-S-1.1" = "#D81B60", "PET-MAD" = "#1E88E5"),
+                    fill_values = PAL_MLIP,
                     xlab = "Force calls relative to Cartesian (ratio)") +
     theme(legend.position = "top", legend.direction = "horizontal")
   ds <- read_draws(fit_dir, "band_succ_full")
@@ -302,7 +308,8 @@ fig_rgmin <- function(data, fit_dir, fig_dir) {
   cd_main <- dm$contrast_draws |> filter(stratum == "all")
   df <- read_draws(fit_dir, "rgmin_calls_full")
   cd <- if (!is.null(df)) df$contrast_draws |> filter(stratum != "all") |> mutate(backend = stratum) else NULL
-  pa <- ratio_panel(cd_main, xlab = "Force calls relative to Euclidean L-BFGS (ratio)", single_fill = "#9AA5AE")
+  pa <- ratio_panel(cd_main, xlab = "Energy and force evaluations relative to Euclidean L-BFGS (ratio)",
+                    single_fill = PAL_POOLED)
   if (!is.null(cd)) {
     cd$level <- factor(cd$level, levels = rev(unique(cd_main$level)))
     cd$ratio <- exp(cd$log_ratio)
@@ -314,16 +321,18 @@ fig_rgmin <- function(data, fit_dir, fig_dir) {
                                     interval_size_range = c(0.3, 0.6),
                                     position = position_nudge(y = -0.12 - 0.14 * (k - 1)))
     }
-    pa <- pa + scale_colour_manual(values = c("UMA-S-1.1" = "#D81B60", "PET-MAD" = "#1E88E5"),
-                                   name = "Interaction model, per MLIP") +
-      labs(subtitle = "Slab: pooled main-effects model") +
-      theme(legend.position = "top", plot.subtitle = element_text(size = rel(0.9), colour = "grey25"))
+    # The pooled slab gets a legend entry of its own beside the potentials.
+    pa <- pa + geom_point(data = data.frame(ratio = NA_real_, level = cd_main$level[1], backend = "Pooled over potentials"),
+                          aes(x = ratio, y = level, colour = backend), inherit.aes = FALSE, na.rm = TRUE) +
+      scale_colour_manual(values = c("Pooled over potentials" = PAL_POOLED, PAL_MLIP),
+                          breaks = c("Pooled over potentials", names(PAL_MLIP)), name = NULL, drop = FALSE) +
+      theme(legend.position = "top")
   }
   pr <- pair_ratios(r, "solver")
   pr$ref_barrier <- NA_real_
   rr <- r |> mutate(ref_barrier = NA_real_)
   pb <- pairs_panel(pr, task_order(rr), band = band_from_draws(cd_main),
-                    ylab = "Force calls relative to Euclidean L-BFGS") + labs(tag = "b")
+                    ylab = "Evaluations relative to Euclidean L-BFGS") + labs(tag = "b")
   pa <- pa + labs(tag = "a")
   fig <- (pa / pb) + plot_layout(heights = c(1, 1.3))
   save_pdf(fig, file.path(fig_dir, "fig_stats_rgmin.pdf"), FIG_DOUBLE_CM, 17)
@@ -397,7 +406,7 @@ fig_trace <- function(specs, fit_dir, fig_dir) {
       scale_x_continuous(breaks = c(0, 75, 150)) +
       ggtitle(s$name) + theme_stats(base_size = 6) +
       theme(legend.position = "none", axis.title = element_blank(),
-            strip.text = element_text(face = "plain", size = rel(0.95), margin = margin(1, 0, 1, 0)),
+            strip.text = element_text(face = "plain", size = rel(0.95), margin = margin(2.5, 0, 2.5, 0)),
             panel.spacing = unit(0.35, "lines"), plot.margin = margin(3, 4, 3, 4))
   }
   if (!length(ps)) return(invisible(NULL))
@@ -408,7 +417,9 @@ fig_trace <- function(specs, fit_dir, fig_dir) {
 }
 
 make_figures <- function(data, specs, fit_dir, fig_dir) {
-  bayesplot::color_scheme_set("teal")
+  # Grey: the diagnostics compare chains and replicates, not methods, so they
+  # take none of the method colours.
+  bayesplot::color_scheme_set("gray")
   register_level_colours(data)
   fns <- list(fig_bands = fig_bands, fig_small_neb = fig_small_neb, fig_rgmin = fig_rgmin,
               fig_tangent = fig_tangent)

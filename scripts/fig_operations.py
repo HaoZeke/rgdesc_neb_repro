@@ -7,8 +7,8 @@ pullback metric on the same tasks:
      (results/csv/rotation_invariance_sweep.csv)
   b  single-ended multi-saddle search on LJ7: index-1 saddles found against
      cumulative force calls, mean over paired seeds (results/csv/multisaddle_lj7_seeds.csv)
-  c  double-ended CI-NEB: per-task force calls, Cartesian against each chart
-     (results/csv/mlip_neb.csv)
+  c  OCI-NEB: per-task force calls with the hand-off measured in the Euclidean
+     metric and in the metric of the band (results/csv/mlip_ocineb.csv)
   d  CI-NEB: Dolan--More performance profile of force calls over the same
      tasks, a task counting only when the concerted saddle is certified
 
@@ -28,44 +28,30 @@ import pandas as pd
 from matplotlib.lines import Line2D
 from chemparseplot.parse.benchmark import performance_ratios
 from chemparseplot.plot.journal import (
-    JournalPreset,
     cm,
     direct_labels,
     journal_figure,
     label_panels,
     save_figure,
 )
-from chemparseplot.plot.palette import RUHI_COLORS
 from matplotlib.ticker import FuncFormatter
+
+from figstyle import (
+    CARTESIAN,
+    INK,
+    KABSCH,
+    MORSE,
+    MULTISADDLE_POLICIES,
+    NAT_COMP_SCI,
+    SOAP,
+)
+from figstyle import CHART as FIG_CHART
 
 # Cartesian/Euclidean is the neutral reference; the three charts carry the
 # first three slots of a colour-vision-checked categorical palette.
-NAT_COMP_SCI = JournalPreset(
-    key="natcompsci",
-    name="Nature Computational Science",
-    widths={"single": cm(8.9), "double": cm(17.8)},
-    max_height=cm(23.0),
-    class_sizes=(8.5, 7.5, 6.5),
-    min_text=5.5,
-    min_line=0.5,
-    raster_dpi=600,
-    fonts=("Helvetica", "Arial"),
-    panel_label="{}",
-    sources=(
-        "https://www.nature.com/natcomputsci/submission-guidelines/preparing-your-submission",
-    ),
-)
-GREY = RUHI_COLORS["magenta"]
-SOAP = RUHI_COLORS["teal"]
-ACE = RUHI_COLORS["sky"]
-MORSE = RUHI_COLORS["coral"]
-INK = "#191919"
-MUTE = "#8a8a8a"
-CHART = {
-    "soap": ("SOAP", SOAP),
-    "ace": ("ACE", ACE),
-    "morse_pair": ("Morse-pair", MORSE),
-}
+GREY = CARTESIAN
+MUTE = KABSCH
+CHART = {key: FIG_CHART[key] for key in ("soap", "ace", "morse_pair")}
 
 # The Cartesian UMA Claisen band converged to the dissociated radical-pair
 # saddle (2.26 eV), not the concerted transition structure.
@@ -180,25 +166,7 @@ def panel_multisaddle(ax, df: pd.DataFrame) -> None:
     drawn thin behind them.
     """
     # (policy, label, colour, line style, main curve)
-    spec = [
-        ("cartesian_random", "Cartesian, random", GREY, "--", True),
-        ("metric_dimer", "metric dimer", SOAP, "-", True),
-        (
-            "metric_dimer_deflated",
-            r"metric dimer + $G_\lambda$-orth. deflation",
-            MORSE,
-            "-",
-            True,
-        ),
-        ("riemannian_g_inv", r"$G_\lambda^{-1}$-shaped launch", ACE, "-", False),
-        (
-            "riemannian_deflated",
-            r"$G_\lambda^{-1}$-shaped launch + deflation",
-            ACE,
-            ":",
-            False,
-        ),
-    ]
+    spec = MULTISADDLE_POLICIES
     df = df.copy()
     df["hit"] = df["is_index1"].astype(str).str.lower().eq("true").astype(int)
     df = df.sort_values(["seed", "policy", "launch_idx"])
@@ -273,64 +241,93 @@ def neb_rows(df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(out)
 
 
-def panel_neb_pairs(ax, df: pd.DataFrame) -> None:
-    rows = neb_rows(df)
-    lo, hi = 50, 2200
-    ax.fill_between([lo, hi], [lo, lo], [lo, hi], color="#eef5fd", zorder=0, lw=0)
-    ax.plot([lo, hi], [lo, hi], color=MUTE, lw=0.6, ls=(0, (3, 2)), zorder=1)
-    ax.text(
-        900,
-        56,
-        "metric needs\nfewer calls",
-        fontsize=5.8,
-        color="#4d7fb8",
-        ha="right",
-        va="bottom",
+TASK_NAMES = {
+    "01_hcn": "HCN",
+    "03_h2co": "H$_2$CO",
+    "09_parentdielsalder": "Diels–Alder",
+    "14_vinyl_alcohol": "vinyl alcohol",
+    "17_claisen": "Claisen",
+    "19_hnccs": "HNCCS",
+}
+POTENTIAL_NAMES = {"uma": "UMA", "metatomic": "PET-MAD"}
+OCINEB_ARMS = {
+    "cartesian_ocineb": ("Cartesian", "o"),
+    "riemannian_soap_ocineb": ("SOAP band, Euclidean hand-off", "^"),
+    "riemannian_soap_metric_ocineb": ("SOAP band, metric hand-off", "o"),
+}
+# A run counts when it converges to an index-1 point within this of the task
+# reference, the median barrier of the metric hand-off arms.
+OCINEB_BARRIER_TOL = 0.05
+
+
+def task_label(system: str) -> str:
+    pot, rest = system.split("_", 1)
+    rot = rest.endswith("_rot30")
+    name = TASK_NAMES[rest.removesuffix("_rot30")]
+    return f"{name}{', 30°' if rot else ''} · {POTENTIAL_NAMES[pot]}"
+
+
+def panel_ocineb(ax, df: pd.DataFrame) -> None:
+    """Force calls of OCI-NEB per task, by where the hand-off is measured.
+
+    A filled marker certifies the reference saddle of the task and an open
+    one does not, drawn at the calls the run used.
+    """
+    df = df.assign(
+        ok=(df["converged"].astype(str).str.lower() == "true")
+        & (df["saddle_index"].astype(str) == "1")
     )
-    for chart, (label, col) in CHART.items():
-        sub = rows[rows["chart"] == chart]
-        for pot, marker in (("uma", "o"), ("metatomic", "D")):
-            s = sub[sub["potential"] == pot]
-            ok = s["cart_ok"]
-            ax.scatter(
-                s.loc[ok, "cart_calls"],
-                s.loc[ok, "riem_calls"],
-                s=14 if marker == "o" else 11,
+    metric = df[df["method"].str.endswith("_metric_ocineb") & df["ok"]]
+    ref = metric.groupby("system")["barrier"].median()
+    df = df[df["method"].isin(OCINEB_ARMS)].copy()
+    df["ok"] &= (df["barrier"] - df["system"].map(ref)).abs() <= OCINEB_BARRIER_TOL
+    order = (
+        df[df["method"] == "riemannian_soap_metric_ocineb"]
+        .sort_values("force_calls")["system"]
+        .tolist()
+    )
+    soap = CHART["soap"][1]
+    colours = {
+        "cartesian_ocineb": GREY,
+        "riemannian_soap_ocineb": soap,
+        "riemannian_soap_metric_ocineb": soap,
+    }
+    for yi, system in enumerate(order):
+        sub = df[df["system"] == system]
+        ax.plot(
+            [sub["force_calls"].min(), sub["force_calls"].max()],
+            [yi, yi],
+            color="#dcdcdc",
+            lw=0.8,
+            zorder=1,
+        )
+        for r in sub.itertuples():
+            _, marker = OCINEB_ARMS[r.method]
+            col = colours[r.method]
+            ax.plot(
+                r.force_calls,
+                yi,
+                ls="",
                 marker=marker,
-                color=col,
-                edgecolors="white",
-                linewidths=0.4,
-                zorder=3,
+                ms=4.0 if marker == "o" else 3.6,
+                mfc=col if r.ok else "white",
+                mec=col,
+                mew=0.9,
+                zorder=3 if r.method.endswith("_metric_ocineb") else 2,
             )
-            ax.scatter(
-                s.loc[~ok, "cart_calls"],
-                s.loc[~ok, "riem_calls"],
-                s=14 if marker == "o" else 11,
-                marker=marker,
-                facecolors="white",
-                edgecolors=col,
-                linewidths=0.9,
-                zorder=3,
-            )
+    ax.set_yticks(range(len(order)))
+    ax.set_yticklabels([task_label(s) for s in order], fontsize=5.2)
+    ax.tick_params(axis="y", length=0)
+    ax.spines["left"].set_visible(False)
     ax.set_xscale("log")
-    ax.set_yscale("log")
-    ax.set_xlim(lo, hi)
-    ax.set_ylim(lo, hi)
-    for a in ("x", "y"):
-        plain_log(ax, a)
-    ax.set_xticks([100, 200, 500, 1000, 2000])
-    ax.set_yticks([100, 200, 500, 1000, 2000])
-    ax.set_aspect("equal")
-    ax.set_xlabel("Cartesian CI-NEB force calls")
-    ax.set_ylabel("Riemannian CI-NEB force calls")
-    ax.set_title("CI-NEB, per task", loc="left", fontweight="bold")
+    plain_log(ax)
+    ax.set_xlabel("OCI-NEB force calls")
+    ax.set_title("OCI-NEB hand-off", loc="left", fontweight="bold")
     handles = [
-        Line2D([], [], ls="", marker="o", ms=3.8, color=col, label=label)
-        for label, col in CHART.values()
+        Line2D([], [], ls="", marker=marker, ms=3.8, color=colours[method], label=label)
+        for method, (label, marker) in OCINEB_ARMS.items()
     ]
-    handles += [
-        Line2D([], [], ls="", marker="o", ms=3.8, color=MUTE, label="UMA-S-1.1"),
-        Line2D([], [], ls="", marker="D", ms=3.2, color=MUTE, label="PET-MAD"),
+    handles.append(
         Line2D(
             [],
             [],
@@ -338,19 +335,22 @@ def panel_neb_pairs(ax, df: pd.DataFrame) -> None:
             marker="o",
             ms=3.8,
             mfc="white",
-            mec=MUTE,
-            label="Cartesian band failed",
-        ),
-    ]
+            mec=INK,
+            mew=0.9,
+            label="reference saddle not certified",
+        )
+    )
     ax.legend(
         handles=handles,
-        loc="upper left",
+        loc="upper center",
+        bbox_to_anchor=(0.4, -0.2),
+        ncol=2,
         fontsize=5.6,
-        handletextpad=0.1,
-        borderaxespad=0.0,
-        labelspacing=0.25,
-        ncol=1,
+        handletextpad=0.2,
+        columnspacing=0.8,
     )
+    ax.grid(axis="x", which="major", color="#ececec", lw=0.5)
+    ax.set_axisbelow(True)
 
 
 def panel_dolan_more(ax, df: pd.DataFrame) -> None:
@@ -424,7 +424,7 @@ def main() -> None:
     panel_rotation(axes[0], pd.read_csv(csv / "rotation_invariance_sweep.csv"))
     panel_multisaddle(axes[1], pd.read_csv(csv / "multisaddle_lj7_seeds.csv"))
     neb = pd.read_csv(csv / "mlip_neb.csv")
-    panel_neb_pairs(axes[2], neb)
+    panel_ocineb(axes[2], pd.read_csv(csv / "mlip_ocineb.csv"))
     panel_dolan_more(axes[3], neb)
     label_panels(axes, journal=NAT_COMP_SCI, fontweight="bold")
     save_figure(fig, args.results / "figures" / "fig_operations.pdf")

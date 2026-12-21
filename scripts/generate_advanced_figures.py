@@ -38,7 +38,11 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
+from dataclasses import replace
+
 import matplotlib.pyplot as plt
+from matplotlib import patheffects
+from matplotlib.collections import Collection
 from matplotlib.gridspec import GridSpec
 from matplotlib.lines import Line2D
 from matplotlib.text import Text
@@ -52,7 +56,6 @@ from ase.data import covalent_radii
 from chemparseplot.parse.benchmark import performance_ratios
 from chemparseplot.plot.benchmark import _plain_log_ticks
 from chemparseplot.plot.journal import (
-    JournalPreset,
     apply_style,
     cm,
     direct_labels,
@@ -74,20 +77,14 @@ from chemparseplot.plot.palette import RUHI_COLORS, RUHI_CYCLE
 from chemparseplot.plot.reaction import align_reaction, changed_bonds, plot_bonding_atlas
 from chemparseplot.plot.surrogate import rmsd_gradients
 
-NAT_COMP_SCI = JournalPreset(
-    key="natcompsci",
-    name="Nature Computational Science",
-    widths={"single": cm(8.9), "double": cm(17.8)},
-    max_height=cm(23.0),
-    class_sizes=(8.5, 7.5, 6.5),
-    min_text=5.5,
-    min_line=0.5,
-    raster_dpi=600,
-    fonts=("Helvetica", "Arial"),
-    panel_label="{}",
-    sources=(
-        "https://www.nature.com/natcomputsci/submission-guidelines/preparing-your-submission",
-    ),
+from figstyle import (
+    CARTESIAN,
+    MULTISADDLE_POLICIES,
+    NAT_COMP_SCI,
+    SANS,
+    SOAP,
+    tidy_atlas,
+    zero_based_bonds,
 )
 
 TEAL = RUHI_CYCLE[0]  # #006655 / Ruhi primary teal
@@ -228,7 +225,7 @@ def plot_benchmark_profiles(
 
     methods_meta = [
         ("riem_soap", "Riemannian SOAP CI-NEB", TEAL, "-", 2.1),
-        ("riem_morse_pair", "Riemannian MorsePair CI-NEB", AMBER, "-", 1.55),
+        ("riem_morse_pair", "Riemannian Morse-pair CI-NEB", AMBER, "-", 1.55),
         ("riem_ace", "Riemannian ACE CI-NEB", INDIGO, "-", 1.55),
         ("riem_soap_ocineb", "Riemannian SOAP + OCI-NEB", COPPER, "-.", 1.95),
         ("cart_ocineb", "Cartesian OCI-NEB", "#6A4C93", ":", 1.75),
@@ -532,6 +529,99 @@ def plot_mlip_claisen_strip(paths_dir: Path, out_path: Path) -> None:
     plt.close(fig)
 
 
+# The map plate is laid out by the plotting library on a canvas of 13.6 in
+# with type sized for that canvas. It is brought to the double-column width
+# here: lengths scale with the canvas, type scales less so that it stays
+# readable at the printed size.
+MAP_TEXT_SCALE = 0.58
+MAP_TITLE_PT = 10.0
+# Field shown within this distance (angstrom, in the plane of the map) of a
+# sampled image, and coloured over the energy range of the drawn band widened
+# by this fraction on each side. Farther out the fit extrapolates.
+MAP_SUPPORT_RADIUS = 0.3
+MAP_ENERGY_MARGIN = 0.15
+
+
+def _plate_to_column(fig, width: float) -> None:
+    """Scale a finished map plate to ``width`` inches, with a sans-serif face."""
+    g = width / fig.get_figwidth()
+    ts = MAP_TEXT_SCALE
+    # Legend sizes are fixed when a legend is made: take them down, scale the
+    # rest, and make them again in the smaller type.
+    keys = []
+    for leg in list(fig.legends):
+        box = leg.get_bbox_to_anchor()
+        anchor = tuple(fig.transFigure.inverted().transform((box.x0, box.y0)))
+        handles = list(leg.legend_handles)
+        labels = [t.get_text() for t in leg.get_texts()]
+        keys.append((handles, labels, anchor, leg._ncols, leg._fontsize, leg.prop.get_weight()))
+        leg.remove()
+    for text in list(fig.findobj(Text)):
+        content = text.get_text()
+        if "samples   /" in content:
+            text.remove()
+            continue
+        if text.get_fontsize() > 20:  # the plate title
+            text.set_fontsize(MAP_TITLE_PT)
+        else:
+            text.set_fontsize(text.get_fontsize() * ts)
+        text.set_fontfamily(SANS)
+    for line in fig.findobj(Line2D):
+        line.set_linewidth(line.get_linewidth() * g)
+        line.set_markersize(line.get_markersize() * g)
+        line.set_markeredgewidth(line.get_markeredgewidth() * g)
+    for coll in fig.findobj(Collection):
+        coll.set_linewidths(np.asarray(coll.get_linewidths(), dtype=float) * g)
+        sizes = getattr(coll, "get_sizes", lambda: ())()
+        if len(sizes):
+            coll.set_sizes(np.asarray(sizes, dtype=float) * g * g)
+    for artist in fig.findobj(lambda a: bool(a.get_path_effects())):
+        scaled = []
+        for effect in artist.get_path_effects():
+            gc = dict(getattr(effect, "_gc", {}))
+            if "linewidth" in gc:
+                gc["linewidth"] *= g
+                scaled.append(patheffects.withStroke(**gc))
+            else:
+                scaled.append(effect)
+        artist.set_path_effects(scaled)
+    for ax in fig.axes:
+        ticks = ax.xaxis.get_ticklabels()
+        if ticks and ax.name == "3d":
+            ax.tick_params(axis="both", labelsize=ticks[0].get_fontsize())
+            # The energy label of the relief grows relative to the canvas:
+            # move the relief in from the right edge to keep it on the page.
+            box = ax.get_position()
+            ax.set_position([box.x0 - 0.03, box.y0, box.width, box.height])
+            ax.zaxis.labelpad = 0
+        elif ticks:
+            ax.tick_params(axis="both", labelsize=ticks[0].get_fontsize(), length=3 * g, width=0.7 * g, pad=4 * g)
+        for spine in ax.spines.values():
+            spine.set_linewidth(spine.get_linewidth() * g)
+    fig.set_size_inches(width, fig.get_figheight() * g)
+    for handles, labels, anchor, ncol, size, weight in keys:
+        for handle in handles:
+            handle.set_linewidth(handle.get_linewidth() * ts)
+            handle.set_markersize(handle.get_markersize() * ts)
+            handle.set_markeredgewidth(handle.get_markeredgewidth() * ts)
+        key = len(handles) > 1
+        long = max(len(label) for label in labels) > 24
+        fig.legend(
+            handles=handles,
+            labels=labels,
+            loc="center",
+            bbox_to_anchor=anchor,
+            frameon=False,
+            ncol=ncol,
+            prop={"size": size * ts * (0.85 if long else 1.0), "weight": weight, "family": SANS},
+            handlelength=2.5 if key else 1.2,
+            handletextpad=0.8 if key else 0.3,
+            borderpad=0,
+            columnspacing=1.2,
+            labelspacing=0.55 if key else 0.5,
+        )
+
+
 def plot_reaction_map(
     paths_dir: Path,
     out_path: Path,
@@ -597,8 +687,10 @@ def plot_reaction_map(
         ref_e = np.asarray([frame["energy"] for frame in ref_frames], dtype=float)
         top = 1 + int(np.argmax(ref_e[1:-1]))
         ref_r, ref_p = distances(ref_frames[top]["positions"].reshape(-1))
-        label = f"{reference[0]} ({ref_e[top] - ref_e[0]:.2f} eV)"
-        references = (MapReference(label, ref_r, ref_p, ref_frames[top]["atoms"]),)
+        # The name heads the structure card; its energy goes on the line
+        # below, where the path structures carry theirs.
+        ref_note = f"{ref_e[top] - ref_e[0]:.2f} eV, {reference[2]}"
+        references = (MapReference(reference[0], ref_r, ref_p, ref_frames[top]["atoms"]),)
 
     data = fit_neb_map(
         rr,
@@ -609,11 +701,25 @@ def plot_reaction_map(
         grad_p=grad_p,
         references=references,
         method="grad_matern",
+        support_radius=MAP_SUPPORT_RADIUS,
+    )
+    # The colour scale and the relief follow the energies of the drawn band:
+    # the fitted field is cut off a margin beyond them, so an extrapolated
+    # peak or a higher image of another band cannot stretch the scale.
+    band_e = data.energy
+    margin = MAP_ENERGY_MARGIN * float(np.ptp(band_e))
+    data = replace(
+        data,
+        field=replace(
+            data.field,
+            values=np.clip(data.field.values, band_e.min() - margin, band_e.max() + margin),
+        ),
     )
     # The plate carries its own type sizes; the journal preset of this script
     # is set aside while it is drawn.
     with matplotlib.rc_context():
         matplotlib.rcdefaults()
+        matplotlib.rcParams.update({"font.family": "sans-serif", "font.sans-serif": [SANS, "DejaVu Sans"]})
         fig = plot_neb_map(data, [frame["atoms"] for frame in final], title=title, show_height=True)
         # The plate names the highest interior image by its index in the band
         # and prints "Reference" under a comparison structure. The highest
@@ -623,10 +729,8 @@ def plot_reaction_map(
             text = artist.get_text()
             if text.startswith("Highest image "):
                 artist.set_text("Climbing image")
-            elif reference is not None and text == "Reference":
-                artist.set_text(reference[2])
-            elif references and text == references[0].label and len(text) > 30:
-                artist.set_fontsize(10.0)
+            elif references and text == "Reference":
+                artist.set_text(ref_note)
         # The relief, the field and its contours go into the PDF as images;
         # the band, the markers and the text stay vector. This keeps each
         # plate a small file.
@@ -636,7 +740,8 @@ def plot_reaction_map(
                 continue
             for artist in (*ax.images, *ax.collections):
                 artist.set_rasterized(True)
-        fig.savefig(out_path, dpi=76)
+        _plate_to_column(fig, NAT_COMP_SCI.width("double"))
+        fig.savefig(out_path, dpi=200)
         plt.close(fig)
 
 
@@ -965,27 +1070,10 @@ def plot_mlip_bonding_atlas(paths_dir: Path, out_path: Path) -> None:
         aligned = align_reaction([s[1] for s in raw_states], reference=1, weights="mass")
         pairs = changed_bonds(aligned[0], aligned[2], limit=2)
 
-        # Atoms are numbered from zero, as in the text and the tables;
-        # changed_bonds and the bond-order keys count from one.
         states = []
         for (st_title, _, de_ev), frame in zip(raw_states, aligned, strict=True):
             bo = _pauling_bond_orders(frame)
-            bonds = []
-            labels = {}
-            for a, b in pairs:
-                key = tuple(sorted((a, b)))
-                i, j = a - 1, b - 1
-                labels[i] = f"{frame[i].symbol}{i}"
-                labels[j] = f"{frame[j].symbol}{j}"
-                bonds.append(
-                    {
-                        "atom_i": a,
-                        "atom_j": b,
-                        "label": f"{labels[i]}\u2013{labels[j]}",
-                        "distance_A": float(frame.get_distance(i, j)),
-                        "wbo": bo.get(key),
-                    }
-                )
+            labels, bonds = zero_based_bonds(frame, pairs, bo)
             states.append(
                 {
                     "title": st_title,
@@ -1022,28 +1110,7 @@ def plot_mlip_bonding_atlas(paths_dir: Path, out_path: Path) -> None:
     for txt in fig.texts:
         if "Wiberg" in txt.get_text():
             txt.set_text(txt.get_text().replace("Wiberg", "Pauling"))
-    # The atlas letters its rows "(a) title" in bold. The other figures carry
-    # a bold lowercase letter without parentheses and a title in regular
-    # weight, so each row title is split into those two.
-    row_titles = {
-        f"({letter}) {case['title']}": (letter, case["title"])
-        for letter, case in zip("abcdefgh", cases)
-    }
-    for txt in list(fig.texts):
-        if txt.get_text() not in row_titles:
-            continue
-        letter, title = row_titles[txt.get_text()]
-        x, y = txt.get_position()
-        size = txt.get_fontsize()
-        txt.set_text(letter)
-        fig.text(
-            x + 1.5 * size / (fig.get_figwidth() * 72),
-            y,
-            title,
-            fontsize=size,
-            color=txt.get_color(),
-            va="baseline",
-        )
+    tidy_atlas(fig, cases)
     save_figure(fig, out_path)
     plt.close(fig)
 
@@ -1193,7 +1260,7 @@ def plot_rgmin_relax(rgmin_df: pd.DataFrame, out_path: Path) -> None:
     """Dolan-More profile of the rgmin solvers on UMA & PET-MAD; per-system effects are in fig_stats_rgmin."""
     solvers_meta = [
         ("lbfgs_soap_precon", "L-BFGS + SOAP precon", TEAL, "-", 2.1, "o"),
-        ("lbfgs_morse_precon", "L-BFGS + MorsePair precon", AMBER, "-", 1.75, "s"),
+        ("lbfgs_morse_precon", "L-BFGS + Morse-pair precon", AMBER, "-", 1.75, "s"),
         ("rlbfgs_soap_manifold", "RLBFGS (SOAP Manifold)", COPPER, "-.", 1.95, "^"),
         ("rlbfgs_morse_manifold", "RLBFGS (Morse Manifold)", CORAL, "-.", 1.95, "P"),
         ("lbfgs_lindh", "L-BFGS + Lindh Hessian", INDIGO, ":", 1.65, "D"),
@@ -1344,8 +1411,15 @@ def plot_multisaddle_akmc(
     syl_df: pd.DataFrame | None,
     ms_df: pd.DataFrame | None,
     out_path: Path,
+    seeds_df: pd.DataFrame | None = None,
 ) -> None:
-    """Two-panel figure: Sylvester Morse-index & Hessian conditioning + LJ7 multi-saddle aKMC discovery."""
+    """Two-panel figure: Sylvester Morse-index & Hessian conditioning + LJ7 multi-saddle aKMC discovery.
+
+    Panel b follows one seed. The single-seed table holds the Euclidean
+    policies; the metric dimer policies are in the table of paired seeds, so
+    the rows of the same seed are taken from there when it is given. Names and
+    colours are those of the operations figure (figstyle.py).
+    """
     fig, (ax_l, ax_r) = journal_figure(
         NAT_COMP_SCI, "double", nrows=1, ncols=2, height=cm(7.8)
     )
@@ -1364,7 +1438,7 @@ def plot_multisaddle_akmc(
             y + h / 2,
             syl_df["kappa_pos_eucl"],
             height=h,
-            color=SLATE,
+            color=CARTESIAN,
             alpha=0.85,
             label=r"Euclidean $H_Z$",
         )
@@ -1372,9 +1446,9 @@ def plot_multisaddle_akmc(
             y - h / 2,
             syl_df["kappa_pos_riem"],
             height=h,
-            color=TEAL,
+            color=SOAP,
             alpha=0.95,
-            label=r"Riemannian $G_\lambda^{-1/2} H_E G_\lambda^{-1/2}$",
+            label=r"Riemannian $G_\lambda^{-1/2} H_Z G_\lambda^{-1/2}$",
         )
         for yi, r in zip(y, syl_df.itertuples(), strict=True):
             xmax = max(float(r.kappa_pos_eucl), float(r.kappa_pos_riem))
@@ -1402,23 +1476,49 @@ def plot_multisaddle_akmc(
 
     # Panel b: Multi-saddle basin escape discovery curve on LJ7 (D5h -> competing exit saddles)
     if ms_df is not None and not ms_df.empty:
+        if seeds_df is not None and not seeds_df.empty:
+            # The seed of the single-seed table: the one whose random
+            # Cartesian launches spend the same force calls.
+            ref = ms_df[ms_df["policy"] == "cartesian_random"].sort_values("launch_idx")
+            seed = seeds_df["seed"].iloc[0]
+            for cand, grp in seeds_df[seeds_df["policy"] == "cartesian_random"].groupby("seed"):
+                calls = grp.sort_values("launch_idx")["cum_force_calls"].to_numpy()
+                if np.array_equal(calls, ref["cum_force_calls"].to_numpy()):
+                    seed = cand
+                    break
+            ms_df = seeds_df[seeds_df["seed"] == seed]
         pol_meta = [
-            ("riemannian_deflated", r"Riem. $G_\lambda^{-1}$ + SOAP deflation", TEAL, "-", 2.1),
-            ("cartesian_deflated", "Cartesian + SOAP deflation", INDIGO, ":", 1.85),
-            ("riemannian_g_inv", r"Riem. $G_\lambda^{-1}$ shaped pushes", COPPER, "-.", 1.85),
-            ("cartesian_random", "Cartesian random launches", SLATE, "--", 1.7),
+            *MULTISADDLE_POLICIES,
+            ("cartesian_deflated", "Cartesian, random + deflation", CARTESIAN, ":", False),
         ]
-        for pkey, plbl, pcol, pls, plw in pol_meta:
+        for pkey, plbl, pcol, pls, main in pol_meta:
             sub = ms_df[ms_df["policy"] == pkey].sort_values("launch_idx")
             if sub.empty:
                 continue
             cx = [0.0] + (sub["cum_force_calls"].astype(float) / 1000.0).tolist()
             cy = [0.0] + sub["cum_unique_mechanisms"].astype(float).tolist()
-            ax_r.step(cx, cy, where="post", color=pcol, linestyle=pls, linewidth=plw, label=plbl)
+            ax_r.step(
+                cx,
+                cy,
+                where="post",
+                color=pcol,
+                linestyle=pls,
+                linewidth=1.7 if main else 1.0,
+                label=plbl,
+                zorder=3 if main else 2,
+            )
         ax_r.set_xlabel(r"Cumulative Lanczos force evaluations ($\times 10^3$)")
-        ax_r.set_ylabel("Unique certified index-1 saddles found")
+        ax_r.set_ylabel("unique index-1 saddles found")
         ax_r.set_title(r"$\mathrm{LJ}_7\ D_{5h}$ multi-saddle search, one seed")
-        ax_r.legend(frameon=False, loc="lower right", fontsize=5.8)
+        ax_r.legend(
+            frameon=False,
+            loc="upper center",
+            bbox_to_anchor=(0.5, -0.2),
+            ncol=2,
+            fontsize=5.6,
+            handlelength=2.2,
+            columnspacing=0.8,
+        )
         ax_r.grid(True, alpha=0.22, linewidth=0.4)
 
     label_panels([ax_l, ax_r], journal=NAT_COMP_SCI, fontweight="bold")
@@ -1754,7 +1854,9 @@ def main() -> None:
         if ab_df is not None and not ab_df.empty:
             plot_tangent_ablation(ab_df, fig_dir / "fig_tangent_ablation.pdf")
         if (syl_df is not None and not syl_df.empty) or (ms_df is not None and not ms_df.empty):
-            plot_multisaddle_akmc(syl_df, ms_df, fig_dir / "fig_multisaddle_akmc.pdf")
+            seeds_p = csv_dir / "multisaddle_lj7_seeds.csv"
+            seeds_df = pd.read_csv(seeds_p) if seeds_p.exists() else None
+            plot_multisaddle_akmc(syl_df, ms_df, fig_dir / "fig_multisaddle_akmc.pdf", seeds_df)
     append_ocineb_gpridge_macros(
         ocineb,
         gpridge,

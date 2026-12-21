@@ -38,7 +38,6 @@ import readcon
 
 from chemparseplot.plot.benchmark import _plain_log_ticks, _sparse_log_ticks
 from chemparseplot.plot.journal import (
-    JournalPreset,
     apply_style,
     cm,
     direct_labels,
@@ -49,7 +48,7 @@ from chemparseplot.plot.journal import (
     series_style,
 )
 from chemparseplot.plot.neb import plot_neb_profile
-from chemparseplot.plot.palette import RUHI_COLORS, RUHI_CYCLE
+from chemparseplot.plot.palette import RUHI_CYCLE
 from chemparseplot.plot.reaction import (
     align_reaction,
     changed_bonds,
@@ -58,20 +57,16 @@ from chemparseplot.plot.reaction import (
 )
 from rgpycrumbs.geom._xtb import single_point as xtb_single_point
 
-NAT_COMP_SCI = JournalPreset(
-    key="natcompsci",
-    name="Nature Computational Science",
-    widths={"single": cm(8.9), "double": cm(17.8)},
-    max_height=cm(23.0),
-    class_sizes=(8.5, 7.5, 6.5),
-    min_text=5.5,
-    min_line=0.5,
-    raster_dpi=600,
-    fonts=("Helvetica", "Arial"),
-    panel_label="{}",
-    sources=(
-        "https://www.nature.com/natcomputsci/submission-guidelines/preparing-your-submission",
-    ),
+from figstyle import (
+    ACE,
+    CHART,
+    MORSE,
+    NAT_COMP_SCI,
+    SOAP,
+    SOAP_LIGHT,
+    STEINHARDT,
+    tidy_atlas,
+    zero_based_bonds,
 )
 
 TEAL = RUHI_CYCLE[0]
@@ -85,17 +80,19 @@ def plot_descriptor_scaling(df: pd.DataFrame, out_path: Path) -> None:
         NAT_COMP_SCI, "double", nrows=1, ncols=2, height=cm(7.2)
     )
 
+    # Label and colour of each descriptor: the chart colours of the other
+    # figures, a lighter teal for the second SOAP size.
     label_pretty = {
-        ("soap", "n4_l4_rc4.5"): "SOAP (n4, l4)",
-        ("soap", "n6_l6_rc4.5"): "SOAP (n6, l6)",
-        ("ace", "n3_l3_rc4.5"): "ACE (n3, l3)",
-        ("steinhardt", "q4q6_rc3.2"): "Steinhardt (q4, q6)",
+        ("soap", "n4_l4_rc4.5"): (r"SOAP ($n_{\max}=4$, $l_{\max}=4$)", SOAP),
+        ("soap", "n6_l6_rc4.5"): (r"SOAP ($n_{\max}=6$, $l_{\max}=6$)", SOAP_LIGHT),
+        ("ace", "n3_l3_rc4.5"): (r"ACE ($n_{\max}=3$, $l_{\max}=3$)", ACE),
+        ("steinhardt", "q4q6_rc3.2"): (r"Steinhardt ($q_4$, $q_6$)", STEINHARDT),
     }
 
     for idx, ((desc, var), grp) in enumerate(fcc.groupby(["descriptor", "variant"])):
         grp = grp.sort_values("n_atoms")
         st = series_style(idx)
-        lbl = label_pretty.get((desc, var), f"{desc} ({var})")
+        lbl, st["color"] = label_pretty.get((desc, var), (f"{desc} ({var})", st["color"]))
         ax1.loglog(grp["n_atoms"], grp["jac_ms"], label=lbl, **st)
         ax2.semilogx(grp["n_atoms"], grp["jac_over_eval"], label=lbl, **st)
 
@@ -110,7 +107,7 @@ def plot_descriptor_scaling(df: pd.DataFrame, out_path: Path) -> None:
     ax2.set_ylabel(r"Overhead ratio $t_{\mathrm{val}+J} / t_{\mathrm{val}}$")
 
     ref_line = ax2.axhline(1.0, linestyle=":", color=SLATE, linewidth=0.8)
-    label_hline(ax2, ref_line, "eval only (1.0x)", color=SLATE)
+    label_hline(ax2, ref_line, "eval only (1.0×)", color=SLATE)
 
     for ax in (ax1, ax2):
         ax.set_xlim(14, 560)
@@ -129,16 +126,9 @@ def plot_pullback_conditioning(df: pd.DataFrame, out_path: Path) -> None:
     fig, (ax1, ax2) = journal_figure(
         NAT_COMP_SCI, "double", nrows=1, ncols=2, height=cm(7.0)
     )
-    # The chart colours of the operations figure (fig_operations.py): SOAP
-    # teal, ACE sky, Morse-pair coral. The inverse-distance chart, which that
-    # figure does not draw, takes a neutral slate. The line type still cycles,
-    # so the series stay apart without colour.
-    charts = {
-        "soap": ("SOAP", RUHI_COLORS["teal"]),
-        "ace": ("ACE", RUHI_COLORS["sky"]),
-        "morse_pair": ("Morse-pair", RUHI_COLORS["coral"]),
-        "inv_dist": ("InvDist", SLATE),
-    }
+    # The chart colours of the other figures (figstyle.py). The line type
+    # still cycles, so the series stay apart without colour.
+    charts = CHART
     for ax, mode, subtitle in zip(
         (ax1, ax2),
         ("raw", "normalized"),
@@ -150,7 +140,9 @@ def plot_pullback_conditioning(df: pd.DataFrame, out_path: Path) -> None:
             st = series_style(idx)
             label, st["color"] = charts.get(dname, (dname, st["color"]))
             ax.loglog(grp["lambda"], grp["rel_res"], label=label, **st)
-        ax.set_xlabel(r"Tikhonov damping $\lambda$")
+        ax.set_xlabel(
+            r"Tikhonov damping $\lambda$" if mode == "raw" else r"Dimensionless damping $\lambda$"
+        )
         ax.set_ylabel(r"Pullback residual $\|J\Delta x - \Delta p\|_2 / \|\Delta p\|_2$")
         ax.set_title(subtitle)
         ax.set_xlim(5e-7, 3e0)
@@ -181,7 +173,7 @@ def plot_neb_comparison(df: pd.DataFrame, out_path: Path) -> None:
         "none": "Cartesian",
         "soap": "SOAP",
         "ace": "ACE",
-        "morse_pair": "MorsePair",
+        "morse_pair": "Morse-pair",
         "inv_dist": "InvDist",
     }
 
@@ -266,7 +258,7 @@ def plot_xtb_reactions(df: pd.DataFrame, out_path: Path) -> None:
         "none": "Cartesian CI-NEB",
         "soap": "Riemannian SOAP",
         "ace": "Riemannian ACE",
-        "morse_pair": "Riemannian MorsePair",
+        "morse_pair": "Riemannian Morse-pair",
     }
 
     for ax, (sys_key, title) in zip(axes_flat, panels):
@@ -294,7 +286,7 @@ def plot_xtb_reactions(df: pd.DataFrame, out_path: Path) -> None:
                 annot = f"{calls:.0f}" + (" (DNC)" if not cart_conv else "")
             else:
                 ratio = cart_calls / calls
-                annot = f"{calls:.0f} ({ratio:.1f}x)"
+                annot = f"{calls:.0f} ({ratio:.1f}×)"
             ax.text(
                 calls * 1.08,
                 yi,
@@ -392,7 +384,7 @@ def plot_xtb_mep_profiles(paths_dir: Path, out_path: Path) -> None:
             ax=ax,
             journal=NAT_COMP_SCI,
             method="hermite",
-            color=TEAL,
+            color=SOAP,
             label=None,
             energy_unit="eV",
             xlabel=r"Cumulative path length ($\mathrm{\AA}$)",
@@ -404,16 +396,16 @@ def plot_xtb_mep_profiles(paths_dir: Path, out_path: Path) -> None:
                 rc_m,
                 e_m,
                 facecolors="none",
-                edgecolors=CORAL,
+                edgecolors=MORSE,
                 s=30,
                 linewidths=1.0,
                 zorder=6,
-                label="MorsePair beads",
+                label="Morse-pair images",
             )
         ax.set_title(title)
         handles = [
-            Line2D([0], [0], color=TEAL, marker="o", markersize=4.5, markeredgecolor="white", linewidth=1.6, label="SOAP Hermite MEP"),
-            Line2D([0], [0], linestyle="none", marker="o", markersize=5.0, markerfacecolor="none", markeredgecolor=CORAL, markeredgewidth=1.0, label="MorsePair beads"),
+            Line2D([0], [0], color=SOAP, marker="o", markersize=4.5, markeredgecolor="white", linewidth=1.6, label="SOAP Hermite MEP"),
+            Line2D([0], [0], linestyle="none", marker="o", markersize=5.0, markerfacecolor="none", markeredgecolor=MORSE, markeredgewidth=1.0, label="Morse-pair images"),
         ]
         ax.legend(handles=handles, frameon=False, loc="lower center")
 
@@ -470,7 +462,7 @@ def plot_xtb_wbo_atlas(paths_dir: Path, cache_dir: Path, xtb_bin: str, out_path:
             ("Reactant", soap_frames[0]["atoms"], 0.0),
             ("Riemannian SOAP TS", soap_frames[ts_soap]["atoms"], e_soap[ts_soap] - e_soap[0]),
             ("Product", soap_frames[-1]["atoms"], e_soap[-1] - e_soap[0]),
-            ("Riemannian MorsePair TS", morse_frames[ts_morse]["atoms"], e_morse[ts_morse] - e_morse[0]),
+            ("Riemannian Morse-pair TS", morse_frames[ts_morse]["atoms"], e_morse[ts_morse] - e_morse[0]),
         ]
         # Mass-weighted Kabsch alignment keeps heavy-atom frame fixed so migrating H is unmistakable
         aligned = align_reaction([s[1] for s in raw_states], reference=1, weights="mass")
@@ -479,21 +471,11 @@ def plot_xtb_wbo_atlas(paths_dir: Path, cache_dir: Path, xtb_bin: str, out_path:
         states = []
         for (st_title, _, de_ev), frame in zip(raw_states, aligned, strict=True):
             wbo = _cached_xtb_wbo(frame, cache_dir, xtb_bin)
-            bonds = []
-            for a, b in pairs:
-                key = tuple(sorted((a, b)))
-                bonds.append(
-                    {
-                        "atom_i": a,
-                        "atom_j": b,
-                        "label": f"{frame[a - 1].symbol}{a}\u2013{frame[b - 1].symbol}{b}",
-                        "distance_A": float(frame.get_distance(a - 1, b - 1)),
-                        "wbo": wbo.get(key),
-                    }
-                )
+            labels, bonds = zero_based_bonds(frame, pairs, wbo)
             states.append(
                 {
                     "title": st_title,
+                    "labels": labels,
                     "subtitle": f"\u0394E = {de_ev:+.3f} eV" if de_ev != 0.0 else "\u0394E = 0.000 eV",
                     "symbols": frame.get_chemical_symbols(),
                     "positions": frame.positions.copy(),
@@ -512,8 +494,9 @@ def plot_xtb_wbo_atlas(paths_dir: Path, cache_dir: Path, xtb_bin: str, out_path:
         header_size=7.5,
         note_size=6.5,
         highlight_column=1,
-        highlight_color=TEAL,
+        highlight_color=SOAP,
     )
+    tidy_atlas(fig, cases)
     save_figure(fig, out_path)
     plt.close(fig)
 
@@ -674,7 +657,7 @@ def plot_mlip_baker(df: pd.DataFrame, out_path: Path) -> None:
 
     handles = [
         Line2D([0], [0], marker="o", linestyle="none", color=TEAL, markersize=5.2, label="Riemannian SOAP"),
-        Line2D([0], [0], marker="s", linestyle="none", color=gold, markersize=4.8, label="Riemannian MorsePair"),
+        Line2D([0], [0], marker="s", linestyle="none", color=gold, markersize=4.8, label="Riemannian Morse-pair"),
         Line2D([0], [0], marker="^", linestyle="none", color=indigo, markersize=5.2, label="Riemannian ACE"),
         Line2D([0], [0], marker="o", linestyle="none", color=SLATE, markersize=5.2, label="Cartesian CI-NEB"),
         Line2D([0], [0], marker="D", linestyle="none", markerfacecolor="white", markeredgecolor=CORAL, markersize=5.0, label="Spurious saddle"),

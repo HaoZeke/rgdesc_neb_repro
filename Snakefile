@@ -442,6 +442,7 @@ rule figures:
             "scripts/generate_figures.py",
             "scripts/generate_advanced_figures.py",
             "scripts/derived_macros.py",
+            "scripts/figstyle.py",
         ],
     output:
         # Figures drawn by their own rules are left out here; listing one in
@@ -470,9 +471,11 @@ rule figures:
 rule operations_figure:
     input:
         "scripts/fig_operations.py",
+        "scripts/figstyle.py",
         "results/csv/rotation_invariance_sweep.csv",
         "results/csv/multisaddle_lj7_seeds.csv",
         "results/csv/mlip_neb.csv",
+        "results/csv/mlip_ocineb.csv",
     output:
         "results/figures/fig_operations.pdf",
     shell:
@@ -487,6 +490,7 @@ rule operations_figure:
 rule theory_figure:
     input:
         "scripts/fig_metric_theory.py",
+        "scripts/figstyle.py",
     output:
         THEORY_TABLES,
         "results/figures/fig_metric_theory.pdf",

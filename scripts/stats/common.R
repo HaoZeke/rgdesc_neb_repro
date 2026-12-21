@@ -135,16 +135,24 @@ theme_stats <- function(base_size = 7) {
     )
 }
 
-# Colour-blind-safe palette (bayescomp / Okabe-Ito family).
+# One colour per label, the same hex values as scripts/figstyle.py for the
+# Python figures; change both together. The order of PAL_CHART is also the
+# order of the chart levels in the models (prep.R).
 PAL_CHART <- c(
-  "Cartesian" = "#4E5D6C",
+  "Cartesian" = "#D81B60",
   "SOAP" = "#004D40",
   "ACE" = "#1E88E5",
-  "Morse-pair" = "#E69F00",
-  "SOAP (mean)" = "#009E73",
-  "Inverse distance" = "#5E35B1"
+  "Morse-pair" = "#FF655D",
+  "SOAP (mean)" = "#4DB6AC",
+  "Inverse distance" = "#1A237E"
 )
-PAL_GROUP <- c("#D81B60", "#1E88E5", "#004D40", "#E69F00", "#5E35B1", "#009E73", "#FF655D", "#4E5D6C")
+PAL_MLIP <- c("UMA-S-1.1" = "#5E35B1", "PET-MAD" = "#E69F00")
+PAL_SCHEME <- c("CI-NEB" = "#4E5D6C", "OCI-NEB" = "#A1887F", "Metric OCI-NEB" = "#7CB342")
+# Levels that are neither a chart, a potential nor a scheme (solver and
+# tangent variants) take colours that none of the tables above uses.
+PAL_GROUP <- c("#0072B2", "#D55E00", "#009E73", "#CC79A7", "#56B4E9", "#8C6D31", "#999999", "#000000")
+# Pooled estimates that belong to no single level.
+PAL_POOLED <- "#9AA5AE"
 
 save_pdf <- function(plot, path, width_cm, height_cm) {
   dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)

@@ -24,10 +24,12 @@ import matplotlib
 
 matplotlib.use("Agg")
 import numpy as np
-from chemparseplot.plot.journal import JournalPreset, cm, journal_figure, label_panels, save_figure
-from chemparseplot.plot.palette import RUHI_COLORS
+from chemparseplot.plot.journal import cm, journal_figure, label_panels, save_figure
 from matplotlib.colors import ListedColormap
+from matplotlib.lines import Line2D
 from matplotlib.patches import Ellipse
+
+from figstyle import CARTESIAN, NAT_COMP_SCI, NEUTRAL, SOAP
 
 # Mueller--Brown parameters.
 MB_A = np.array([-200.0, -100.0, -170.0, 15.0])
@@ -48,24 +50,12 @@ GUESSES = {
     "TS 2": (0.21, 0.29),
 }
 
-NAT_COMP_SCI = JournalPreset(
-    key="natcompsci",
-    name="Nature Computational Science",
-    widths={"single": cm(8.9), "double": cm(17.8)},
-    max_height=cm(23.0),
-    class_sizes=(8.5, 7.5, 6.5),
-    min_text=5.5,
-    min_line=0.5,
-    raster_dpi=600,
-    fonts=("Helvetica", "Arial"),
-    panel_label="{}",
-    sources=(
-        "https://www.nature.com/natcomputsci/submission-guidelines/preparing-your-submission",
-    ),
-)
-TEAL = RUHI_COLORS["teal"]
-CORAL = RUHI_COLORS["magenta"]
-SLATE = "#4E5D6C"
+# The Riemannian descent takes the teal of the metric charts. The saddles and
+# the starts that change basin share one accent; the Euclidean descent is
+# neutral.
+TEAL = SOAP
+CORAL = CARTESIAN
+SLATE = NEUTRAL
 BASIN_COLORS = ["#D5E8E4", "#F6D9E3", "#DCE9F8"]
 
 
@@ -268,6 +258,15 @@ def main() -> None:
                 Ellipse(pt, 0.15 * np.sqrt(w[1]), 0.15 * np.sqrt(w[0]), angle=ang, fc="none", ec=TEAL, lw=0.6, zorder=4)
             )
     axes[2].plot(*ANCHORS.T, "s", ms=3.0, color=TEAL, mec="black", mew=0.4, clip_on=False, zorder=6)
+    axes[2].annotate(
+        "anchor $a$",
+        xy=ANCHORS[0],
+        xytext=(4, 0),
+        textcoords="offset points",
+        fontsize=5.5,
+        va="center",
+        annotation_clip=False,
+    )
     axes[2].set_title(
         f"metric basins, {100.0 * changed.sum() / valid.sum():.0f}% moved", fontsize=7
     )
@@ -275,6 +274,22 @@ def main() -> None:
         ax.plot(path_e[:, 0, 0], path_e[:, 0, 1], color=SLATE, lw=0.9, ls="--", zorder=7)
         ax.plot(path_r[:, 0, 0], path_r[:, 0, 1], color=TEAL, lw=1.0, zorder=7)
         ax.plot(*starts[pick], "*", ms=5, color="black", zorder=8)
+        ax.set_ylabel("$y$", labelpad=1)
+    axes[1].set_xlabel("$x$", labelpad=1)
+    axes[2].set_xlabel("$x$", labelpad=1, loc="right")
+    # One key for the two descents, under the relief that first shows them.
+    fig.legend(
+        handles=[
+            Line2D([], [], color=SLATE, lw=0.9, ls="--", label="Euclidean descent"),
+            Line2D([], [], color=TEAL, lw=1.0, label="Riemannian descent"),
+        ],
+        loc="lower left",
+        bbox_to_anchor=(0.0, 0.0),
+        fontsize=5.5,
+        frameon=False,
+        handlelength=2.0,
+        borderaxespad=0.2,
+    )
 
     ax = axes[3]
     ee = np.array([[r["eig_euclid_1"], r["eig_euclid_2"]] for r in rows]).ravel()

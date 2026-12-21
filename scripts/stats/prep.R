@@ -54,7 +54,9 @@ atom_lookup <- function(csv_dir) {
     if (is.null(d) || !all(c(s[2], "n_atoms") %in% names(d))) next
     out[[s[1]]] <- tibble(key = reaction_key(d[[s[2]]]), n_atoms = as.numeric(d$n_atoms))
   }
-  if (!length(out)) return(tibble(key = character(), n_atoms = numeric()))
+  # The model surfaces are in none of those tables: the seven-atom
+  # Lennard-Jones cluster and the 33-atom Cu(100) slab with its adatom.
+  out$model <- tibble(key = c("lj7", "lj7_clean", "cu100_hop"), n_atoms = c(7, 7, 33))
   bind_rows(out) |> distinct(key, .keep_all = TRUE)
 }
 
