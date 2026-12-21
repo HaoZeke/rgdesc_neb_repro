@@ -305,11 +305,9 @@ diag_table <- function(fit, spec) {
 
 `%||%` <- function(a, b) if (is.null(a)) b else a
 
-loo_of <- function(fit) {
-  res <- tryCatch(loo(fit, moment_match = TRUE), error = function(e) NULL)
-  if (is.null(res)) res <- loo(fit)
-  res
-}
+# Plain PSIS-LOO. The comparison table reports the count of observations
+# with Pareto k above 0.7 next to each estimate.
+loo_of <- function(fit) loo(fit)
 
 # ------------------------------------------------------------------ driver
 
@@ -317,7 +315,7 @@ run_models <- function(data, out_dir, fit_dir, n_parallel = 6) {
   specs <- model_specs(data)
   dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
   names(specs) <- vapply(specs, `[[`, "", "name")
-  compiled <- compile_programs(specs)
+  compiled <- compile_programs(specs, fit_dir, n_parallel)
   one <- function(spec) {
     set.seed(STATS_SEED)
     fit <- fit_model(spec, spec$data, fit_dir, compiled$programs[[compiled$keys[[spec$name]]]])

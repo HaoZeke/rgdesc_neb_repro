@@ -18,10 +18,28 @@ split_stratum <- function(d, names) {
   d
 }
 
+# A colour belongs to a label. Labels outside PAL_CHART take theirs from the
+# full level set of their dataset, registered once, so a panel that omits the
+# reference level draws the remaining labels in the colours they have elsewhere.
+LEVEL_COLOURS <- new.env()
+
+register_level_colours <- function(data) {
+  focal <- c(band = "chart", small = "chart", rgmin = "solver", tangent = "variant", rotation = "method")
+  for (nm in intersect(names(focal), names(data))) {
+    d <- data[[nm]]
+    if (is.null(d)) next
+    lv <- levels(d[[focal[[nm]]]])
+    lv <- lv[!(lv %in% names(PAL_CHART))]
+    for (i in seq_along(lv)) assign(lv[i], PAL_GROUP[(i - 1) %% length(PAL_GROUP) + 1], envir = LEVEL_COLOURS)
+  }
+}
+
 level_colours <- function(levels) {
-  cols <- PAL_CHART[levels]
-  miss <- is.na(cols)
-  cols[miss] <- rep(PAL_GROUP, length.out = sum(miss))
+  cols <- vapply(levels, function(l) {
+    if (l %in% names(PAL_CHART)) return(unname(PAL_CHART[l]))
+    if (!exists(l, envir = LEVEL_COLOURS, inherits = FALSE)) stop("no colour registered for level ", l)
+    get(l, envir = LEVEL_COLOURS)
+  }, "")
   names(cols) <- levels
   cols
 }
@@ -206,12 +224,10 @@ fig_bands <- function(data, fit_dir, fig_dir) {
   }
   pr <- pair_ratios(b, "chart", keys = "scheme")
   band <- band_from_draws(cd, "scheme")
-  pc <- pairs_panel(pr, task_order(b), band = band, facet_by = "scheme",
-                    ylab = "Force calls relative to Cartesian") + labs(tag = if (is.null(pb)) "b" else "c")
   pa <- pa + labs(tag = "a")
   top <- if (is.null(pb)) pa else (pa | pb) + plot_layout(widths = c(1, 1))
-  fig <- (top / pc) + plot_layout(heights = c(1, 1.5))
-  save_pdf(fig, file.path(fig_dir, "fig_stats_mlip_bands.pdf"), FIG_DOUBLE_CM, 19)
+  fig <- top
+  save_pdf(fig, file.path(fig_dir, "fig_stats_mlip_bands.pdf"), FIG_DOUBLE_CM, 8.5)
 }
 
 fig_small_neb <- function(data, fit_dir, fig_dir) {
@@ -414,6 +430,7 @@ fig_trace <- function(specs, fit_dir, fig_dir) {
 
 make_figures <- function(data, specs, fit_dir, fig_dir) {
   bayesplot::color_scheme_set("teal")
+  register_level_colours(data)
   fns <- list(fig_bands = fig_bands, fig_small_neb = fig_small_neb, fig_rgmin = fig_rgmin,
               fig_tangent = fig_tangent, fig_rotation = fig_rotation)
   for (nm in names(fns)) {

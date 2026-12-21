@@ -61,18 +61,27 @@ stan_inputs <- function(spec, data) {
   )
 }
 
-# Compile each distinct Stan program once, in the calling process. Models that
-# share a likelihood and a random-effect structure share a program, and no
-# compiler runs inside a sampling worker.
-compile_programs <- function(specs) {
+# Compile each distinct Stan program once. Models that share a likelihood and
+# a random-effect structure share a program. The programs compile side by
+# side in separate R processes and are kept under fit_dir/programs, so a
+# rerun compiles only what changed and no compiler runs in a sampling worker.
+compile_programs <- function(specs, fit_dir, n_parallel = 6) {
   codes <- vapply(specs, function(s) as.character(stan_inputs(s, s$data)$code), "")
   keys <- vapply(codes, rlang::hash, "")
-  programs <- list()
-  for (k in unique(keys)) {
-    message("compiling Stan program ", k, " for ", paste(names(specs)[keys == k], collapse = ", "))
-    programs[[k]] <- rstan::stan_model(model_code = codes[match(k, keys)], auto_write = FALSE)
+  dir <- file.path(fit_dir, "programs")
+  dir.create(dir, recursive = TRUE, showWarnings = FALSE)
+  path <- function(k) file.path(dir, paste0(k, ".rds"))
+  todo <- Filter(function(k) !file.exists(path(k)), unique(keys))
+  if (length(todo)) {
+    message("compiling ", length(todo), " Stan program(s)")
+    cl <- parallel::makeCluster(min(n_parallel, length(todo)), type = "PSOCK")
+    on.exit(parallel::stopCluster(cl), add = TRUE)
+    parallel::clusterMap(cl, function(code, file) {
+      saveRDS(rstan::stan_model(model_code = code, auto_write = FALSE), file)
+      NULL
+    }, codes[match(todo, keys)], vapply(todo, path, ""))
   }
-  list(programs = programs, keys = keys)
+  list(programs = setNames(lapply(unique(keys), function(k) readRDS(path(k))), unique(keys)), keys = keys)
 }
 
 # Sample a precompiled program and wrap the draws as a brmsfit. The fit is
