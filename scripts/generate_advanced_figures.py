@@ -38,7 +38,6 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
-from dataclasses import replace
 
 import matplotlib.pyplot as plt
 from matplotlib import patheffects
@@ -596,11 +595,8 @@ def plot_mlip_claisen_strip(paths_dir: Path, out_path: Path) -> None:
 # readable at the printed size.
 MAP_TEXT_SCALE = 0.58
 MAP_TITLE_PT = 10.0
-# Field shown within this distance (angstrom, in the plane of the map) of a
-# sampled image, and coloured over the energy range of the drawn band widened
-# by this fraction on each side. Farther out the fit extrapolates.
-MAP_SUPPORT_RADIUS = 0.3
-MAP_ENERGY_MARGIN = 0.15
+# The whole fitted field is drawn, unmasked and unclipped; the variance
+# contours mark where it extrapolates.
 
 
 def _plate_to_column(fig, width: float) -> None:
@@ -776,21 +772,6 @@ def plot_reaction_map(
         grad_p=grad_p,
         references=references,
         method="grad_matern",
-        support_radius=MAP_SUPPORT_RADIUS,
-    )
-    # The colour scale and the relief follow the energies of the drawn band:
-    # the fitted field is cut off a margin beyond them, so an extrapolated
-    # peak or a higher image of another band cannot stretch the scale.
-    band_e = data.energy
-    margin = MAP_ENERGY_MARGIN * float(np.ptp(band_e))
-    data = replace(
-        data,
-        field=replace(
-            data.field,
-            values=np.clip(
-                data.field.values, band_e.min() - margin, band_e.max() + margin
-            ),
-        ),
     )
     # The plate carries its own type sizes; the journal preset of this script
     # is set aside while it is drawn.
