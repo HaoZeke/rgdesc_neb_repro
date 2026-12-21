@@ -169,9 +169,9 @@ Recorded with exact pinned release commit SHAs in `data-manifest.json`:
 
 | Package | Repository | Release / Ref |
 | --- | --- | --- |
-| `rgdesc` | `OmniPotentRPC/rgdesc` | `v0.1.3` (`30779104`) |
-| `rgmin` | `OmniPotentRPC/rgmin` | develop `ba997ac3`, after `v1.2.3` (PyPI, DOI `10.5281/zenodo.24437655`) |
-| `rgsaddle` | `OmniPotentRPC/rgsaddle` | develop `e500c247`, after `v1.2.3` (PyPI, DOI `10.5281/zenodo.23652319`) |
+| `rgdesc` | `OmniPotentRPC/rgdesc` | `v0.3.0` (`d134b7a2`); records measured at `cb705547`, the same code before the release metadata |
+| `rgmin` | `OmniPotentRPC/rgmin` | `v1.6.0` (`0eb33b5c`); records measured at `6c09e570`, the same code before the release metadata |
+| `rgsaddle` | `OmniPotentRPC/rgsaddle` | `v2.0.0` (`da0a2509`); records measured at `fa23b3d5`, the same code before the release metadata |
 | `rgsafemath` | `OmniPotentRPC/rgsafemath` | `v0.6.0` (crates.io `rgsafemath-core`, PyPI) |
 | `rgconf` | `OmniPotentRPC/rgconf` | `v0.4.0` (crates.io, PyPI) |
 | `gpridge` | `TheochemUI/gpridge` | `v1.2.0` (`0b1d3552`) |
