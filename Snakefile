@@ -65,6 +65,8 @@ STAGES = {
     "sota_audit": ["csv/rotation_invariance_sweep.csv", "csv/claisen_irc_verify.csv"],
     # The LJ7 ablation over 32 seeds with the Kabsch displacement control.
     "multisaddle_lj7_seeds": ["csv/multisaddle_lj7_seeds.csv"],
+    # Shrinkage weight on the images of the converged MLIP bands.
+    "oas_profile": ["csv/oas_profile.csv"],
 }
 GPR_TABLES = [
     "results/csv/gpridge_descriptors_all_uma.csv",
@@ -85,6 +87,7 @@ FIGURES = [
     "fig_mlip_bonding_atlas",
     "fig_claisen_landscape",
     "fig_claisen_map",
+    "fig_claisen_bonds",
     "fig_dielsalder_map",
     "fig_benchmark_profiles",
     "fig_tangent_ablation",
@@ -116,6 +119,8 @@ def stage_inputs(stage):
         return MLIP_RUNTIME + uma_packages(FOCAL)
     if stage == "xtb":
         return [env_prefix_file("rgpot", ENGINE_ENV)]
+    if stage == "oas_profile":
+        return ["results/csv/mlip_neb.csv"]
     return []
 
 STATS_FIGURES = [
